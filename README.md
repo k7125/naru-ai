@@ -1,2 +1,0 @@
-# naru-ai
-naru-ai
