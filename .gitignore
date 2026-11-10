@@ -1,0 +1,25 @@
+# 환경 변수 / 비밀값
+.env
+.env.local
+.env.*.local
+
+# n8n 데이터 (docker volume 또는 로컬 데이터)
+n8n/data/
+n8n/.n8n/
+
+# Node.js
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Claude Code (로컬 설정은 커밋하지 않음, settings.json은 커밋 대상)
+.claude/settings.local.json

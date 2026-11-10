@@ -1,0 +1,43 @@
+# 나루 AI — n8n (손발)
+# 보안 원칙: CLAUDE.md "보안 원칙" 참고
+# - 127.0.0.1 전용 바인딩
+# - .env 전체를 넘기지 않음 (env_file 사용 금지). n8n에 필요한 변수만 명시한다.
+
+services:
+  n8n:
+    # stable 채널 버전으로 고정. 올릴 때는 이 줄만 바꾸고 README의 업데이트 절차를 따른다.
+    image: docker.n8n.io/n8nio/n8n:2.47.3
+    container_name: naru-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    environment:
+      # 자격 증명 암호화 키. 값이 없으면 compose가 실행을 거부한다.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY must be set in .env before first run}
+
+      # 접속 주소
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+
+      # 시간대 (스케줄 트리거, 로그)
+      GENERIC_TIMEZONE: Asia/Seoul
+      TZ: Asia/Seoul
+
+      # 보안
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+      # 명시하면 기본값을 덮어쓰므로, 기본 차단 대상(localFileTrigger)도 함께 적는다.
+      NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.localFileTrigger"]'
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+
+      # 실행 기록 자동 삭제 (168시간 = 7일)
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+
+volumes:
+  n8n_data:

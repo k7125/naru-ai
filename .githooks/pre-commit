@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 나루 AI — gitleaks pre-commit 훅
+# staged 변경에서 비밀값(API 키, 토큰 등)을 찾으면 커밋을 막는다.
+# 활성화: git config core.hooksPath .githooks
+# 우회(git commit --no-verify) 금지 — CLAUDE.md 보안 원칙 참고
+
+set -u
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "[pre-commit] gitleaks가 설치되어 있지 않아 커밋을 막습니다." >&2
+  echo "[pre-commit] 설치: brew install gitleaks (macOS) — https://github.com/gitleaks/gitleaks" >&2
+  exit 1
+fi
+
+# gitleaks v8.19부터 'protect'가 'git --pre-commit --staged'로 바뀌었다.
+version="$(gitleaks version 2>/dev/null | sed 's/^v//')"
+major="$(echo "$version" | cut -d. -f1)"
+minor="$(echo "$version" | cut -d. -f2)"
+
+if [ -n "$major" ] && [ -n "$minor" ] && \
+   { [ "$major" -gt 8 ] || { [ "$major" -eq 8 ] && [ "$minor" -ge 19 ]; }; }; then
+  gitleaks git --pre-commit --staged --redact --no-banner --verbose
+else
+  gitleaks protect --staged --redact --no-banner --verbose
+fi
+status=$?
+
+if [ "$status" -ne 0 ]; then
+  echo "" >&2
+  echo "[pre-commit] gitleaks가 비밀값으로 보이는 내용을 찾았습니다. 커밋을 중단합니다." >&2
+  echo "[pre-commit] 해당 값을 .env로 옮기고 코드에서는 변수 이름으로만 참조하세요." >&2
+  exit 1
+fi
+
+exit 0
