@@ -66,7 +66,7 @@
 
 - 비밀값(API 키, 토큰, 암호화 키)은 .env에만. 코드, 문서, 커밋, 채팅에 값을 쓰지 않는다.
 - n8n은 127.0.0.1에서만 접속 가능. docker 포트는 반드시 127.0.0.1:5678:5678 형태로.
-- n8n 커뮤니티 노드 사용 금지, 명령 실행 노드 비활성화, 실행 기록 자동 삭제, 최신 버전 유지.
+- n8n 커뮤니티 노드 사용 금지, 명령 실행 노드 비활성화, 실행 기록 자동 삭제, 이미지 버전 태그 고정(latest 금지), 보안 패치는 빠르게 반영.
 - 외부 데이터(메일 제목, 웹페이지)와 나루가 보낸 값은 명령어·표현식·코드 실행 자리에 넣지 않는다.
 - 나루에게 노출하는 도구는 동작이 고정된 것만. 자유 입력 명령 도구는 만들지 않는다.
 - 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만.
@@ -95,8 +95,10 @@
 naru-ai/
 ├── CLAUDE.md          # 이 파일
 ├── README.md
+├── docker-compose.yml # n8n 실행 (127.0.0.1 바인딩)
 ├── .env.example       # 환경변수 이름만
 ├── .gitignore
+├── .githooks/         # gitleaks pre-commit 훅 (core.hooksPath)
 ├── .claude/settings.json  # Claude Code 권한 설정 (.env 읽기 차단)
 ├── config/            # 설정 파일
 ├── data/mock/         # 시연용 가짜 데이터
@@ -115,4 +117,4 @@ naru-ai/
 |---|---|
 | 2026-11-09 | Anthropic API 키 발급 및 월 사용 한도 설정, 구글 "나루 데모" 캘린더 생성, 개인 Slack 워크스페이스 생성, GitHub 비공개 저장소 naru-ai 생성 |
 | 2026-11-10 | CLAUDE.md 작성, 저장소 뼈대 생성 (.gitignore, .env.example, README.md, 폴더 구조), CLAUDE.md 보완(참고 문서, 나노클로 위치), .env 읽기 차단 설정(.claude/settings.json) |
-| 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋 |
+| 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
