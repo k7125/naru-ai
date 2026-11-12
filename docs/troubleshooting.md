@@ -135,3 +135,15 @@ tail -n 20 ~/nanoclaw/logs/nanoclaw.log                          # Slack 연결 
 ```
 
 그 뒤 Slack에서 나루에게 DM을 보내 응답이 오는지 확인한다.
+
+---
+
+## 6. "Google Calendar API has not been used in project ..." (2026-11-12)
+
+**증상**: n8n Google Calendar 노드에서 구글 로그인은 성공했는데 캘린더 목록 조회나 일정 조회가 이 오류로 실패한다.
+
+**원인**: Google Cloud 프로젝트에서 Google Calendar API를 사용 설정하지 않았다. OAuth 로그인은 API 사용 설정과 별개라 로그인 단계에서는 오류가 나지 않는다.
+
+**해결**: 오류 메시지의 링크(또는 API 및 서비스 → 라이브러리 → Google Calendar API)에서 상단 프로젝트가 맞는지 확인하고 사용(Enable)을 누른다. 반영까지 몇 분 걸릴 수 있다. n8n 자격 증명은 다시 만들 필요 없다.
+
+**확인**: n8n Google Calendar 노드의 Calendar 목록에 "나루 데모"가 보이고, Execute step으로 일정이 조회된다.

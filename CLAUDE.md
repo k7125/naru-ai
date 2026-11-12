@@ -70,6 +70,7 @@
 - 외부 데이터(메일 제목, 웹페이지)와 나루가 보낸 값은 명령어·표현식·코드 실행 자리에 넣지 않는다.
 - 나루에게 노출하는 도구는 동작이 고정된 것만. 자유 입력 명령 도구는 만들지 않는다.
 - 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만.
+- 구글 캘린더 OAuth 권한은 계정의 모든 캘린더에 적용된다. n8n 워크플로의 캘린더는 항상 "나루 데모"만 지정한다.
 - 나노클로의 새 MCP 연결은 사람이 승인 카드로 확인한 뒤에만 붙는다.
 - 나루는 등록된 채널과 내 사용자 ID의 메시지에만 반응한다.
 - 나노클로 등록 카드는 Reject만 누른다. 대화방 연결이 필요하면 ncl로 unknown_sender_policy strict 설정 후 sender_scope known으로 연결한다.
@@ -121,4 +122,4 @@ naru-ai/
 | 2026-11-09 | Anthropic API 키 발급 및 월 사용 한도 설정, 구글 "나루 데모" 캘린더 생성, 개인 Slack 워크스페이스 생성, GitHub 비공개 저장소 naru-ai 생성 |
 | 2026-11-10 | CLAUDE.md 작성, 저장소 뼈대 생성 (.gitignore, .env.example, README.md, 폴더 구조), CLAUDE.md 보완(참고 문서, 나노클로 위치), .env 읽기 차단 설정(.claude/settings.json) |
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
-| 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인 |
+| 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인, Google Cloud 프로젝트(naru-ai) 생성, Calendar API 사용 설정, OAuth 동의 화면(외부·테스트, 테스트 사용자 본인) 및 웹 클라이언트 생성, n8n Google Calendar 자격 증명 연결, 나루 데모 캘린더 일정 조회 확인(확인용 워크플로 test-calendar-connection, 커밋 안 함) |
