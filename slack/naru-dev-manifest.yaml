@@ -1,0 +1,54 @@
+# 나루 봇 Slack 앱 매니페스트 (개인 워크스페이스 naru-dev, 개발 단계용)
+#
+# 용도: api.slack.com/apps → Create New App → From an app manifest 에서
+#       이 파일 내용을 붙여넣어 나노클로가 쓰는 나루 봇을 만든다.
+# 출처: https://docs.nanoclaw.dev/channels/slack 의 수동 앱(Manual app) 체크리스트.
+#       권한·이벤트는 이 체크리스트 기준이며 임의로 추가하지 않는다.
+#       예외: app_mentions:read — app_mention 이벤트에 Slack이 요구하는 권한이라 추가.
+#
+# bot_user.display_name은 Slack 사용자 이름으로 변환되므로 영문만 쓴다.
+# 화면에 보이는 앱 이름은 display_information.name(나루)이다.
+#
+# App-Level Token(connections:write)은 매니페스트로 만들 수 없다.
+# 앱 생성 후 Basic Information → App-Level Tokens 에서 직접 만든다.
+# 토큰 값은 이 파일이나 저장소에 쓰지 않는다.
+
+display_information:
+  name: 나루
+
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: naru
+    always_online: false
+
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - chat:write
+      - im:write
+      - channels:history
+      - groups:history
+      - im:history
+      - channels:read
+      - groups:read
+      - mpim:read
+      - users:read
+      - reactions:write
+      - files:read
+      - files:write
+
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.channels
+      - message.groups
+      - message.im
+      - app_mention
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

@@ -72,6 +72,8 @@
 - 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만.
 - 나노클로의 새 MCP 연결은 사람이 승인 카드로 확인한 뒤에만 붙는다.
 - 나루는 등록된 채널과 내 사용자 ID의 메시지에만 반응한다.
+- 나노클로 등록 카드는 Reject만 누른다. 대화방 연결이 필요하면 ncl로 unknown_sender_policy strict 설정 후 sender_scope known으로 연결한다.
+- 승인 카드는 실행될 명령 전체를 확인하고 누른다(특히 members add).
 - 나루의 메인 채널에는 나 혼자만 있는다.
 - AI 서비스의 로그인 계정을 다른 프로그램에 넘기지 않는다. 공식 클라이언트나 공식 API로만 쓴다.
 - Claude Code는 .env를 열거나 내용을 출력하지 않는다(cat, grep 등 명령 포함). 필요한 변수 이름은 .env.example로 확인한다.
@@ -104,10 +106,11 @@ naru-ai/
 ├── data/mock/         # 시연용 가짜 데이터
 ├── docs/              # 계획, 결정 문서
 ├── n8n/workflows/     # n8n 워크플로 JSON
-└── naru-exec/         # 호스트 작업 실행기
+├── naru-exec/         # 호스트 작업 실행기
+└── slack/             # Slack 앱 매니페스트
 ```
 
-나노클로 위치(저장소 안 포크/서브모듈 또는 저장소 밖): 11/12 설치 때 결정
+나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream 그대로). 직접 수정이 생기면 개인 비공개 저장소로 push하고 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
 
 ---
 
@@ -118,3 +121,4 @@ naru-ai/
 | 2026-11-09 | Anthropic API 키 발급 및 월 사용 한도 설정, 구글 "나루 데모" 캘린더 생성, 개인 Slack 워크스페이스 생성, GitHub 비공개 저장소 naru-ai 생성 |
 | 2026-11-10 | CLAUDE.md 작성, 저장소 뼈대 생성 (.gitignore, .env.example, README.md, 폴더 구조), CLAUDE.md 보완(참고 문서, 나노클로 위치), .env 읽기 차단 설정(.claude/settings.json) |
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
+| 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인 |
