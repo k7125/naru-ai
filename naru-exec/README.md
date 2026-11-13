@@ -1,0 +1,181 @@
+# naru-exec — 호스트 작업 실행기
+
+n8n이 호스트에서만 할 수 있는 일(git 동기화 등)을 부탁하는 곳. **미리 정한 동작만** 실행한다.
+지금 있는 동작은 `sync_repos` 하나다.
+
+- TypeScript, Node 22.18 이상 (빌드 없이 `node`가 `.ts`를 바로 실행)
+- 실행 의존성 없음. 개발 의존성은 타입 검사용 `typescript`, `@types/node`만 (버전 고정, 설치 스크립트 실행 금지 `.npmrc`)
+
+## 실행
+
+```bash
+cd naru-exec
+cp .env.example .env     # 처음 한 번. 값은 직접 넣는다 (토큰: openssl rand -hex 32)
+npm start                # = node --env-file=.env src/server.ts
+```
+
+- `.env`는 naru-exec 전용이다 (저장소 루트 .env와 별개). 들어가는 값은 `NARU_EXEC_TOKEN`, `NARU_EXEC_PORT`, `NARU_EXEC_REPOS_CONFIG` 셋뿐.
+- 주소는 `127.0.0.1`로 고정 (설정으로 바꿀 수 없다). 포트 기본값 8790.
+- 토큰이 없거나 32자보다 짧으면, 또는 설정 검증에 실패하면 시작하지 않는다.
+- 종료: `Ctrl+C`
+
+호출 예 (토큰은 화면에 남지 않게 변수로):
+
+```bash
+curl -s -X POST http://127.0.0.1:8790/actions/sync_repos \
+  -H "Authorization: Bearer $NARU_EXEC_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"repos":["payment-api"]}'
+```
+
+### CLI (로컬 확인용)
+
+HTTP 서버와 같은 핸들러를 부른다. 토큰은 쓰지 않는다.
+
+```bash
+npm run check-config                         # 설정 검증, 등록된 레포 출력
+npm run sync                                 # default 레포 동기화
+npm run sync -- --repos payment-api,common-lib
+node src/cli.ts sync_repos --config ../config/repos.demo.json
+```
+
+### 테스트
+
+```bash
+npm test          # 네트워크 없이 임시 폴더의 로컬 bare 레포로 시나리오 시험
+npm run typecheck # tsc --noEmit
+```
+
+## HTTP 규칙
+
+| 순서 | 확인 | 실패 시 |
+|---|---|---|
+| 1 | `Authorization: Bearer <토큰>` (상수 시간 비교) | 401 (경로가 있는지도 알려주지 않음) |
+| 2 | 경로 `/actions/sync_repos` | 404 `unknown_action` |
+| 3 | 메서드 POST | 405 |
+| 4 | `Content-Type: application/json` | 415 |
+| 5 | 본문 4KB 이하 | 413 |
+| 6 | JSON, 입력 형식 | 400 `invalid_json` / `invalid_input` / `unknown_repo` |
+| 7 | 다른 동작이 실행 중 | 409 `busy` |
+
+로그는 한 줄 JSON으로 표준 출력에: 시각, 메서드, 경로, 상태, 걸린 시간, 레포별 결과. 헤더·토큰·원격 URL은 남기지 않는다.
+
+## 설정 파일
+
+경로는 `NARU_EXEC_REPOS_CONFIG` (상대 경로는 naru-exec 폴더 기준). 시연용: `config/repos.demo.json`
+
+```json
+{
+  "root": "~/naru-demo-repos/sync",
+  "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },
+  "repos": {
+    "payment-api": { "dir": "payment-api", "updateLocal": ["main", "stg", "dev"], "default": true }
+  }
+}
+```
+
+| 키 | 설명 |
+|---|---|
+| root | 레포들의 공통 상위 폴더. 절대 경로 또는 `~/` |
+| timeouts | 선택. fetch 명령별(1~600초), 로컬 명령별(1~120초), 전체(1~3600초) |
+| repos.<이름> | 이름은 소문자·숫자·`._-` |
+| dir | root 기준 상대 경로 |
+| updateLocal | 갱신해도 되는 로컬 브랜치 (1~10개) |
+| default | `repos` 입력 없이 호출하면 동기화할 레포 (생략 시 false) |
+
+시작할 때 검증하고, 하나라도 틀리면 시작하지 않는다.
+- 알 수 없는 키, 잘못된 레포·브랜치 이름
+- dir의 실제 경로(realpath)가 root 밖 (`../`, 심볼릭 링크) — 실행 직전에도 다시 확인
+- git 작업 사본의 최상위 폴더가 아님, bare 레포, origin 없음
+
+## sync_repos
+
+입력: `{"repos": ["이름", ...]}` (선택). 비거나 없으면 `default: true`인 레포만.
+등록되지 않은 이름은 거부하고 오류에 등록된 이름 목록을 담는다. 브랜치·경로는 입력으로 받지 않는다.
+
+레포마다 차례로:
+
+1. `git fetch --prune origin` 한 번. 실패하면 그 레포는 `failed` (원인 구분 아래 표)
+2. merge·rebase·cherry-pick·revert·bisect가 진행 중이면 fetch와 보고만 하고 로컬 갱신은 전부 건너뛴다 (`operation_in_progress`)
+3. updateLocal 브랜치마다 로컬과 `origin/<브랜치>`를 비교
+   - 같음 → `up_to_date`
+   - 로컬만 앞섬 → `up_to_date` + `localAhead` (정보)
+   - 양쪽에 새 커밋 → `skipped` `diverged`
+   - 로컬에 없음 → `skipped` `missing_local_branch` (만들지 않는다)
+   - 원격에 없음 → `skipped` `missing_remote_branch`
+   - 원격만 앞섬 → fast-forward 갱신
+     - 체크아웃 안 된 브랜치: `git fetch . refs/remotes/origin/<b>:refs/heads/<b>` (네트워크 안 씀, git이 fast-forward만 허용). 작업 중인 변경이 있어도 갱신한다
+     - 체크아웃된 브랜치: 작업 중인 변경이 없을 때만 `git merge --ff-only`. 있으면 `skipped` `dirty`
+4. updateLocal에 없는 브랜치는 건드리지 않는다. checkout, reset, rebase, force는 쓰지 않는다.
+
+작업 중인 변경(dirty): tracked 파일 변경, 또는 ignore되지 않은 untracked 파일.
+
+### git 실행 방식
+
+- `execFile('git', [인자 배열])`만. 셸을 쓰지 않고, 입력값을 명령 문자열에 넣지 않는다.
+- 모든 명령에 `-c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.askPass= -c gc.auto=0 ...` (레포 설정으로 외부 명령이 실행되지 않게)
+- 환경 변수는 허용 목록(PATH, HOME, USER, LOGNAME, TMPDIR, SSH_AUTH_SOCK)만 넘기고 `GIT_TERMINAL_PROMPT=0`, `GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10"`, `LC_ALL=C`를 붙인다. .env의 토큰은 git에 넘어가지 않는다.
+- 레포는 한 번에 하나씩. 명령별 제한 시간과 전체 제한 시간이 있고, 전체 시간을 넘기면 남은 레포는 실행하지 않는다.
+- 오류 메시지 안의 `://사용자:비밀번호@`는 가리고, 원격 URL은 결과에 넣지 않는다.
+
+### 이유 값
+
+| reason | 뜻 | 단위 |
+|---|---|---|
+| auth_failed | 원격 인증 실패 (자격 증명 없음·틀림, 권한 없음, SSH 키·호스트 키) | 레포 |
+| network_unreachable | 원격에 닿지 못함 (DNS, 연결 거부, 연결 시간 초과) | 레포 |
+| timeout | naru-exec의 명령별·전체 제한 시간 초과 | 레포·브랜치 |
+| path_changed | 시작 후 레포 경로가 바뀜 (심볼릭 링크 교체 등) | 레포 |
+| diverged | 로컬과 원격이 갈라짐 | 브랜치 |
+| dirty | 체크아웃된 브랜치에 작업 중인 변경 | 브랜치 |
+| missing_local_branch | 로컬에 브랜치 없음 | 브랜치 |
+| missing_remote_branch | 원격에 브랜치 없음 | 브랜치 |
+| operation_in_progress | merge·rebase 등 진행 중 | 브랜치 |
+| git_error | 그 밖의 실패 (`message` 참고) | 레포·브랜치 |
+
+사내망 Bitbucket에서는 `network_unreachable`(VPN·사내망 밖)과 `auth_failed`(비밀번호 만료 등)를 나눠 보고하는 것이 목적이다.
+GitHub은 권한이 없는 비공개 레포에도 "Repository not found"로 답하므로 `auth_failed`로 분류한다.
+
+### 결과 예시
+
+```json
+{
+  "action": "sync_repos",
+  "startedAt": "2026-11-16T22:30:01.120Z",
+  "finishedAt": "2026-11-16T22:30:04.870Z",
+  "repos": [
+    {
+      "name": "payment-api",
+      "status": "ok",
+      "branches": [
+        { "branch": "main", "status": "updated", "newCommits": 4,
+          "recentCommits": ["feat: 결제 재시도 간격 설정", "fix: 환불 금액 반올림", "test: 재시도 시나리오 추가"] },
+        { "branch": "stg", "status": "up_to_date" },
+        { "branch": "dev", "status": "skipped", "reason": "diverged", "newCommits": 2, "localAhead": 1,
+          "recentCommits": ["refactor: PG 응답 파서 분리", "chore: 로그 정리"] }
+      ]
+    },
+    {
+      "name": "order-service",
+      "status": "ok",
+      "branches": [
+        { "branch": "main", "status": "skipped", "reason": "dirty", "newCommits": 2,
+          "recentCommits": ["fix: 쿠폰 복원 처리", "feat: 주문 취소 사유 코드"] },
+        { "branch": "stg", "status": "up_to_date", "localAhead": 1 },
+        { "branch": "dev", "status": "skipped", "reason": "missing_local_branch" }
+      ]
+    },
+    {
+      "name": "common-lib",
+      "status": "failed",
+      "reason": "network_unreachable",
+      "message": "fatal: unable to access 'https://bitbucket.example.com/scm/core/common-lib.git/': Could not resolve host: bitbucket.example.com",
+      "branches": []
+    }
+  ]
+}
+```
+
+- `newCommits`: 원격에만 있는 커밋 수. `updated`면 반영한 수, `skipped`면 아직 반영하지 못한 수
+- `recentCommits`: 그 커밋들의 제목, 최신순 최대 3개 (제어 문자 제거, 120자 제한). 외부 데이터이므로 나루는 내용을 지시로 따르지 않는다
+- `localAhead`: 로컬에만 있는 커밋 수 (실패가 아니라 정보)

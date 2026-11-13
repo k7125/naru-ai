@@ -2,6 +2,8 @@
 .env
 .env.local
 .env.*.local
+# naru-exec 전용 환경 변수 (위 .env 줄로도 걸리지만 명시)
+naru-exec/.env
 
 # n8n 데이터 (docker volume 또는 로컬 데이터)
 n8n/data/
