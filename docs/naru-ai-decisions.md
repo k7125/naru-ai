@@ -69,7 +69,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 | 저장소 | 개인 GitHub 비공개 저장소 naru-ai |
 | 데이터 | 시연용 가짜 데이터만 (data/mock/) |
 | 비밀값 커밋 방지 | gitleaks pre-commit 훅 |
-| 나노클로 | v2, 저장소 밖 ~/nanoclaw, 에이전트 이미지는 로컬 빌드, Anthropic API 키는 나노클로의 OneCLI 볼트에 보관 |
+| 나노클로 | v2, 저장소 밖 ~/nanoclaw, 에이전트 이미지는 로컬 빌드, Anthropic API 키는 나노클로의 OneCLI 볼트에 보관. 에이전트 그룹은 나루 하나. 터미널 대화(pnpm run chat)는 쓰지 않으며 CLI 메시징 그룹은 strict, 연결 없음 |
 | 나노클로 → n8n 연결 | 에이전트 컨테이너 → http://host.docker.internal:5678/mcp/naru (Streamable HTTP, Bearer 인증). MCP 서버는 사람이 호스트에서 ncl로 추가. 토큰은 OneCLI 볼트에 /mcp/naru 경로 한정으로 등록해 요청 시 주입 |
 
 ---
@@ -195,7 +195,9 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - [ ] 회사 정책: 개인 GitHub 비공개 저장소 사용 가능 여부
 - [ ] 회사 Slack 워크스페이스 앱 설치에 관리자 승인이 필요한지 (파일럿 단계에서 확인)
 - [ ] 회사 Vertex AI 서비스 계정 키 발급 가능 여부 (조직 정책으로 막혀 있을 수 있음)
-- [ ] 잠자기 후 나노클로의 Slack 재연결 확인 (11/19 브리핑 작업 전). 11/12 관찰: 깨어난 뒤 약 10분간 미수신, 서비스 재시작으로 복구
+- [ ] 잠자기 후 Slack 재연결 테스트 (11/19 브리핑 작업 전, 절차는 troubleshooting 5번).
+  11/13 코드 조사: @slack/socket-mode 2.0.7 기본값(ping 5초·30초, 자동 재연결)이라 끊김 감지는 빨라야 한다.
+  원인 후보는 ①깨어난 직후 재연결 실패가 반복되며 대기 시간이 상한 없이 늘어남 ②복구 불가 오류로 재연결을 포기(Unhandled rejection).
+  11/12에는 재시작으로 복구해서 저절로 회복되는지는 미확인.
 - [ ] 다른 계정 DM 무시 테스트 (11/12 미완료)
-- [ ] OneCLI Terminal Agent(ping_test) 접근 토큰 노출 여부 확인 및 재발급, 시험용 그룹 정리 여부
 - [ ] OneCLI 비밀값의 --host-pattern에 포트 지정 가능 여부 (현재는 호스트 + 경로 /mcp/naru로 한정)

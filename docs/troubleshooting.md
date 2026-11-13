@@ -118,7 +118,12 @@ launchctl print gui/$(id -u)/<LABEL> | grep -E 'state|pid'
 
 **증상**: Mac이 잠자기에서 깨어난 뒤 약 10분간 나루가 DM을 받지 못한다.
 
-**원인**: 미확인. Slack 연결(Socket Mode)이 잠자기 중 끊긴 뒤 바로 재연결되지 않는 것으로 보인다. (decisions 문서 10장 미결 사항에서 추적)
+**원인**: 미확인 (decisions 문서 10장 미결 사항에서 추적). 11/13 코드 조사로 좁힌 후보는 두 가지다. @slack/socket-mode 2.0.7 기본값(ping 5초·30초, 자동 재연결)이라 끊김 감지 자체는 빨라야 한다.
+
+1. 깨어난 직후 재연결 실패가 반복되며 대기 시간이 상한 없이 늘어난다.
+2. 복구 불가 오류로 재연결을 포기한다 (`Unhandled rejection`).
+
+11/12에는 재시작으로 복구해서 저절로 회복되는지는 확인하지 못했다. 아래 "재현 테스트"로 확인한다.
 
 **해결**: 서비스를 재시작한다.
 
@@ -135,6 +140,40 @@ tail -n 20 ~/nanoclaw/logs/nanoclaw.log                          # Slack 연결 
 ```
 
 그 뒤 Slack에서 나루에게 DM을 보내 응답이 오는지 확인한다.
+
+### 재현 테스트
+
+저절로 회복되는지, 원인 후보 중 어느 쪽인지 확인한다. 결과 파일은 저장소 밖(`~/sleep-test-*.txt`)에 둔다.
+
+1. 재우기 전에 터미널 두 개를 열고 `~/nanoclaw/logs`에서 로그에 읽은 시각을 붙여 기록한다.
+
+   ```bash
+   cd ~/nanoclaw/logs
+
+   # 터미널 1: 에러 로그 전체
+   tail -n 0 -F nanoclaw.error.log | while IFS= read -r l; do printf '%s %s\n' "$(date +%T)" "$l"; done | tee ~/sleep-test-error.txt
+
+   # 터미널 2: 메인 로그에서 DM 수신·전달·컨테이너 깨우기만
+   tail -n 0 -F nanoclaw.log | grep --line-buffered -F -e 'Inbound DM received' -e 'Message routed' -e 'Waking container' | while IFS= read -r l; do printf '%s %s\n' "$(date +%T)" "$l"; done | tee ~/sleep-test-main.txt
+   ```
+
+2. 잠자기 설정을 기록한 뒤 재운다. 5분 이상 재우고, 실제 상황에 가깝게 하려면 밤새 재운다.
+
+   ```bash
+   pmset -g | grep -E 'powernap|tcpkeepalive'
+   pmset sleepnow
+   ```
+
+3. 깨어나면 휴대폰으로 2분마다 나루에게 DM을 보내고, 보낸 시각과 답이 온 시각을 적는다. 최대 15분간은 서비스를 재시작하지 않는다.
+
+4. 끝나면 잠자기·깨어남 시각과 `Unhandled rejection` 횟수를 확인한다.
+
+   ```bash
+   pmset -g log | grep -E ' (Sleep|Wake|DarkWake) ' | tail -n 10
+   grep -c -F 'Unhandled rejection' ~/sleep-test-error.txt
+   ```
+
+**참고**: socket-mode 로그는 시각 없이 `nanoclaw.error.log`에 찍힌다. 그래서 1번에서 읽은 시각을 붙인다. 재연결 성공 로그는 따로 없으므로, 경고가 멈추고 `Inbound DM received`가 다시 나오는지로 판단한다.
 
 ---
 
@@ -244,3 +283,32 @@ scripts/check-mcp-tools.sh        # 아래 요약에 "get_today_events: date"처
 
 - n8n **Executions**에서 트리거 노드 OUTPUT의 값 앞뒤에 공백이 없는지 본다.
 - Validate Date 노드 OUTPUT의 `date`가 `YYYY-MM-DD` 형식인지 본다.
+
+---
+
+## 12. OneCLI 조회 출력에 비밀값이 섞일 수 있음 (2026-11-13)
+
+**증상**: `onecli` 목록·조회 명령의 출력에 토큰 같은 비밀값이 섞여 나올 수 있다. 화면에 나오면 터미널 기록이나 Claude Code 대화에도 남는다.
+
+**예방**:
+
+- `onecli` 목록 명령은 항상 `--fields`로 비밀이 아닌 필드만 고른다.
+- 출력을 파일로 저장해 우회하지 않는다.
+- 토큰이 출력될 수 있는 명령(`agents regenerate-token` 등)은 `>/dev/null 2>&1`로 출력을 버리고 exit 코드만 확인한다.
+
+```bash
+onecli agents list --fields id,identifier,name
+```
+
+**해결 (노출이 의심될 때)**: `onecli agents regenerate-token`으로 재발급하고 나노클로 그룹을 재시작한다. 새 토큰은 컨테이너가 뜰 때 받아 간다.
+
+```bash
+onecli agents regenerate-token --id <OneCLI 에이전트 id> >/dev/null 2>&1; echo "exit: $?"   # 0이면 성공
+ncl groups restart --id <나노클로 그룹 id>      # 그룹 ID는 ag-..., OneCLI 에이전트 id와 다르다 (7번 참고)
+```
+
+**확인**:
+
+- 두 명령의 exit 코드가 0인지 본다.
+- 재시작 뒤 Slack에서 나루에게 DM을 보내 응답이 오는지 본다 (컨테이너는 다음 메시지에 새로 뜬다).
+- 재발급 후 Slack DM으로 도구 호출까지 정상 동작 확인(2026-11-13)
