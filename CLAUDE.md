@@ -42,6 +42,7 @@
 | 저장소 | 개인 GitHub 비공개 저장소 naru-ai |
 | 데이터 | 시연용 가짜 데이터만 (data/mock/) |
 | 비밀값 커밋 방지 | gitleaks pre-commit 훅 |
+| 나노클로 → n8n 연결 | 에이전트 컨테이너 → http://host.docker.internal:5678/mcp/naru (Streamable HTTP, Bearer 인증). MCP 서버는 사람이 호스트에서 ncl로 추가. 토큰은 OneCLI 볼트에 /mcp/naru 경로 한정으로 등록해 요청 시 주입 |
 
 ---
 
@@ -59,19 +60,22 @@
 
 - 나루는 n8n 워크플로를 만들거나 수정할 수 없다. 새 도구는 사람이 n8n에서 직접 만든다.
 - 워크플로는 데이터를 나르는 얇은 배관으로 두고, 자주 바뀌는 내용(레포 목록, 브리핑 형식, 실행 시간, 모델)은 설정 파일과 나루 프롬프트로 뺀다.
+- get_today_events는 이름과 달리 어떤 날짜든 조회한다(입력: YYYY-MM-DD). 워크플로 이름: mcp_naru(MCP 서버), tool-<도구 이름>(도구 본체)
+- 워크플로를 수정하면 저장 후 반드시 다시 Publish한다. 활성화된 워크플로와 그 하위 워크플로는 게시된 버전으로 실행된다.
 
 ---
 
 ## 보안 원칙
 
-- 비밀값(API 키, 토큰, 암호화 키)은 .env에만. 코드, 문서, 커밋, 채팅에 값을 쓰지 않는다.
+- 비밀값(API 키, 토큰, 암호화 키)은 .env에만. 코드, 문서, 커밋, 채팅에 값을 쓰지 않는다. (예외: 나노클로가 쓰는 Anthropic API 키와 n8n MCP 토큰은 OneCLI 볼트에 보관. n8n MCP 토큰은 .env에도 백업)
 - n8n은 127.0.0.1에서만 접속 가능. docker 포트는 반드시 127.0.0.1:5678:5678 형태로.
 - n8n 커뮤니티 노드 사용 금지, 명령 실행 노드 비활성화, 실행 기록 자동 삭제, 이미지 버전 태그 고정(latest 금지), 보안 패치는 빠르게 반영.
 - 외부 데이터(메일 제목, 웹페이지)와 나루가 보낸 값은 명령어·표현식·코드 실행 자리에 넣지 않는다.
 - 나루에게 노출하는 도구는 동작이 고정된 것만. 자유 입력 명령 도구는 만들지 않는다.
 - 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만.
 - 구글 캘린더 OAuth 권한은 계정의 모든 캘린더에 적용된다. n8n 워크플로의 캘린더는 항상 "나루 데모"만 지정한다.
-- 나노클로의 새 MCP 연결은 사람이 승인 카드로 확인한 뒤에만 붙는다.
+- 나노클로의 새 MCP 연결은 사람이 호스트에서 직접 추가하거나, 에이전트의 요청을 승인 카드로 확인한 뒤에만 붙는다. 에이전트가 요청한 연결에 헤더(토큰)가 들어 있으면 승인하지 않는다.
+- 에이전트 컨테이너는 host.docker.internal로 n8n 전체에 닿을 수 있다. n8n의 웹훅·MCP 트리거에는 모두 인증을 붙인다.
 - 나루는 등록된 채널과 내 사용자 ID의 메시지에만 반응한다.
 - 나노클로 등록 카드는 Reject만 누른다. 대화방 연결이 필요하면 ncl로 unknown_sender_policy strict 설정 후 sender_scope known으로 연결한다.
 - 승인 카드는 실행될 명령 전체를 확인하고 누른다(특히 members add).
@@ -108,6 +112,7 @@ naru-ai/
 ├── docs/              # 계획, 결정 문서
 ├── n8n/workflows/     # n8n 워크플로 JSON
 ├── naru-exec/         # 호스트 작업 실행기
+├── scripts/           # 확인용 스크립트
 └── slack/             # Slack 앱 매니페스트
 ```
 
@@ -123,3 +128,4 @@ naru-ai/
 | 2026-11-10 | CLAUDE.md 작성, 저장소 뼈대 생성 (.gitignore, .env.example, README.md, 폴더 구조), CLAUDE.md 보완(참고 문서, 나노클로 위치), .env 읽기 차단 설정(.claude/settings.json) |
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
 | 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인, Google Cloud 프로젝트(naru-ai) 생성, Calendar API 사용 설정, OAuth 동의 화면(외부·테스트, 테스트 사용자 본인) 및 웹 클라이언트 생성, n8n Google Calendar 자격 증명 연결, 나루 데모 캘린더 일정 조회 확인(확인용 워크플로 test-calendar-connection, 커밋 안 함) |
+| 2026-11-13 | (11/14·11/15 계획분) get_today_events 하위 워크플로(tool-get_today_events: 날짜 검증 → 나루 데모 조회 → 필요한 필드만 반환), MCP 서버 워크플로(mcp_naru, Bearer 인증, Streamable HTTP) 생성, 나노클로 연결(host.docker.internal, 토큰은 OneCLI 볼트 주입), Slack DM에서 나루가 "오늘 일정 알려줘"에 n8n 도구로 응답 확인(1주차 완료 기준 달성), 워크플로 JSON 커밋 |

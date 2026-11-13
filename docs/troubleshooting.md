@@ -147,3 +147,100 @@ tail -n 20 ~/nanoclaw/logs/nanoclaw.log                          # Slack 연결 
 **해결**: 오류 메시지의 링크(또는 API 및 서비스 → 라이브러리 → Google Calendar API)에서 상단 프로젝트가 맞는지 확인하고 사용(Enable)을 누른다. 반영까지 몇 분 걸릴 수 있다. n8n 자격 증명은 다시 만들 필요 없다.
 
 **확인**: n8n Google Calendar 노드의 Calendar 목록에 "나루 데모"가 보이고, Execute step으로 일정이 조회된다.
+
+---
+
+## 7. OneCLI "Agent not found" (2026-11-13)
+
+**증상**: `onecli agents grants attach-secret`로 비밀값을 에이전트에 붙이려 하면 "Agent not found"가 난다.
+
+**원인**: `--id`에 나노클로 그룹 ID(`ag-...`)를 넣었다. `--id`는 `onecli agents list`가 보여주는 OneCLI 에이전트의 `id`다. 나노클로 그룹 ID는 같은 목록의 `identifier` 항목에 있다.
+
+**해결**: `onecli agents list`에서 `identifier`가 나루 그룹 ID인 줄을 찾아, 그 줄의 `id`로 다시 실행한다.
+
+- `onecli` 명령에는 OneCLI 에이전트 ID(`id`)를 쓴다.
+- `ncl` 명령에는 나노클로 그룹 ID(`ag-...`)를 쓴다.
+
+```bash
+onecli agents list --fields id,identifier,name          # identifier = 나노클로 그룹 ID, id = OneCLI 에이전트 ID
+onecli agents grants attach-secret --id <OneCLI 에이전트 id> --secret-id <비밀값 id> --dry-run   # 먼저 검증
+onecli agents grants attach-secret --id <OneCLI 에이전트 id> --secret-id <비밀값 id>
+```
+
+**확인**:
+
+```bash
+onecli agents secrets --id <OneCLI 에이전트 id>         # 붙인 비밀값이 목록에 있는지 (값은 나오지 않음)
+```
+
+---
+
+## 8. "Workflow is not active and cannot be executed" (2026-11-13)
+
+**증상**: 나루가 MCP 도구(예: get_today_events)를 부르면 이 오류가 돌아온다. MCP 서버 워크플로(mcp_naru)는 활성화되어 있다.
+
+**원인**: MCP 도구가 호출하는 하위 워크플로(tool-<도구 이름>)가 게시(Publish)되지 않았다. MCP 서버만 게시해서는 안 되고, 하위 워크플로도 게시해야 한다.
+
+**해결**: n8n에서 하위 워크플로를 열고 저장한 뒤 Publish한다. 하위 워크플로를 고칠 때마다 다시 Publish한다.
+
+**확인**:
+
+- n8n 워크플로 목록에서 MCP 서버와 하위 워크플로가 모두 게시(활성) 상태인지 본다.
+- 나루에게 다시 물어본 뒤 n8n **Executions**에서 하위 워크플로 실행이 성공(Succeeded)으로 남는지 본다.
+
+---
+
+## 9. 도구 입력이 inputSchema에 `input`(문자열 하나)으로만 보임 (2026-11-13)
+
+**증상**: 나루가 보는 도구 정의에 원래 입력(예: `date`) 대신 `input` 하나만 있다. 나루가 입력 이름을 모르고 값을 엉뚱하게 넣는다.
+
+**원인**: 도구 노드(Call n8n Workflow Tool)의 입력 칸에 `$fromAI(...)`를 넣었지만 적용되지 않았다. 칸이 Fixed 모드라 표현식이 글자 그대로 들어갔다.
+
+**해결**: 해당 칸을 Expression 모드로 바꾸거나, 칸 옆의 "Let the model define this parameter" 버튼을 쓴다. 저장 후 MCP 서버 워크플로를 다시 Publish한다.
+
+**확인**:
+
+```bash
+scripts/check-mcp-tools.sh        # 아래 요약에 "get_today_events: date"처럼 원래 입력 이름이 나오는지
+```
+
+---
+
+## 10. 하위 워크플로 트리거 OUTPUT이 `{"data": ""}`처럼 빈 값 (2026-11-13)
+
+**증상**: 하위 워크플로가 실행은 되는데, 트리거(When Executed by Another Workflow)의 OUTPUT에 값이 비어 있거나 다른 필드 이름으로 들어온다. 다음 노드에서 날짜 형식 오류가 난다.
+
+**원인**: 둘 중 하나다.
+
+- 트리거의 입력 필드 이름에 오타가 있어 도구 노드가 보내는 이름과 다르다.
+- 필드 이름을 고친 뒤 하위 워크플로를 다시 Publish하지 않아, 게시된 버전이 옛 필드 이름을 쓴다.
+
+**해결**:
+
+1. 트리거의 필드 이름을 도구 입력 이름(예: `date`)과 똑같이 맞춘다.
+2. 하위 워크플로를 저장하고 다시 Publish한다.
+3. MCP 서버 워크플로의 도구 노드에서 Workflow Inputs를 Refresh해 새 필드가 보이게 하고, 저장 후 다시 Publish한다.
+
+**확인**:
+
+- n8n **Executions**에서 하위 워크플로의 최근 실행을 열고, 트리거 노드 OUTPUT에 `date` 값이 들어 있는지 본다.
+- `scripts/check-mcp-tools.sh`로 도구 입력 이름이 트리거 필드 이름과 같은지 본다.
+
+---
+
+## 11. 값 앞에 공백이 붙어(`" 2026-11-13"`) 형식 오류 (2026-11-13)
+
+**증상**: 날짜가 맞아 보이는데 "date는 YYYY-MM-DD 형식이어야 합니다." 오류가 난다. 트리거 OUTPUT을 보면 값 앞에 공백이 있다.
+
+**원인**: Expression 칸에서는 `{{ }}` 바깥의 공백도 값에 포함된다. `= {{ ... }}`처럼 `=` 뒤나 `{{` 앞에 공백이 있으면 값 앞에 공백이 붙는다.
+
+**해결**:
+
+- Expression 칸에서 `{{ }}` 바깥 공백을 지운다.
+- 입력 검증 쪽에서도 막는다: Validate Date 코드 노드에서 `trim()`한 뒤 형식을 검사한다 (tool-get_today_events에 반영됨).
+- 저장 후 해당 워크플로를 다시 Publish한다.
+
+**확인**:
+
+- n8n **Executions**에서 트리거 노드 OUTPUT의 값 앞뒤에 공백이 없는지 본다.
+- Validate Date 노드 OUTPUT의 `date`가 `YYYY-MM-DD` 형식인지 본다.

@@ -1,0 +1,96 @@
+{
+  "name": "mcp_naru",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "naru"
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "753ed6e0-0d5d-4401-aa79-1b3760c95d64",
+      "name": "MCP Server Trigger",
+      "webhookId": "fdf58caf-b746-48c1-8e62-43df089460b3",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "eEPm168fitr2cpwj",
+          "name": "naru-mcp-bearer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "나루 데모 캘린더에서 하루치 일정을 조회한다. 오늘뿐 아니라 어떤 날짜든 조회할 수 있다.\ndate는 한국 시간 기준 YYYY-MM-DD 형식이다. '내일', '다음 주 월요일' 같은 표현은 먼저 날짜로 바꿔서 넣는다.\n응답의 date와 weekday로 실제 조회한 날짜를 확인하고, 답할 때 그 날짜를 함께 말한다.",
+        "workflowId": {
+          "__rl": true,
+          "value": "QYSTwC8XEOwSBRUG",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/QYSTwC8XEOwSBRUG",
+          "cachedResultName": "tool-get_today_events"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{$fromAI('date', '조회할 날짜. 한국 시간 기준 YYYY-MM-DD 형식', 'string')}}"
+          },
+          "matchingColumns": [
+            "data"
+          ],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        96,
+        208
+      ],
+      "id": "f33e0c2b-326d-4127-b0e9-51de4f3215b8",
+      "name": "get_today_events"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "get_today_events": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c8644e3f-cf62-4ac6-ad42-69c214a97c17",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "RFvRldbapbv7bbWQ",
+  "tags": []
+}
