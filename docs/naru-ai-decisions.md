@@ -72,7 +72,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 | 비밀값 커밋 방지 | gitleaks pre-commit 훅 |
 | 나노클로 | v2, 저장소 밖 ~/nanoclaw, 에이전트 이미지는 로컬 빌드, Anthropic API 키는 나노클로의 OneCLI 볼트에 보관. 에이전트 그룹은 나루 하나. 터미널 대화(pnpm run chat)는 쓰지 않으며 CLI 메시징 그룹은 strict, 연결 없음 |
 | 나노클로 → n8n 연결 | 에이전트 컨테이너 → http://host.docker.internal:5678/mcp/naru (Streamable HTTP, Bearer 인증). MCP 서버는 사람이 호스트에서 ncl로 추가. 토큰은 OneCLI 볼트에 /mcp/naru 경로 한정으로 등록해 요청 시 주입 |
-| naru-exec | TypeScript를 Node 22로 바로 실행(빌드 없음), 실행 의존성 없음(타입 검사용 개발 의존성만 버전 고정). 127.0.0.1 HTTP + Bearer 토큰, 전용 naru-exec/.env. 동기화는 fast-forward만, 체크아웃 안 된 브랜치는 로컬 fetch(fetch .)로 갱신해 네트워크 접속을 레포당 한 번으로 |
+| naru-exec | TypeScript를 Node 22로 바로 실행(빌드 없음), 실행 의존성 없음(타입 검사용 개발 의존성만 버전 고정). HTTP 서버(127.0.0.1 바인딩, Bearer 인증, 토큰은 naru-exec/.env에만). 레포 목록은 설정 파일(root + repos의 dir, updateLocal, default)에서만, 원격은 각 레포의 git origin을 그대로 사용(GitHub·Bitbucket 무관). 동기화는 fast-forward만, 체크아웃 안 된 브랜치는 로컬 fetch(fetch .)로 갱신해 네트워크 접속을 레포당 한 번으로 |
 
 ---
 
@@ -171,7 +171,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - 설치 시 모델 선택 기능 (기본값: Vertex Gemini)
 
 ### 구조
-- 2단계: n8n 컨테이너 + naru-exec 서버 모드 (지금부터 n8n은 naru-exec로만 호스트 작업을 호출하고, 경로·주소는 설정값으로 두어 전환을 쉽게 한다)
+- 2단계: n8n 컨테이너 + naru-exec 상시 서비스 (launchd 등록, 자동 시작·재시작). naru-exec는 11/17부터 127.0.0.1 HTTP 서버로 동작하고, n8n은 naru-exec로만 호스트 작업을 호출한다. 주소·포트·설정 파일 경로는 설정값으로 둔다
 - 그룹웨어 수집: 호스트 Playwright, naru-exec의 collect_groupware 동작으로
   - 전용 브라우저 프로필에 사람이 한 번 로그인하고, 수집기는 그 세션만 재사용한다 (비밀번호 저장·자동 로그인 금지)
   - 세션이 만료되면 Slack으로 알리고 사람이 다시 로그인한다
@@ -209,6 +209,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 ## 10. 미결 사항
 
 - [ ] 회사 정책: 외부 AI(Claude) 사용 가능 여부
+- [x] 회사 정책: 개인 GitHub 비공개 저장소 사용 가능 여부 (별도 보안 정책 없음 확인)
 - [ ] 회사 Slack 워크스페이스 앱 설치에 관리자 승인이 필요한지 (파일럿 단계에서 확인)
 - [ ] 회사 Vertex AI 서비스 계정 키 발급 가능 여부 (조직 정책으로 막혀 있을 수 있음)
 - [ ] 잠자기 후 Slack 재연결 테스트 (11/19 브리핑 작업 전, 절차는 troubleshooting 5번).
