@@ -28,7 +28,7 @@
 ## 0-2. 확인 필요 사항
 
 - [ ] 회사 정책: 외부 AI(Claude) 사용 가능 여부
-- [ ] 회사 정책: 개인 GitHub 비공개 저장소 사용 가능 여부
+- [x] 회사 정책: 개인 GitHub 비공개 저장소 사용 가능 여부 (11/13 확인: 별도 보안 정책 없음)
 - [ ] 회사 Slack 워크스페이스 앱 설치에 관리자 승인이 필요한지 (파일럿 단계에서 확인)
 
 > 할 일 표의 상태: ✅ 완료 / 🔶 일부 완료(남은 것 표시) / 빈칸 시작 전
@@ -70,7 +70,7 @@
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
 | 11/16 (월) | 시연 스토리 결정 + data/mock/ 가짜 데이터 생성 (메일 목록: PR 리뷰 요청, 긴급 회의 소집 등 / 점심 메뉴 이미지) | 직접 + Claude Code | ✅ |
-| 11/17 (화) | naru-exec 뼈대 (TypeScript, 허용 동작만 실행) + sync_repos (시연용 레포 대상) | Claude Code |  |
+| 11/17 (화) | naru-exec 뼈대 (TypeScript, 허용 동작만 실행) + sync_repos (시연용 레포 대상) | Claude Code | 🔶 일부(남은 것: 시연용 레포 생성·push(demo-repos-init/setup 직접 실행), 실제 GitHub 응답 auth_failed 분류 확인) |
 | 11/18 (수) | n8n에 sync_repos 도구 추가 (naru-exec 호출), n8n 컨테이너 → 호스트 naru-exec 연결 확인 / n8n에 get_mails 도구 추가 (data/mock 가짜 메일 목록, 입력 없음) | 직접 + Claude Code |  |
 | 11/19 (목) | **메모: 보내기는 Web API라 소켓이 죽어도 브리핑 발송은 될 가능성(미확인). 놓친 예약 작업은 깨어난 뒤 약 60초 안에 1회 실행, 나머지 회차는 건너뜀(코드 기준)** / 나루 모닝 브리핑 예약 작업 (평일 07:30) + "지금 아침 루틴 실행" 수동 실행 방법 / 메뉴 이미지를 나루 그룹 폴더로 복사하는 방법 (호스트 ~/nanoclaw/groups/naru/briefing/weekly-menu.png → 컨테이너 /workspace/agent/briefing/weekly-menu.png. 나루가 날짜 열을 찾아 오늘 메뉴를 읽는 것 확인(11/13). 복사 경로는 스크립트에 고정하지 말고 설정값으로) | Claude Code |  |
 | 11/20 (금) | 브리핑 프롬프트 다듬기 (우선순위, 길이, 말투), 메뉴 이미지 해석 확인, 휴대폰에서 도착 확인 | 직접 + Claude Code |  |
@@ -138,6 +138,7 @@
 - [ ] 데모 캘린더 일정을 시연 시작 상태로 초기화
 - [ ] n8n 캘린더 트리거 간격 1분 확인
 - [ ] 시연 장소 네트워크에서 Claude, Slack, 구글 접속 확인
+- [ ] GitHub 접속 확인 (naru-exec `npm run sync`가 auth_failed·network_unreachable 없이 끝나는지)
 - [ ] 휴대폰 Slack 알림 켜기, 화면 미러링 확인
 - [ ] 백업 영상 파일 준비
 - [ ] 전원 연결, 잠자기 방지, 덮개 열림 확인

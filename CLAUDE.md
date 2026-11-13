@@ -68,6 +68,26 @@
 
 ---
 
+## naru-exec (호스트 작업 실행기)
+
+- naru-exec/ 아래 TypeScript. Node 22가 .ts를 바로 실행(빌드 없음), 실행 의존성 없음. 자세한 내용은 [naru-exec/README.md](naru-exec/README.md)
+- HTTP: 127.0.0.1 고정(포트 기본 8790), POST /actions/<동작>만, Bearer 토큰 필수. 같은 핸들러를 부르는 로컬 확인용 CLI가 있다.
+- 환경 변수는 전용 naru-exec/.env (NARU_EXEC_TOKEN, NARU_EXEC_PORT, NARU_EXEC_REPOS_CONFIG). 루트 .env와 별개
+- 동작은 코드에 등록된 것만 (지금은 sync_repos). 새 동작은 사람이 코드로 추가한다.
+
+**sync_repos 규칙**
+- 레포 목록은 설정 파일(시연용 config/repos.demo.json)에서만. 입력은 레포 이름 배열(선택)뿐, 비면 default 레포. 등록 안 된 이름은 거부
+- 레포마다 git fetch origin 한 번 → updateLocal 브랜치 중 원격에만 새 커밋이 있는 것만 fast-forward
+  - 체크아웃 안 된 브랜치: git fetch . refs/remotes/origin/<b>:refs/heads/<b> (작업 중 변경이 있어도 갱신)
+  - 체크아웃된 브랜치: 작업 중 변경(tracked 변경, ignore 안 된 untracked)이 없을 때만 merge --ff-only
+- 갈라짐(diverged), 작업 중 변경(dirty), 로컬 브랜치 없음은 건드리지 않고 이유를 보고. 브랜치를 만들지 않는다
+- merge·rebase·cherry-pick 등이 진행 중이면 fetch와 보고만 하고 로컬 갱신은 전부 건너뛴다
+- updateLocal 밖 브랜치는 병합하지 않는다. checkout, reset, rebase, force는 쓰지 않는다
+- git은 execFile + 인자 배열(셸 없음), 훅 끔, 프롬프트 끔, 명령별·전체 제한 시간
+- 실패 원인은 auth_failed(인증)와 network_unreachable(접속 불가)를 나눠 보고. 결과·로그에 자격 증명과 원격 URL을 남기지 않는다
+
+---
+
 ## 보안 원칙
 
 - 비밀값(API 키, 토큰, 암호화 키)은 .env에만. 코드, 문서, 커밋, 채팅에 값을 쓰지 않는다. (예외: 나노클로가 쓰는 Anthropic API 키와 n8n MCP 토큰은 OneCLI 볼트에 보관. n8n MCP 토큰은 .env에도 백업)
@@ -79,12 +99,13 @@
 - 구글 캘린더 OAuth 권한은 계정의 모든 캘린더에 적용된다. n8n 워크플로의 캘린더는 항상 "나루 데모"만 지정한다.
 - 나노클로의 새 MCP 연결은 사람이 호스트에서 직접 추가하거나, 에이전트의 요청을 승인 카드로 확인한 뒤에만 붙는다. 에이전트가 요청한 연결에 헤더(토큰)가 들어 있으면 승인하지 않는다.
 - 에이전트 컨테이너는 host.docker.internal로 n8n 전체에 닿을 수 있다. n8n의 웹훅·MCP 트리거에는 모두 인증을 붙인다.
+- naru-exec도 같은 이유로 127.0.0.1에만 바인딩하고 모든 요청에 Bearer 토큰을 확인한다. 입력으로 브랜치·경로·명령을 받지 않는다.
 - 나루는 등록된 채널과 내 사용자 ID의 메시지에만 반응한다.
 - 나노클로 등록 카드는 Reject만 누른다. 대화방 연결이 필요하면 ncl로 unknown_sender_policy strict 설정 후 sender_scope known으로 연결한다.
 - 승인 카드는 실행될 명령 전체를 확인하고 누른다(특히 members add).
 - 나루의 메인 채널에는 나 혼자만 있는다.
 - AI 서비스의 로그인 계정을 다른 프로그램에 넘기지 않는다. 공식 클라이언트나 공식 API로만 쓴다.
-- Claude Code는 .env를 열거나 내용을 출력하지 않는다(cat, grep 등 명령 포함). 필요한 변수 이름은 .env.example로 확인한다.
+- Claude Code는 .env(루트, naru-exec/.env)를 열거나 내용을 출력하지 않는다(cat, grep 등 명령 포함). 필요한 변수 이름은 .env.example로 확인한다.
 - git commit --no-verify로 훅을 우회하지 않는다.
 
 ---
@@ -110,16 +131,18 @@ naru-ai/
 ├── .gitignore
 ├── .githooks/         # gitleaks pre-commit 훅 (core.hooksPath)
 ├── .claude/settings.json  # Claude Code 권한 설정 (.env 읽기 차단)
-├── config/            # 설정 파일
+├── config/            # 설정 파일 (repos.demo.json: 시연용 레포 목록)
 ├── data/mock/         # 시연용 가짜 데이터
 ├── docs/              # 계획, 결정 문서
 ├── n8n/workflows/     # n8n 워크플로 JSON
-├── naru-exec/         # 호스트 작업 실행기
-├── scripts/           # 확인용 스크립트, 목업 실행(serve-mock.sh)
+├── naru-exec/         # 호스트 작업 실행기 (sync_repos, 전용 .env)
+├── scripts/           # 확인용 스크립트, 목업 실행(serve-mock.sh), 시연용 레포(demo-*.sh)
 └── slack/             # Slack 앱 매니페스트
 ```
 
 나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream 그대로). 직접 수정이 생기면 개인 비공개 저장소로 push하고 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
+
+시연용 레포 위치: 저장소 밖 ~/naru-demo-repos (sync/ 동기화 대상, push/ 가짜 커밋 push용). 개인 GitHub 비공개 레포 3개(payment-api, order-service, common-lib), 가짜 코드만
 
 ---
 
@@ -131,4 +154,4 @@ naru-ai/
 | 2026-11-10 | CLAUDE.md 작성, 저장소 뼈대 생성 (.gitignore, .env.example, README.md, 폴더 구조), CLAUDE.md 보완(참고 문서, 나노클로 위치), .env 읽기 차단 설정(.claude/settings.json) |
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
 | 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인, Google Cloud 프로젝트(naru-ai) 생성, Calendar API 사용 설정, OAuth 동의 화면(외부·테스트, 테스트 사용자 본인) 및 웹 클라이언트 생성, n8n Google Calendar 자격 증명 연결, 나루 데모 캘린더 일정 조회 확인(확인용 워크플로 test-calendar-connection, 커밋 안 함) |
-| 2026-11-13 | (11/14·11/15 계획분) get_today_events 하위 워크플로(tool-get_today_events: 날짜 검증 → 나루 데모 조회 → 필요한 필드만 반환), MCP 서버 워크플로(mcp_naru, Bearer 인증, Streamable HTTP) 생성, 나노클로 연결(host.docker.internal, 토큰은 OneCLI 볼트 주입), Slack DM에서 나루가 "오늘 일정 알려줘"에 n8n 도구로 응답 확인(1주차 완료 기준 달성), 워크플로 JSON 커밋, OneCLI 정리(테스트 그룹 ping_test와 Terminal Agent 삭제, CLI 메시징 그룹 strict, 나루 에이전트 토큰 재발급), 잠자기 재연결 원인 코드 조사(재현 테스트는 보류), (11/16 계획분) 시연 스토리(docs/demo-story.md), 가짜 메일(inbox.json 15통·injection-test.json), 목업 그룹웨어(로그인·메일·식단 페이지, scripts/serve-mock.sh로 주 지정), 날짜 자동 식단표, n8n 파일 접근 경로 명시·data/mock 읽기 전용 마운트 및 접근 시험 통과, 나루가 그룹 폴더(groups/naru/briefing/)의 식단 PNG를 읽고 오늘 메뉴 응답 확인, 사내 그룹웨어 조사(OpenAPI는 회사 단위 연동, IMAP 제공)·동시 로그인 가능 확인, 결정 문서 반영(브리핑=나루 예약 작업, get_mails 도구, 그룹웨어 수집 방식) |
+| 2026-11-13 | (11/14·11/15 계획분) get_today_events 하위 워크플로(tool-get_today_events: 날짜 검증 → 나루 데모 조회 → 필요한 필드만 반환), MCP 서버 워크플로(mcp_naru, Bearer 인증, Streamable HTTP) 생성, 나노클로 연결(host.docker.internal, 토큰은 OneCLI 볼트 주입), Slack DM에서 나루가 "오늘 일정 알려줘"에 n8n 도구로 응답 확인(1주차 완료 기준 달성), 워크플로 JSON 커밋, OneCLI 정리(테스트 그룹 ping_test와 Terminal Agent 삭제, CLI 메시징 그룹 strict, 나루 에이전트 토큰 재발급), 잠자기 재연결 원인 코드 조사(재현 테스트는 보류), (11/16 계획분) 시연 스토리(docs/demo-story.md), 가짜 메일(inbox.json 15통·injection-test.json), 목업 그룹웨어(로그인·메일·식단 페이지, scripts/serve-mock.sh로 주 지정), 날짜 자동 식단표, n8n 파일 접근 경로 명시·data/mock 읽기 전용 마운트 및 접근 시험 통과, 나루가 그룹 폴더(groups/naru/briefing/)의 식단 PNG를 읽고 오늘 메뉴 응답 확인, 사내 그룹웨어 조사(OpenAPI는 회사 단위 연동, IMAP 제공)·동시 로그인 가능 확인, 결정 문서 반영(브리핑=나루 예약 작업, get_mails 도구, 그룹웨어 수집 방식), (11/17 계획분) naru-exec 뼈대(127.0.0.1 HTTP + Bearer, CLI, 전용 .env)와 sync_repos(fast-forward만, 이유 보고, 인증 실패·접속 불가 구분), 로컬 bare 레포 테스트 59개, 시연용 레포 스크립트·config/repos.demo.json 작성 |
