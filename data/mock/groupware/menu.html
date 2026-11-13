@@ -1,0 +1,76 @@
+<!doctype html>
+<!--
+  나루테크 그룹웨어 (가상 회사, 시연용 목업) — 식단표
+  - 세션 쿠키(mock_session)가 없으면 login.html로 이동한다.
+  - /menu/weekly-menu.png 를 보여준다. 실제 그룹웨어처럼 식단은 이미지로만 올라온다.
+  - 브라우저 캐시 때문에 옛 이미지가 보이지 않게 src 뒤에 ?v=<현재 시각>을 붙인다.
+  - 이미지는 scripts/serve-mock.sh [YYYY-MM-DD] (또는 make-menu-png.sh)가 만든다.
+  - 수집기용 선택자: img#weekly-menu
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>식단표 - 나루테크 그룹웨어</title>
+<script>
+  if (!document.cookie.split('; ').some(function (c) { return /^mock_session=.+/.test(c); })) {
+    location.replace('login.html');
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: #eef0f3;
+    color: #222;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 20px;
+    height: 52px;
+    background: #3d5a80;
+    color: #fff;
+  }
+  header .brand { font-weight: 700; font-size: 17px; }
+  header nav { display: flex; gap: 18px; flex: 1; }
+  header a { color: #dbe4f0; text-decoration: none; font-size: 14px; }
+  header a.current { color: #fff; font-weight: 700; }
+  header a.logout { font-size: 13px; }
+  main { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+  .box { background: #fff; border: 1px solid #c9ced6; padding: 16px; }
+  .box h1 { margin: 0 0 14px; font-size: 17px; }
+  img { display: block; max-width: 100%; height: auto; border: 1px solid #e2e5ea; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">나루테크 그룹웨어</span>
+    <nav>
+      <a href="mail.html">메일</a>
+      <a href="menu.html" class="current">식단표</a>
+    </nav>
+    <a href="login.html" class="logout" id="logout">로그아웃</a>
+  </header>
+
+  <main>
+    <section class="box">
+      <h1>사내식당 주간 식단표</h1>
+      <img id="weekly-menu" alt="사내식당 주간 식단표 이미지" width="1600" height="1160">
+      <script>
+        document.getElementById('weekly-menu').src = '/menu/weekly-menu.png?v=' + Date.now();
+      </script>
+    </section>
+  </main>
+
+<script>
+  document.getElementById('logout').addEventListener('click', function (e) {
+    e.preventDefault();
+    document.cookie = 'mock_session=; Max-Age=0; path=/; SameSite=Strict';
+    location.replace('login.html');
+  });
+</script>
+</body>
+</html>

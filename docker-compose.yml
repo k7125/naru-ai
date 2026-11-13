@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
+      # 시연용 가짜 데이터 (읽기 전용). n8n 2.x 파일 노드의 기본 허용 경로(~/.n8n-files) 아래에 둔다.
+      - ./data/mock:/home/node/.n8n-files/mock:ro
     environment:
       # 자격 증명 암호화 키. 값이 없으면 compose가 실행을 거부한다.
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY must be set in .env before first run}
@@ -33,6 +35,9 @@ services:
       NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.localFileTrigger"]'
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # 파일 노드(Read/Write Files from Disk)가 접근할 수 있는 경로. 2.0부터 기본값이 ~/.n8n-files지만
+      # 문서끼리 설명이 엇갈려 명시한다. 여러 개면 세미콜론(;)으로 구분.
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
       N8N_DIAGNOSTICS_ENABLED: "false"
 
       # 실행 기록 자동 삭제 (168시간 = 7일)

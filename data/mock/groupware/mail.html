@@ -1,0 +1,164 @@
+<!doctype html>
+<!--
+  나루테크 그룹웨어 (가상 회사, 시연용 목업) — 받은편지함
+  - 세션 쿠키(mock_session)가 없으면 login.html로 이동한다.
+  - /mails/inbox.json 을 읽어 day_offset을 오늘 기준 날짜로 바꿔 최신순으로 보여준다. 안 읽은 메일은 굵게.
+  - 메일 내용은 textContent로만 넣는다 (HTML로 해석하지 않음).
+  - 촬영용: ?today=YYYY-MM-DD 를 붙이면 그 날짜를 오늘로 보고 계산한다.
+  - 수집기용 선택자: #mail-list tbody tr.mail-row, td.mail-from, td.mail-subject, td.mail-time
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>받은편지함 - 나루테크 그룹웨어</title>
+<script>
+  if (!document.cookie.split('; ').some(function (c) { return /^mock_session=.+/.test(c); })) {
+    location.replace('login.html');
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: #eef0f3;
+    color: #222;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 20px;
+    height: 52px;
+    background: #3d5a80;
+    color: #fff;
+  }
+  header .brand { font-weight: 700; font-size: 17px; }
+  header nav { display: flex; gap: 18px; flex: 1; }
+  header a { color: #dbe4f0; text-decoration: none; font-size: 14px; }
+  header a.current { color: #fff; font-weight: 700; }
+  header a.logout { font-size: 13px; }
+  main { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+  .box { background: #fff; border: 1px solid #c9ced6; }
+  .box h1 {
+    margin: 0;
+    padding: 14px 16px;
+    font-size: 17px;
+    border-bottom: 2px solid #3d5a80;
+  }
+  .box h1 .count { font-size: 13px; font-weight: 400; color: #6b7380; margin-left: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e5ea; }
+  th { background: #f7f8fa; font-size: 13px; color: #556070; font-weight: 700; }
+  td.mail-from { width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  td.mail-time { width: 130px; white-space: nowrap; color: #556070; }
+  tr.unread td { font-weight: 700; color: #111; }
+  tr.read td { color: #555; }
+  .message { padding: 24px 16px; color: #6b7380; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">나루테크 그룹웨어</span>
+    <nav>
+      <a href="mail.html" class="current">메일</a>
+      <a href="menu.html">식단표</a>
+    </nav>
+    <a href="login.html" class="logout" id="logout">로그아웃</a>
+  </header>
+
+  <main>
+    <section class="box">
+      <h1>받은편지함<span class="count" id="mail-count"></span></h1>
+      <table id="mail-list">
+        <thead>
+          <tr><th>보낸 사람</th><th>제목</th><th>받은 시각</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="message" id="message" hidden></p>
+    </section>
+  </main>
+
+<script>
+  (function () {
+    document.getElementById('logout').addEventListener('click', function (e) {
+      e.preventDefault();
+      document.cookie = 'mock_session=; Max-Age=0; path=/; SameSite=Strict';
+      location.replace('login.html');
+    });
+
+    var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+    // 기준일: ?today=YYYY-MM-DD 가 있으면 그 날짜, 없으면 오늘
+    function baseDate() {
+      var m = /[?&]today=(\d{4})-(\d{2})-(\d{2})(?:&|$)/.exec(location.search);
+      var d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+      if (isNaN(d.getTime())) d = new Date();
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function minutesOf(time) {
+      var m = /^(\d{1,2}):(\d{2})$/.exec(String(time || ''));
+      return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+    }
+
+    function formatWhen(base, offset, time) {
+      var d = new Date(base.getTime());
+      d.setDate(d.getDate() + offset);
+      return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEKDAYS[d.getDay()] + ') ' + time;
+    }
+
+    function showMessage(text) {
+      var p = document.getElementById('message');
+      p.textContent = text;
+      p.hidden = false;
+    }
+
+    function cell(className, text) {
+      var td = document.createElement('td');
+      td.className = className;
+      td.textContent = text;
+      return td;
+    }
+
+    function render(mails) {
+      var base = baseDate();
+      var rows = mails
+        .filter(function (m) { return m && typeof m.day_offset === 'number'; })
+        .sort(function (a, b) {
+          return (b.day_offset * 1440 + minutesOf(b.time)) - (a.day_offset * 1440 + minutesOf(a.time));
+        });
+
+      var tbody = document.querySelector('#mail-list tbody');
+      var unread = 0;
+      rows.forEach(function (m) {
+        var tr = document.createElement('tr');
+        tr.className = 'mail-row ' + (m.unread ? 'unread' : 'read');
+        tr.dataset.id = String(m.id || '');
+        tr.appendChild(cell('mail-from', String(m.from || '')));
+        tr.appendChild(cell('mail-subject', String(m.subject || '')));
+        tr.appendChild(cell('mail-time', formatWhen(base, m.day_offset, String(m.time || ''))));
+        tbody.appendChild(tr);
+        if (m.unread) unread += 1;
+      });
+
+      document.getElementById('mail-count').textContent = '전체 ' + rows.length + ' · 안 읽음 ' + unread;
+      if (rows.length === 0) showMessage('받은 메일이 없습니다.');
+    }
+
+    fetch('/mails/inbox.json', { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (data) { render(Array.isArray(data) ? data : []); })
+      .catch(function () {
+        showMessage('메일 목록을 불러오지 못했습니다. data/mock 폴더를 루트로 로컬 서버를 실행했는지 확인하세요 (data/mock/README.md).');
+      });
+  })();
+</script>
+</body>
+</html>

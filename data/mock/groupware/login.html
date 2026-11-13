@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  나루테크 그룹웨어 (가상 회사, 시연용 목업) — 로그인
+  - 입력값은 읽지도, 저장하지도, 보내지도 않는다. 입력란에 name 속성이 없어 폼 전송으로도 값이 나가지 않는다.
+  - 값 검증 없이 세션 쿠키(mock_session)만 발급하고 mail.html로 이동한다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 - 나루테크 그룹웨어</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: #eef0f3;
+    color: #222;
+  }
+  .card {
+    width: 340px;
+    background: #fff;
+    border: 1px solid #c9ced6;
+    padding: 28px 28px 22px;
+  }
+  h1 { margin: 0 0 4px; font-size: 20px; color: #3d5a80; }
+  .sub { margin: 0 0 22px; font-size: 12px; color: #6b7380; }
+  label { display: block; font-size: 13px; margin-bottom: 14px; }
+  input {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 9px 10px;
+    font-size: 14px;
+    border: 1px solid #b8c0cc;
+  }
+  button {
+    width: 100%;
+    padding: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    background: #3d5a80;
+    border: 0;
+    cursor: pointer;
+  }
+  .note { margin: 16px 0 0; font-size: 11.5px; color: #8a93a0; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>나루테크 그룹웨어</h1>
+    <p class="sub">시연용 목업 페이지입니다. 실제 서비스가 아닙니다.</p>
+    <form id="login-form" autocomplete="off" novalidate>
+      <label>사번
+        <input id="emp-no" type="text" autocomplete="off">
+      </label>
+      <label>비밀번호
+        <input id="password" type="password" autocomplete="off">
+      </label>
+      <button type="submit">로그인</button>
+    </form>
+    <p class="note">아무 값이나 입력해도 로그인됩니다. 입력한 값은 저장하거나 전송하지 않습니다.</p>
+  </main>
+
+<script>
+  (function () {
+    // 이미 세션 쿠키가 있으면 바로 메일 목록으로
+    if (document.cookie.split('; ').some(function (c) { return /^mock_session=.+/.test(c); })) {
+      location.replace('mail.html');
+      return;
+    }
+
+    var form = document.getElementById('login-form');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      // 입력값은 읽지 않는다. 무작위 세션 값만 만든다.
+      var buf = new Uint8Array(16);
+      crypto.getRandomValues(buf);
+      var token = Array.prototype.map.call(buf, function (b) {
+        return ('0' + b.toString(16)).slice(-2);
+      }).join('');
+      // 브라우저를 닫으면 사라지는 세션 쿠키
+      document.cookie = 'mock_session=' + token + '; path=/; SameSite=Strict';
+      form.reset();
+      location.replace('mail.html');
+    });
+  })();
+</script>
+</body>
+</html>
