@@ -1,0 +1,9 @@
+{
+  "root": "~/naru-demo-repos/sync",
+  "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },
+  "repos": {
+    "payment-api": { "dir": "payment-api", "updateLocal": ["main", "stg", "dev"], "default": true },
+    "order-service": { "dir": "order-service", "updateLocal": ["main", "stg", "dev"], "default": true },
+    "common-lib": { "dir": "common-lib", "updateLocal": ["main", "stg", "dev"], "default": true }
+  }
+}

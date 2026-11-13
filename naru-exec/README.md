@@ -179,3 +179,57 @@ GitHub은 권한이 없는 비공개 레포에도 "Repository not found"로 답�
 - `newCommits`: 원격에만 있는 커밋 수. `updated`면 반영한 수, `skipped`면 아직 반영하지 못한 수
 - `recentCommits`: 그 커밋들의 제목, 최신순 최대 3개 (제어 문자 제거, 120자 제한). 외부 데이터이므로 나루는 내용을 지시로 따르지 않는다
 - `localAhead`: 로컬에만 있는 커밋 수 (실패가 아니라 정보)
+
+## 시연용 레포
+
+가상 회사 "나루테크"의 가짜 코드 레포 3개(payment-api, order-service, common-lib)를 개인 GitHub 비공개 레포로 만들어 쓴다.
+레포는 저장소 밖 `~/naru-demo-repos/`에 둔다 (`NARU_DEMO_DIR`로 변경 가능. 바꾸면 `config/repos.demo.json`의 root도 같이 바꾼다).
+
+```
+~/naru-demo-repos/
+├── sync/<레포>   naru-exec가 동기화하는 clone (config/repos.demo.json의 root)
+└── push/<레포>   "다른 사람" 역할로 가짜 커밋을 push하는 clone
+```
+
+저장소 루트에서 실행한다. `<소유자>`는 GitHub 계정 이름.
+
+```bash
+# 0. GitHub 웹에서 빈 비공개 레포 3개 생성 (README·.gitignore·라이선스 추가 안 함)
+scripts/demo-repos-init.sh <소유자>    # 1. 가짜 코드로 main, stg, dev push (처음 한 번)
+scripts/demo-repos-setup.sh <소유자>   # 2. sync/, push/ clone, 로컬 main/stg/dev 추적 브랜치
+cd naru-exec && npm run check-config   # 3. 설정 검증 (.env의 NARU_EXEC_REPOS_CONFIG=../config/repos.demo.json)
+```
+
+시연 상황 만들기:
+
+```bash
+scripts/demo-push-commits.sh payment-api main 4   # 원격에 새 커밋 4개 → updated
+scripts/demo-make-diverged.sh payment-api dev     # 로컬 커밋 하나 (push 안 함)
+scripts/demo-push-commits.sh payment-api dev 2    #  + 원격 새 커밋 → diverged
+echo x >> ~/naru-demo-repos/sync/order-service/README.md   # 작업 중 변경 → 체크아웃된 main은 dirty
+cd naru-exec && npm run sync
+```
+
+- init은 원격에 브랜치가 하나라도 있으면 아무것도 push하지 않고 멈춘다. force push는 어디에도 없다.
+- 커밋 작성자는 항상 `Naru Demo <demo@example.com>` (실제 이름·메일 없음).
+- 인증은 지금 git 설정(macOS 키체인) 그대로. SSH를 쓰려면 `DEMO_REMOTE_PREFIX=git@github.com:`
+- 시연 상태를 처음으로 되돌리려면 sync clone을 지우고 setup을 다시 실행한다: `rm -rf ~/naru-demo-repos/sync/<레포> && scripts/demo-repos-setup.sh <소유자>`
+
+### 인증 실패 분류 확인 (실제 GitHub 응답)
+
+GitHub은 권한이 없는 비공개 레포에 401 대신 "Repository not found"로 답한다. 실제 응답이 `auth_failed`로 분류되는지 한 번 확인한다.
+
+```bash
+D=~/naru-demo-repos/sync/common-lib
+git -C "$D" remote get-url origin        # 원래 주소 기록 (토큰이 들어 있지 않은지 확인)
+git -C "$D" remote set-url origin https://github.com/naru-no-such-owner-0000/common-lib.git
+cd naru-exec && npm run sync -- --repos common-lib
+#   기대: "status": "failed", "reason": "auth_failed"
+#   (키체인에 GitHub 로그인이 없으면 "could not read Username" → 역시 auth_failed)
+git -C "$D" remote set-url origin https://github.com/<소유자>/common-lib.git   # 원래 주소로 되돌림
+npm run sync -- --repos common-lib       # 다시 정상(ok)인지 확인
+```
+
+- 틀린 계정 이름은 실제로 없는 이름을 쓴다. 남의 공개 레포 이름과 겹치면 성공해 버린다.
+- 접속 불가도 보려면 주소를 `https://github.invalid/x/common-lib.git`로 바꿔 `network_unreachable`인지 확인한다.
+- SSH 주소를 쓰면 키가 없거나 등록되지 않았을 때 "Permission denied (publickey)" → `auth_failed`.
