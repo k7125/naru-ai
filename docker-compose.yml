@@ -37,6 +37,8 @@ services:
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       # 파일 노드(Read/Write Files from Disk)가 접근할 수 있는 경로. 2.0부터 기본값이 ~/.n8n-files지만
       # 문서끼리 설명이 엇갈려 명시한다. 여러 개면 세미콜론(;)으로 구분.
+      # 11/13 확인: 하위 폴더 읽기 가능(/home/node/.n8n-files/mock/mails/inbox.json 성공),
+      #             허용 경로 밖(/etc/os-release)은 거부됨.
       N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
       N8N_DIAGNOSTICS_ENABLED: "false"
 
