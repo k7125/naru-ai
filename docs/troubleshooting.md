@@ -312,3 +312,75 @@ ncl groups restart --id <나노클로 그룹 id>      # 그룹 ID는 ag-..., One
 - 두 명령의 exit 코드가 0인지 본다.
 - 재시작 뒤 Slack에서 나루에게 DM을 보내 응답이 오는지 본다 (컨테이너는 다음 메시지에 새로 뜬다).
 - 재발급 후 Slack DM으로 도구 호출까지 정상 동작 확인(2026-11-13)
+
+---
+
+## 13. 날씨 API 호출이 시간 초과되고 웹 검색으로 대신 답함 (2026-11-14)
+
+**증상**: "내일 날씨는 어때"에 답이 오기까지 3분이 걸린다. 나루 대화 기록상 순서는 이렇다.
+
+1. Bash로 `curl https://api.open-meteo.com/...` 호출 → 120초 동안 응답이 없어 백그라운드로 넘어감
+2. 같은 요청을 `--max-time 20`으로 다시 시도 → 20초 시간 초과(`exit=28`)
+3. WebSearch로 찾은 기사로 답함
+
+**원인**: 미확인. 확인한 사실은 아래와 같다 (시각은 UTC).
+
+- 호스트에서 프록시 없이 같은 주소를 부르면 1.5초 안에 200 응답이 온다.
+- OneCLI 게이트웨이 로그에는 03:32:15에 `CONNECT mode="mitm"`이 있다. 차단하지 않고 통과시켰다는 뜻이다. 그 뒤 바깥으로 요청을 넘긴 줄(`forward: MITM method=...`)은 없다. 나루가 연결을 끊은 03:34:20과 03:34:41에 `connection error ... serving MITM connection`만 남았다. 판단: **통과 후 대기**.
+- 바로 전인 03:32:12~13에 게이트웨이의 api.anthropic.com 주소 조회가 `failed to lookup address information: Try again`으로 3번 실패했다. 게이트웨이의 일시적인 DNS 문제로 보이지만 확정하지 못했다.
+- 25분 뒤 같은 경로(나루 컨테이너 → 게이트웨이 → open-meteo)로 다시 부르니 0.56초 만에 200이 왔다. 게이트웨이 네트워크에서 한 DNS 조회와 접속 시험도 정상이었다.
+- 그 시각에 잠자기 기록은 없다.
+
+**해결**: 다시 물어본다. 같은 일이 반복되면 아래 확인을 한다.
+
+**확인**: 비밀값이 출력되지 않도록 한다 (12번 참고). 게이트웨이 로그는 해당 호스트 줄만 고르고 긴 값은 가린다.
+
+```bash
+# 1) 호스트에서 프록시 없이 호출
+curl -s --noproxy '*' --max-time 10 -o /dev/null -w '%{http_code} %{time_total}s\n' \
+  'https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&daily=weather_code&timezone=Asia%2FSeoul'
+
+# 2) 게이트웨이 로그 (시각은 UTC, 예: 2026-11-14T03:31:00Z)
+docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'api.open-meteo.com' \
+  | sed -E 's/agent_id="[^"]*"/agent_id=<…>/; s/[A-Za-z0-9_+\/=-]{32,}/<long>/g' | cut -c1-250
+docker logs --since <시작> --until <끝> onecli 2>&1 | grep -c 'Try again'    # 게이트웨이 DNS 실패 횟수
+```
+
+로그 읽는 법:
+
+- `CONNECT`만 있고 `forward` 줄이 없다: 게이트웨이가 통과시킨 뒤 바깥 응답을 기다리다 끊겼다.
+- `forward` 줄에 `status=`가 있다: 상대 서버가 응답했다.
+- 해당 호스트 줄이 아예 없다: 요청이 게이트웨이를 거치지 않았다.
+
+### 함께 확인한 외부 접속 상태 (2026-11-14)
+
+- **경로**: 나루 컨테이너에는 `HTTPS_PROXY`·`HTTP_PROXY`가 설정되어 있고 `NO_PROXY`는 없다. 그래서 외부 HTTPS와 n8n MCP 요청(`http://host.docker.internal:5678/mcp/naru`) 모두 OneCLI 게이트웨이를 거친다. 게이트웨이 로그에서 n8n 요청에 토큰이 주입되는 것(`injection_count=1`)도 확인했다.
+- **허용 목록**: 없다. 게이트웨이는 처음 보는 주소(api.open-meteo.com, www.wikipedia.org)도 통과시킨다.
+  - 지금 쓰는 OneCLI(자체 호스팅)는 규칙 기능을 쓸 수 없다. `onecli org policy ...`는 "OneCLI Cloud or an Enterprise self-hosted release" 전용이라고 거부되고, `onecli rules list`는 `GONE`(폐지)으로 응답한다.
+- **NANOCLAW_EGRESS_LOCKDOWN**: 실제로는 꺼져 있다. 나루 컨테이너가 기본 `bridge` 네트워크에 있고, `nanoclaw-egress` 네트워크가 없으며, 호스트 로그에 `Egress lockdown: gateway attached`가 없다. `.env`에 적힌 값 자체는 열지 않아서 확인하지 않았다.
+- **프록시 우회**: 컨테이너에서 `curl --noproxy '*'`로 www.wikipedia.org에 직접 접속하면 200이 온다. 게이트웨이를 거치지 않는 요청도 나갈 수 있다는 뜻이다.
+- example.com은 호스트에서도 응답이 없어 접속 시험 대상으로 쓰지 않는다.
+
+---
+
+## 14. 게이트웨이 DNS 일시 실패로 외부 요청 대기 (2026-11-14)
+
+**증상**: 나루의 도구 호출(Bash의 curl 등 외부 요청)이 2분 넘게 응답이 없다. 결국 시간 초과(curl `exit=28`)가 나거나, 나루가 웹 검색 같은 다른 방법으로 돌아간다. 실제 사례는 13번.
+
+**원인 (추정)**: OneCLI 게이트웨이 컨테이너의 주소 조회(DNS)가 잠시 실패한다. 게이트웨이는 요청을 받아 통과시켰지만 바깥으로 넘기지 못하고 기다린다. 13번 사례에서 DNS 실패와 대기가 같은 시각에 있었지만, 대기의 직접 원인인지는 확정하지 못했다.
+
+**확인**: 비밀값이 출력되지 않도록 한다 (12번 참고). 시각은 UTC.
+
+```bash
+# 게이트웨이 DNS 실패 줄 (긴 값은 가린다)
+docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'failed to lookup address' \
+  | sed -E 's/agent_id="[^"]*"/agent_id=<…>/; s/[A-Za-z0-9_+\/=-]{32,}/<long>/g' | cut -c1-250
+```
+
+- 이 줄이 있고, 같은 시각 대상 호스트에 `CONNECT`만 있고 `forward` 줄이 없으면 이 경우다 (로그 읽는 법은 13번).
+- 호스트에서 프록시 없이 같은 주소가 정상인지도 본다 (13번 확인 1). 호스트도 안 되면 게이트웨이가 아니라 상대 서버나 네트워크 문제다.
+
+**해결**: 잠시 뒤 다시 물어본다. 13번 사례는 저절로 회복됐다(25분 뒤 정상).
+
+- 계속되면 Docker Desktop의 네트워크 상태를 확인하고, 나노클로 /debug의 "Repairing the gateway" 절차로 게이트웨이를 점검한다. 게이트웨이 컨테이너를 손으로 지우거나 다시 만들지 않는다.
+- 게이트웨이는 Anthropic API 요청도 처리한다. 장애가 길어지면 나루 자체가 답하지 못하므로, 실패 알림은 나루를 거치지 않고 n8n이 Slack에 직접 보낸다 (계획 11/24).
