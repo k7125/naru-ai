@@ -106,7 +106,7 @@
 - 시연 리허설, 소개 자료 다듬기
 - 시간이 남으면 open_ide(IntelliJ 실행) 같은 추가 기능
 - 놓친 루틴 따라잡기 (PC가 꺼져 있다 켜지면 오늘 브리핑 미발송 시 즉시 실행)
-- 목업 그룹웨어 Playwright 수집기 (naru-exec collect_groupware)
+- 목업 그룹웨어 Playwright 수집기 (naru-exec collect_groupware) — 결정 문서 참고
 
 ---
 

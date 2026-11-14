@@ -177,7 +177,10 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 ### 구조
 - 2단계: n8n 컨테이너 + naru-exec 상시 서비스 (launchd 등록, 자동 시작·재시작). naru-exec는 11/17부터 127.0.0.1 HTTP 서버로 동작하고, n8n은 naru-exec로만 호스트 작업을 호출한다. 주소·포트·설정 파일 경로는 설정값으로 둔다
 - 그룹웨어 수집: 호스트 Playwright, naru-exec의 collect_groupware 동작으로
-  - 전용 브라우저 프로필에 사람이 한 번 로그인하고, 수집기는 그 세션만 재사용한다 (비밀번호 저장·자동 로그인 금지)
+  - 시기: 나중에 한다 (11/14 결정). 예선용 get_mails는 data/mock 파일(inbox.json)을 읽는다. 도구 모양(입력 없음, 결과 형식)을 같게 유지해 나중에 출처만 collect_groupware로 바꾼다
+  - 브라우저: playwright-core + PC에 설치된 Chrome·Edge(channel 지정). 브라우저를 내려받지 않는다
+  - 의존성: naru-exec 본체는 의존성 없이 두고, collect_groupware만 선택 모듈로 분리한다
+  - 전용 브라우저 프로필에 사람이 한 번 로그인하고, 수집기는 그 세션만 재사용한다 (persistent profile 또는 storageState로 저장. 비밀번호 저장·자동 로그인 금지)
   - 세션이 만료되면 Slack으로 알리고 사람이 다시 로그인한다
   - 목록 페이지만 읽는다. 방문 URL은 고정
   - URL·선택자는 config/groupware.json에 둔다
@@ -241,3 +244,5 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - [ ] 사내 그룹웨어 IT 확인: IMAP 허용 여부
 - [ ] 사내 그룹웨어 IT 확인: 본인 세션으로 읽기 전용 자동 조회를 해도 되는지
 - [ ] 수집기 세션 유지 기간 (실연동 시 2~3일 시험)
+- [ ] 그룹웨어 Playwright 수집(collect_groupware) 사내 확인: Playwright 쓰는 팀의 브라우저 설치 방식, npm 레지스트리 접근, 보안 프로그램(EDR) 반응, 사내 그룹웨어 세션 유지 기간
+- [ ] collect_groupware 시기: 11/22에 2주차가 일정대로면 3주차 전에 하루 끼워 넣을지 다시 정한다
