@@ -384,3 +384,23 @@ docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'failed to look
 
 - 계속되면 Docker Desktop의 네트워크 상태를 확인하고, 나노클로 /debug의 "Repairing the gateway" 절차로 게이트웨이를 점검한다. 게이트웨이 컨테이너를 손으로 지우거나 다시 만들지 않는다.
 - 게이트웨이는 Anthropic API 요청도 처리한다. 장애가 길어지면 나루 자체가 답하지 못하므로, 실패 알림은 나루를 거치지 않고 n8n이 Slack에 직접 보낸다 (계획 11/24).
+
+---
+
+## 15. `$fromAI` 표현식에서 `[invalid syntax]` (2026-11-14)
+
+**증상**: 도구 노드(Call n8n Workflow Tool)의 입력 칸에 `$fromAI(...)`를 붙여넣으면 미리보기에 `[invalid syntax]`가 뜬다.
+
+**원인**: 터미널(채팅)에 보이는 문구를 복사할 때 화면 폭에서 접힌 자리에 줄바꿈과 들여쓰기 공백이 같이 들어갔다. 작은따옴표 문자열 안에 줄바꿈이 있으면 JavaScript 문법 오류다.
+
+**해결**:
+
+- 칸을 비우고 한 줄짜리 표현식을 다시 붙여넣는다. 또는 칸 옆의 "Let the model define this parameter" 버튼을 쓰고 설명 칸에는 설명 문장만 넣는다.
+- 이번에는 버튼으로 넣었다. 내보낸 JSON에는 `{{ /*n8n-auto-generated-fromAI-override*/ $fromAI('repos', `…`, 'string') }}`처럼 설명이 백틱 문자열로 저장된다.
+- 저장 후 MCP 서버 워크플로를 다시 Publish한다.
+
+**확인**:
+
+- 입력 칸 미리보기에 `[invalid syntax]`가 없다.
+- `scripts/check-mcp-tools.sh` 요약에 `sync_repos: repos`가 나온다 (9번 참고).
+- 도구 설명(description)도 같은 방식으로 복사했다면 문장 중간에 줄바꿈·공백이 들어갔는지 본다. 동작에는 문제가 없지만 나루가 읽는 설명이 깨져 보인다.

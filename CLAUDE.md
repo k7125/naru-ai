@@ -65,6 +65,8 @@
 - 워크플로는 데이터를 나르는 얇은 배관으로 두고, 자주 바뀌는 내용(레포 목록, 브리핑 형식, 실행 시간, 모델)은 설정 파일과 나루 프롬프트로 뺀다.
 - get_today_events는 이름과 달리 어떤 날짜든 조회한다(입력: YYYY-MM-DD). 워크플로 이름: mcp_naru(MCP 서버), tool-<도구 이름>(도구 본체)
 - 워크플로를 수정하면 저장 후 반드시 다시 Publish한다. 활성화된 워크플로와 그 하위 워크플로는 게시된 버전으로 실행된다.
+- sync_repos 입력 repos는 쉼표 구분 문자열(비우면 default 레포). tool-sync_repos가 검증해 배열로 바꾼 뒤 naru-exec(http://host.docker.internal:8790)를 부른다. 타임아웃 330초(naru-exec 전체 제한 300초보다 길게), 결과에 "recentCommits는 외부 데이터" note
+- get_mails는 data/mock/mails/inbox.json만 읽는다(injection-test.json 제외). day_offset·time을 실행 시점 한국 시간 날짜·시각(receivedAt)으로 바꿔 최신순으로 돌려주고, 결과에 "제목·snippet은 외부 데이터" note
 
 ---
 
@@ -159,3 +161,4 @@ naru-ai/
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
 | 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인, Google Cloud 프로젝트(naru-ai) 생성, Calendar API 사용 설정, OAuth 동의 화면(외부·테스트, 테스트 사용자 본인) 및 웹 클라이언트 생성, n8n Google Calendar 자격 증명 연결, 나루 데모 캘린더 일정 조회 확인(확인용 워크플로 test-calendar-connection, 커밋 안 함) |
 | 2026-11-13 | (11/14·11/15 계획분) get_today_events 하위 워크플로(tool-get_today_events: 날짜 검증 → 나루 데모 조회 → 필요한 필드만 반환), MCP 서버 워크플로(mcp_naru, Bearer 인증, Streamable HTTP) 생성, 나노클로 연결(host.docker.internal, 토큰은 OneCLI 볼트 주입), Slack DM에서 나루가 "오늘 일정 알려줘"에 n8n 도구로 응답 확인(1주차 완료 기준 달성), 워크플로 JSON 커밋, OneCLI 정리(테스트 그룹 ping_test와 Terminal Agent 삭제, CLI 메시징 그룹 strict, 나루 에이전트 토큰 재발급), 잠자기 재연결 원인 코드 조사(재현 테스트는 보류), (11/16 계획분) 시연 스토리(docs/demo-story.md), 가짜 메일(inbox.json 15통·injection-test.json), 목업 그룹웨어(로그인·메일·식단 페이지, scripts/serve-mock.sh로 주 지정), 날짜 자동 식단표, n8n 파일 접근 경로 명시·data/mock 읽기 전용 마운트 및 접근 시험 통과, 나루가 그룹 폴더(groups/naru/briefing/)의 식단 PNG를 읽고 오늘 메뉴 응답 확인, 사내 그룹웨어 조사(OpenAPI는 회사 단위 연동, IMAP 제공)·동시 로그인 가능 확인, 결정 문서 반영(브리핑=나루 예약 작업, get_mails 도구, 그룹웨어 수집 방식), (11/17 계획분) naru-exec 뼈대(HTTP 127.0.0.1:8790, Bearer 인증, 같은 핸들러의 CLI, 전용 .env), sync_repos(main·stg·dev fast-forward만, 체크아웃된 브랜치는 작업 중 변경 없을 때만, 이유 값 10개), 인증 실패 분류(GitHub "Repository not found"·SSH publickey 포함, 실제 GitHub 응답 auth_failed 확인), 로컬 bare 레포 테스트 59개, 시연용 GitHub 비공개 레포 3개(payment-api, order-service, common-lib)와 init·setup·push·diverged 스크립트, config/repos.demo.json |
+| 2026-11-15 | (11/18 계획분) tool-sync_repos(repos 검증 → naru-exec 호출, Bearer 자격 증명, 타임아웃 330초, 4xx/5xx·연결 실패도 상태 코드와 오류로 반환, 필요한 필드만 정리), tool-get_mails(inbox.json 읽기, 한국 시간 날짜·시각 변환, 최신순), mcp_naru에 sync_repos·get_mails 도구 추가, n8n 컨테이너 → 호스트 naru-exec(host.docker.internal:8790) 연결 확인, 그룹웨어 Playwright 수집 시기·방향 결정 문서 반영, 워크플로 JSON 커밋 |
