@@ -1,0 +1,30 @@
+{
+  "_comment": "get_weather·get_news n8n 도구가 읽는 설정. 11/20에 docker-compose로 n8n에 읽기 전용 마운트한다. feeds의 url은 후보이며 verified=false는 아직 curl로 확인하지 않았다는 뜻.",
+  "weather": {
+    "label": "서울",
+    "latitude": 37.5665,
+    "longitude": 126.978,
+    "timezone": "Asia/Seoul",
+    "timeoutSec": 5
+  },
+  "news": {
+    "timeoutSec": 5,
+    "maxTitleLength": 80,
+    "categories": {
+      "general": {
+        "max": 2,
+        "feeds": [
+          { "name": "연합뉴스", "url": "https://www.yna.co.kr/rss/news.xml", "verified": false },
+          { "name": "서울신문", "url": "https://www.seoul.co.kr/xml/rss/rss_top.xml", "verified": false }
+        ]
+      },
+      "it": {
+        "max": 2,
+        "feeds": [
+          { "name": "전자신문", "url": "https://rss.etnews.com/Section901.xml", "verified": false },
+          { "name": "디일렉", "url": "https://cdn.thelec.net/rss/gn_rss_allArticle.xml", "verified": false }
+        ]
+      }
+    }
+  }
+}

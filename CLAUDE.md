@@ -6,6 +6,7 @@
 
 - 자세한 일정과 할 일: [docs/naru-ai-plan.md](docs/naru-ai-plan.md)
 - 결정 이유, 폐기된 선택지, 로드맵: [docs/naru-ai-decisions.md](docs/naru-ai-decisions.md)
+- 아침 브리핑 예약·수동 실행·식단표 복사: [docs/morning-briefing.md](docs/morning-briefing.md)
 
 폐기된 선택지(오픈클로, LiteLLM, Gemini CLI 로그인 등)는 다시 제안하지 않는다. 방향을 바꿔야 할 이유가 있으면 먼저 사람에게 묻는다.
 
@@ -25,7 +26,7 @@
 
 - **나노클로(두뇌)**: 이해, 판단, 기억, 스스로 예약. 미리 그릴 수 없는 일(즉흥 요청, 이어지는 대화, 목표 추적)을 맡는다.
 - **n8n(손발)**: 정해진 실행, 외부 연동. 이벤트(캘린더 변경 감지)를 받아 처리하고, 메일·일정 수집 도구를 제공한다.
-- **아침 브리핑**: 나루의 예약 작업(평일 07:30)으로 시작한다. 수집은 n8n 도구가 맡고, 나루는 결과를 판단·요약해 보낸다.
+- **아침 브리핑**: 나루의 예약 작업(평일 08:30)으로 시작한다. 수집은 n8n 도구가 맡고, 나루는 결과를 판단·요약해 보낸다.
 - **naru-exec(호스트 작업)**: git 동기화, IDE 실행 등 호스트에서만 할 수 있는 일을 실행한다.
 
 ---
@@ -59,6 +60,8 @@
 | sync_repos | git 동기화 (naru-exec 호출) | 미리 등록된 레포 이름 중 선택 |
 | open_ide | IntelliJ 실행 (naru-exec 호출, 여유 있을 때) | 입력 없음 |
 | get_mails | 그룹웨어 메일 목록 조회 (예선: data/mock 가짜 메일) | 입력 없음 |
+| get_weather | 오늘 날씨 (open-meteo, 키 없음) | 입력 없음. 위치는 config/briefing-sources.json |
+| get_news | 뉴스 제목 목록 (RSS, 일반 헤드라인 + IT) | 입력 없음. 피드·개수는 config/briefing-sources.json, 제목·링크·시각만 |
 
 - 나루는 n8n 워크플로를 만들거나 수정할 수 없다. 새 도구는 사람이 n8n에서 직접 만든다.
 - 점심 메뉴 이미지는 n8n 도구로 넘기지 않는다. 나루 그룹 폴더(컨테이너 안 /workspace/agent)에 두고 나루가 직접 읽는다.
@@ -161,4 +164,4 @@ naru-ai/
 | 2026-11-11 | n8n docker compose 실행(127.0.0.1 바인딩 확인), n8n 관리자 계정 생성, gitleaks pre-commit 훅 적용, 첫 커밋, GitHub 원격 연결 및 push |
 | 2026-11-12 | 나노클로 v2 설치(~/nanoclaw, Node 22.23.4 via nvm, Anthropic API 키), CLT 16.4 업데이트, 서비스 plist PATH에 docker 경로 추가, 터미널 대화 확인, Slack 앱(매니페스트) 생성 및 연결, owner·strict·known 접근 제어, 나루 전용 그룹(folder naru) 생성, 내 DM 응답 확인, 연결 안 된 채널 멘션 무시 확인, Google Cloud 프로젝트(naru-ai) 생성, Calendar API 사용 설정, OAuth 동의 화면(외부·테스트, 테스트 사용자 본인) 및 웹 클라이언트 생성, n8n Google Calendar 자격 증명 연결, 나루 데모 캘린더 일정 조회 확인(확인용 워크플로 test-calendar-connection, 커밋 안 함) |
 | 2026-11-13 | (11/14·11/15 계획분) get_today_events 하위 워크플로(tool-get_today_events: 날짜 검증 → 나루 데모 조회 → 필요한 필드만 반환), MCP 서버 워크플로(mcp_naru, Bearer 인증, Streamable HTTP) 생성, 나노클로 연결(host.docker.internal, 토큰은 OneCLI 볼트 주입), Slack DM에서 나루가 "오늘 일정 알려줘"에 n8n 도구로 응답 확인(1주차 완료 기준 달성), 워크플로 JSON 커밋, OneCLI 정리(테스트 그룹 ping_test와 Terminal Agent 삭제, CLI 메시징 그룹 strict, 나루 에이전트 토큰 재발급), 잠자기 재연결 원인 코드 조사(재현 테스트는 보류), (11/16 계획분) 시연 스토리(docs/demo-story.md), 가짜 메일(inbox.json 15통·injection-test.json), 목업 그룹웨어(로그인·메일·식단 페이지, scripts/serve-mock.sh로 주 지정), 날짜 자동 식단표, n8n 파일 접근 경로 명시·data/mock 읽기 전용 마운트 및 접근 시험 통과, 나루가 그룹 폴더(groups/naru/briefing/)의 식단 PNG를 읽고 오늘 메뉴 응답 확인, 사내 그룹웨어 조사(OpenAPI는 회사 단위 연동, IMAP 제공)·동시 로그인 가능 확인, 결정 문서 반영(브리핑=나루 예약 작업, get_mails 도구, 그룹웨어 수집 방식), (11/17 계획분) naru-exec 뼈대(HTTP 127.0.0.1:8790, Bearer 인증, 같은 핸들러의 CLI, 전용 .env), sync_repos(main·stg·dev fast-forward만, 체크아웃된 브랜치는 작업 중 변경 없을 때만, 이유 값 10개), 인증 실패 분류(GitHub "Repository not found"·SSH publickey 포함, 실제 GitHub 응답 auth_failed 확인), 로컬 bare 레포 테스트 59개, 시연용 GitHub 비공개 레포 3개(payment-api, order-service, common-lib)와 init·setup·push·diverged 스크립트, config/repos.demo.json |
-| 2026-11-15 | (11/18 계획분) tool-sync_repos(repos 검증 → naru-exec 호출, Bearer 자격 증명, 타임아웃 330초, 4xx/5xx·연결 실패도 상태 코드와 오류로 반환, 필요한 필드만 정리), tool-get_mails(inbox.json 읽기, 한국 시간 날짜·시각 변환, 최신순), mcp_naru에 sync_repos·get_mails 도구 추가, n8n 컨테이너 → 호스트 naru-exec(host.docker.internal:8790) 연결 확인, 그룹웨어 Playwright 수집 시기·방향 결정 문서 반영, 워크플로 JSON 커밋, 잠자기 후 Slack 재연결 테스트(20시간, 재현 안 됨, 자동 재연결 확인) |
+| 2026-11-15 | (11/18 계획분) tool-sync_repos(repos 검증 → naru-exec 호출, Bearer 자격 증명, 타임아웃 330초, 4xx/5xx·연결 실패도 상태 코드와 오류로 반환, 필요한 필드만 정리), tool-get_mails(inbox.json 읽기, 한국 시간 날짜·시각 변환, 최신순), mcp_naru에 sync_repos·get_mails 도구 추가, n8n 컨테이너 → 호스트 naru-exec(host.docker.internal:8790) 연결 확인, 그룹웨어 Playwright 수집 시기·방향 결정 문서 반영, 워크플로 JSON 커밋, 잠자기 후 Slack 재연결 테스트(20시간, 재현 안 됨, 자동 재연결 확인), (11/19 계획분) 모닝 브리핑 지시문(naru/briefing/morning-briefing.md), 설정(config/briefing.json: 그룹 폴더·복사 경로·대상·cron 30 7 * * 1-5), scripts/briefing.ts(sync: 식단표·지시문 복사와 instructions.prepend.md 표시 구간 갱신, install-task·run·status: ncl 래퍼), 상시 지시("지금 아침 루틴 실행" → ncl tasks run), 단위 시험 5개, 예약 작업 등록 후 수동 실행으로 Slack DM 브리핑 도착 확인(일요일 실행: 주말 메뉴 처리·의심 메일 경고 정상) |
