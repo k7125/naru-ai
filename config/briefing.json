@@ -1,0 +1,19 @@
+{
+  "nanoclawDir": "~/nanoclaw",
+  "groupDir": "~/nanoclaw/groups/naru",
+  "agentGroupId": "ag-e2079e96-05e3-4a53-86af-6eafe9138622",
+  "destination": "slack-mg-17944",
+  "task": {
+    "name": "morning briefing",
+    "recurrence": "30 8 * * 1-5",
+    "prompt": "아침 브리핑 작업입니다. /workspace/agent/briefing/morning-briefing.md 파일을 읽고 그 지시대로 브리핑을 만들어 Slack DM으로 한 번 보내세요. 파일이 없으면 Slack DM에 '브리핑 지시 파일(briefing/morning-briefing.md)이 없습니다'라고만 알리세요."
+  },
+  "files": [
+    { "src": "data/mock/menu/weekly-menu.png", "dest": "briefing/weekly-menu.png" },
+    { "src": "naru/briefing/morning-briefing.md", "dest": "briefing/morning-briefing.md", "template": true }
+  ],
+  "standingInstructions": {
+    "src": "naru/standing-instructions.md",
+    "dest": "instructions.prepend.md"
+  }
+}

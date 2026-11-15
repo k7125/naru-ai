@@ -1,0 +1,297 @@
+// briefing.ts — 나루 모닝 브리핑 준비·예약 도구 (Node 22가 .ts를 바로 실행, 의존성 없음)
+//
+// 사용 (저장소 루트에서):
+//   node scripts/briefing.ts sync [--regen [YYYY-MM-DD]] [--dry-run]
+//       config/briefing.json 의 files 를 나루 그룹 폴더로 복사하고,
+//       standingInstructions 를 instructions.prepend.md 의 표시 구간에 넣는다.
+//       --regen: 복사 전에 scripts/make-menu-png.sh [날짜] 로 식단표 PNG를 다시 만든다.
+//   node scripts/briefing.ts install-task [--update]
+//       예약 작업(평일 08:30, 시각은 config/briefing.json)을 등록한다. 이미 있으면 그대로 둔다.
+//       --update: 프롬프트만 바뀌면 update, 반복 시각이 바뀌면 지우고 다시 등록 (update로는 다음 실행 시각이 다시 계산되지 않음).
+//   node scripts/briefing.ts run       예약을 바꾸지 않고 지금 한 번 실행 (ncl tasks run)
+//   node scripts/briefing.ts status    작업 상태·실행 기록 (ncl tasks get)
+//
+// 공통: --config <경로> (기본 config/briefing.json)
+// 경로 규칙: src 는 저장소 안, dest 는 groupDir 안만 허용. 경로는 설정 파일에서만 온다.
+
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BLOCK_BEGIN = '<!-- naru-ai:begin (scripts/briefing.ts sync가 관리, 이 구간은 직접 고치지 않음) -->';
+const BLOCK_END = '<!-- naru-ai:end -->';
+const BLOCK_RE = /<!-- naru-ai:begin[^\n]*-->\n[\s\S]*?<!-- naru-ai:end -->\n?/;
+
+interface FileEntry { src: string; dest: string; template?: boolean }
+interface BriefingConfig {
+  nanoclawDir: string;
+  groupDir: string;
+  agentGroupId: string;
+  destination: string;
+  task: { name: string; recurrence: string; prompt: string };
+  files: FileEntry[];
+  standingInstructions?: { src: string; dest: string };
+}
+
+class UsageError extends Error {}
+
+function expandHome(p: string): string {
+  return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p;
+}
+
+/** base 안의 상대 경로만 허용 (절대 경로, .. 탈출 금지) */
+export function resolveInside(base: string, rel: string, what: string): string {
+  if (typeof rel !== 'string' || rel === '' || path.isAbsolute(rel)) {
+    throw new UsageError(`${what}: 상대 경로여야 합니다: ${JSON.stringify(rel)}`);
+  }
+  const full = path.resolve(base, rel);
+  const r = path.relative(base, full);
+  if (r === '' || r.startsWith('..') || path.isAbsolute(r)) {
+    throw new UsageError(`${what}: ${base} 밖을 가리킵니다: ${rel}`);
+  }
+  return full;
+}
+
+export function taskSlug(name: string): string {
+  // 나노클로 taskNameSlug와 같은 규칙 (series id = <slug>-<4hex>)
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/g, '');
+}
+
+export function validateConfig(raw: unknown): BriefingConfig {
+  const problems: string[] = [];
+  const c = raw as Partial<BriefingConfig>;
+  const str = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  if (!c || typeof c !== 'object') throw new UsageError('설정이 JSON 객체가 아닙니다');
+  for (const k of ['nanoclawDir', 'groupDir', 'agentGroupId', 'destination'] as const) {
+    if (!str(c[k])) problems.push(`${k} 값이 없습니다`);
+  }
+  if (str(c.agentGroupId) && !/^ag-[0-9a-f-]+$/.test(c.agentGroupId!)) problems.push('agentGroupId 형식은 ag-... 입니다');
+  if (str(c.destination) && !/^[A-Za-z0-9_.-]+$/.test(c.destination!)) problems.push('destination 은 영문·숫자·._- 만');
+  if (!c.task || !str(c.task.name) || !str(c.task.recurrence) || !str(c.task.prompt)) {
+    problems.push('task.name, task.recurrence, task.prompt 가 모두 필요합니다');
+  } else {
+    if (!taskSlug(c.task.name)) problems.push('task.name 에 영문·숫자가 있어야 합니다 (작업 id에 쓰임)');
+    if (c.task.recurrence.trim().split(/\s+/).length !== 5) problems.push('task.recurrence 는 cron 5칸입니다');
+  }
+  if (!Array.isArray(c.files) || c.files.length === 0) problems.push('files 가 비어 있습니다');
+  else c.files.forEach((f, i) => { if (!str(f?.src) || !str(f?.dest)) problems.push(`files[${i}] 에 src·dest 가 필요합니다`); });
+  if (c.standingInstructions && (!str(c.standingInstructions.src) || !str(c.standingInstructions.dest))) {
+    problems.push('standingInstructions 에 src·dest 가 필요합니다');
+  }
+  if (problems.length) throw new UsageError(`설정 오류:\n- ${problems.join('\n- ')}`);
+  return c as BriefingConfig;
+}
+
+async function loadConfig(file: string): Promise<BriefingConfig> {
+  let text: string;
+  try { text = await readFile(file, 'utf8'); } catch { throw new UsageError(`설정 파일을 읽을 수 없습니다: ${file}`); }
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch (e) { throw new UsageError(`설정 JSON 오류 (${file}): ${(e as Error).message}`); }
+  return validateConfig(raw);
+}
+
+export function renderTemplate(text: string, vars: Record<string, string>): string {
+  const out = text.replace(/\{\{([A-Z_]+)\}\}/g, (m, k: string) => vars[k] ?? m);
+  const left = out.match(/\{\{[A-Z_]+\}\}/g);
+  if (left) throw new UsageError(`템플릿 값이 없습니다: ${[...new Set(left)].join(', ')}`);
+  return out;
+}
+
+/** instructions.prepend.md 의 표시 구간만 바꾼다. 구간 밖(나루가 직접 쓴 내용)은 그대로 둔다. */
+export function upsertBlock(existing: string, body: string): string {
+  const block = `${BLOCK_BEGIN}\n${body.replace(/\s+$/, '')}\n${BLOCK_END}\n`;
+  if (BLOCK_RE.test(existing)) return existing.replace(BLOCK_RE, block);
+  if (existing.trim() === '') return block;
+  return `${existing.replace(/\s+$/, '')}\n\n${block}`;
+}
+
+const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
+
+async function writeIfChanged(dest: string, data: Buffer | string, dryRun: boolean): Promise<'created' | 'updated' | 'unchanged'> {
+  let before: Buffer | undefined;
+  try { before = await readFile(dest); } catch { /* 없음 */ }
+  if (before && sha(before) === sha(data)) return 'unchanged';
+  if (!dryRun) {
+    await mkdir(path.dirname(dest), { recursive: true });
+    const tmp = `${dest}.tmp-${process.pid}`;
+    await writeFile(tmp, data, { mode: 0o600 });
+    await rename(tmp, dest); // 나루가 읽는 도중 반쯤 쓴 파일을 보지 않게
+  }
+  return before ? 'updated' : 'created';
+}
+
+function run(cmd: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { cwd: opts.cwd, timeout: opts.timeoutMs ?? 120_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const errCode = (err as { code?: unknown } | null)?.code;
+      const code = err ? (typeof errCode === 'number' ? errCode : 1) : 0;
+      if (errCode === 'ENOENT') stderr = `${cmd} 를 찾을 수 없습니다\n${stderr}`;
+      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+    });
+  });
+}
+
+async function cmdSync(cfg: BriefingConfig, flags: { regen: boolean; regenDate?: string; dryRun: boolean }) {
+  const groupDir = path.resolve(expandHome(cfg.groupDir));
+  if (!existsSync(groupDir) || !(await stat(groupDir)).isDirectory()) {
+    throw new UsageError(`나루 그룹 폴더가 없습니다: ${groupDir} (config groupDir 확인)`);
+  }
+
+  if (flags.regen) {
+    if (flags.regenDate && !/^\d{4}-\d{2}-\d{2}$/.test(flags.regenDate)) throw new UsageError(`--regen 날짜 형식: YYYY-MM-DD (받은 값: ${flags.regenDate})`);
+    const r = await run(path.join(REPO_ROOT, 'scripts/make-menu-png.sh'), flags.regenDate ? [flags.regenDate] : [], { cwd: REPO_ROOT });
+    process.stdout.write(r.stdout);
+    if (r.code !== 0) throw new UsageError(`식단표 PNG 생성 실패:\n${r.stderr.trim()}`);
+  }
+
+  const vars = { DESTINATION: cfg.destination };
+  const changed: string[] = [];
+  for (const f of cfg.files) {
+    const src = resolveInside(REPO_ROOT, f.src, 'files.src');
+    const dest = resolveInside(groupDir, f.dest, 'files.dest');
+    let data: Buffer | string;
+    try { data = await readFile(src); } catch {
+      const hint = f.src.endsWith('weekly-menu.png') ? ' (scripts/make-menu-png.sh 로 먼저 만들거나 --regen)' : '';
+      throw new UsageError(`원본이 없습니다: ${f.src}${hint}`);
+    }
+    if (f.template) data = renderTemplate(data.toString('utf8'), vars);
+    const result = await writeIfChanged(dest, data, flags.dryRun);
+    console.log(`${result.padEnd(9)} ${f.src} → ${path.relative(groupDir, dest)}`);
+    if (result !== 'unchanged') changed.push(f.dest);
+  }
+
+  let instructionsChanged = false;
+  if (cfg.standingInstructions) {
+    const src = resolveInside(REPO_ROOT, cfg.standingInstructions.src, 'standingInstructions.src');
+    const dest = resolveInside(groupDir, cfg.standingInstructions.dest, 'standingInstructions.dest');
+    const body = renderTemplate(await readFile(src, 'utf8'), vars);
+    let existing = '';
+    try { existing = await readFile(dest, 'utf8'); } catch { /* 없음 */ }
+    const result = await writeIfChanged(dest, upsertBlock(existing, body), flags.dryRun);
+    console.log(`${result.padEnd(9)} ${cfg.standingInstructions.src} → ${path.relative(groupDir, dest)} (표시 구간만)`);
+    instructionsChanged = result !== 'unchanged';
+  }
+
+  if (flags.dryRun) console.log('(dry-run: 실제로 쓰지 않음)');
+  if (instructionsChanged && !flags.dryRun) {
+    console.log(`\n상시 지시가 바뀌었습니다. 나루 컨테이너를 다시 시작해야 적용됩니다:\n  ${path.join(expandHome(cfg.nanoclawDir), 'bin/ncl')} groups restart --id ${cfg.agentGroupId}`);
+  }
+}
+
+// ---- 예약 작업 (ncl) ----
+
+interface NclFrame { ok: boolean; data?: unknown; error?: { code: string; message: string } }
+
+async function ncl(cfg: BriefingConfig, args: string[]): Promise<NclFrame> {
+  const bin = path.join(expandHome(cfg.nanoclawDir), 'bin/ncl');
+  if (!existsSync(bin)) throw new UsageError(`ncl 을 찾을 수 없습니다: ${bin} (config nanoclawDir 확인)`);
+  const r = await run(bin, [...args, '--json']);
+  try {
+    return JSON.parse(r.stdout) as NclFrame;
+  } catch {
+    throw new UsageError(`ncl 응답을 읽지 못했습니다 (나노클로 서비스가 실행 중인지 확인):\n${(r.stderr || r.stdout).trim()}`);
+  }
+}
+
+function must(frame: NclFrame, what: string): unknown {
+  if (!frame.ok) throw new UsageError(`${what} 실패 (${frame.error?.code}): ${frame.error?.message}`);
+  return frame.data;
+}
+
+interface TaskRow { series_id: string; status: string; recurrence: string | null; process_after: string | null }
+
+async function findTask(cfg: BriefingConfig): Promise<TaskRow | undefined> {
+  const rows = must(await ncl(cfg, ['tasks', 'list', '--group', cfg.agentGroupId]), 'ncl tasks list') as TaskRow[];
+  const prefix = `${taskSlug(cfg.task.name)}-`;
+  const found = rows.filter((r) => r.series_id.startsWith(prefix) && /^[0-9a-f]{4}$/.test(r.series_id.slice(prefix.length)));
+  if (found.length > 1) {
+    throw new UsageError(`같은 이름의 작업이 ${found.length}개 있습니다: ${found.map((r) => r.series_id).join(', ')}\n하나만 남기고 ncl tasks delete --id <id> 로 지우세요.`);
+  }
+  return found[0];
+}
+
+async function cmdInstallTask(cfg: BriefingConfig, update: boolean) {
+  const existing = await findTask(cfg);
+  if (existing && !update) {
+    console.log(`이미 있습니다: ${existing.series_id} (상태 ${existing.status}, 반복 ${existing.recurrence}, 다음 실행 ${existing.process_after})`);
+    console.log('시각·프롬프트를 설정값으로 바꾸려면: node scripts/briefing.ts install-task --update');
+    return;
+  }
+  if (existing && existing.recurrence === cfg.task.recurrence) {
+    must(await ncl(cfg, ['tasks', 'update', '--id', existing.series_id, '--group', cfg.agentGroupId,
+      '--prompt', cfg.task.prompt]), 'ncl tasks update');
+    console.log(`프롬프트 갱신: ${existing.series_id} (반복 ${cfg.task.recurrence}, 다음 실행 ${existing.process_after} 그대로)`);
+    return;
+  }
+  if (existing) {
+    // ncl tasks update --recurrence 는 이미 잡힌 다음 실행 시각(process_after)을 다시 계산하지 않는다.
+    // 그래서 반복 시각이 바뀌면 지우고 새로 만들어 첫 실행을 새 cron 기준으로 잡는다 (실행 기록은 사라진다).
+    must(await ncl(cfg, ['tasks', 'delete', '--id', existing.series_id, '--group', cfg.agentGroupId]), 'ncl tasks delete');
+    console.log(`반복 시각 변경(${existing.recurrence} → ${cfg.task.recurrence}): ${existing.series_id} 삭제 후 다시 등록`);
+  }
+  const data = must(await ncl(cfg, ['tasks', 'create', '--group', cfg.agentGroupId, '--name', cfg.task.name,
+    '--recurrence', cfg.task.recurrence, '--prompt', cfg.task.prompt]), 'ncl tasks create') as TaskRow;
+  console.log(`등록: ${data.series_id} (반복 ${data.recurrence}, 다음 실행 ${data.process_after} UTC)`);
+}
+
+async function cmdRun(cfg: BriefingConfig) {
+  const t = await findTask(cfg);
+  if (!t) throw new UsageError('예약 작업이 없습니다. 먼저 node scripts/briefing.ts install-task');
+  must(await ncl(cfg, ['tasks', 'run', '--id', t.series_id, '--group', cfg.agentGroupId]), 'ncl tasks run');
+  console.log(`실행 요청: ${t.series_id} (예약 시각은 그대로). 몇 분 안에 Slack DM으로 도착합니다.`);
+}
+
+async function cmdStatus(cfg: BriefingConfig) {
+  const t = await findTask(cfg);
+  if (!t) { console.log('예약 작업 없음 (node scripts/briefing.ts install-task)'); return; }
+  const data = must(await ncl(cfg, ['tasks', 'get', '--id', t.series_id, '--group', cfg.agentGroupId]), 'ncl tasks get');
+  console.log(JSON.stringify(data, null, 2));
+}
+
+// ---- 진입점 ----
+
+export async function main(argv: string[]): Promise<number> {
+  const args = [...argv];
+  let configPath = path.join(REPO_ROOT, 'config/briefing.json');
+  const ci = args.indexOf('--config');
+  if (ci >= 0) {
+    if (!args[ci + 1]) throw new UsageError('--config 뒤에 경로가 필요합니다');
+    configPath = path.resolve(args[ci + 1]!);
+    args.splice(ci, 2);
+  }
+  const [cmd, ...rest] = args;
+  const has = (f: string) => rest.includes(f);
+  const known = new Set(['--regen', '--dry-run', '--update']);
+  const unknown = rest.filter((a) => a.startsWith('--') && !known.has(a));
+  if (unknown.length) throw new UsageError(`알 수 없는 옵션: ${unknown.join(' ')}`);
+
+  const cfg = await loadConfig(configPath);
+  switch (cmd) {
+    case 'sync': {
+      const ri = rest.indexOf('--regen');
+      const next = ri >= 0 ? rest[ri + 1] : undefined;
+      await cmdSync(cfg, { regen: ri >= 0, regenDate: next && !next.startsWith('--') ? next : undefined, dryRun: has('--dry-run') });
+      return 0;
+    }
+    case 'install-task': await cmdInstallTask(cfg, has('--update')); return 0;
+    case 'run': await cmdRun(cfg); return 0;
+    case 'status': await cmdStatus(cfg); return 0;
+    default:
+      throw new UsageError('사용법: node scripts/briefing.ts <sync [--regen [YYYY-MM-DD]] [--dry-run] | install-task [--update] | run | status> [--config 경로]');
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e instanceof UsageError ? `오류: ${e.message}` : e);
+      process.exit(e instanceof UsageError ? 1 : 2);
+    },
+  );
+}
