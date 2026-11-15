@@ -118,12 +118,14 @@ launchctl print gui/$(id -u)/<LABEL> | grep -E 'state|pid'
 
 **증상**: Mac이 잠자기에서 깨어난 뒤 약 10분간 나루가 DM을 받지 못한다.
 
-**원인**: 미확인 (decisions 문서 10장 미결 사항에서 추적). 11/13 코드 조사로 좁힌 후보는 두 가지다. @slack/socket-mode 2.0.7 기본값(ping 5초·30초, 자동 재연결)이라 끊김 감지 자체는 빨라야 한다.
+**원인**: 미확인. 11/12에 한 번 관찰했고, 11/15 재현 테스트(전원 연결, 약 20시간)에서는 재현되지 않았다 (아래 결과 참고). 다시 생기면 decisions 문서 10장에 새 미결 항목으로 추적한다. 11/13 코드 조사로 좁힌 후보는 두 가지다. @slack/socket-mode 2.0.7 기본값(ping 5초·30초, 자동 재연결)이라 끊김 감지 자체는 빨라야 한다.
 
 1. 깨어난 직후 재연결 실패가 반복되며 대기 시간이 상한 없이 늘어난다.
 2. 복구 불가 오류로 재연결을 포기한다 (`Unhandled rejection`).
 
 11/12에는 재시작으로 복구해서 저절로 회복되는지는 확인하지 못했다. 아래 "재현 테스트"로 확인한다.
+
+11/15 재현 테스트(전원 연결, 약 20시간 잠자기)에서는 증상이 재현되지 않았다. 끊김을 감지할 때마다 새 연결로 재연결했고, 깨어나고 85초 이내에 DM을 받았다. 후보 ①·② 모두 해당하지 않는다. 11/12 원인은 미확인으로 남긴다 (그때의 전원 상태 등 조건이 달랐을 가능성). 자세한 내용은 아래 "결과 (2026-11-15)".
 
 **해결**: 서비스를 재시작한다.
 
@@ -134,7 +136,7 @@ launchctl kickstart -k gui/$(id -u)/<LABEL>
 **확인**:
 
 ```bash
-pmset -g log | grep -E ' (Sleep|Wake) ' | tail -n 5              # 마지막 잠자기·깨어남 시각
+pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake|DarkWake) ' | tail -n 5              # 마지막 잠자기·깨어남 시각
 launchctl print gui/$(id -u)/<LABEL> | grep -E 'state|pid'       # pid가 새로 바뀌었는지
 tail -n 20 ~/nanoclaw/logs/nanoclaw.log                          # Slack 연결 로그
 ```
@@ -169,11 +171,20 @@ tail -n 20 ~/nanoclaw/logs/nanoclaw.log                          # Slack 연결 
 4. 끝나면 잠자기·깨어남 시각과 `Unhandled rejection` 횟수를 확인한다.
 
    ```bash
-   pmset -g log | grep -E ' (Sleep|Wake|DarkWake) ' | tail -n 10
+   pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake|DarkWake) ' | tail -n 10   # 실제 이벤트 줄만 (Kernel Client Acks 줄 제외)
    grep -c -F 'Unhandled rejection' ~/sleep-test-error.txt
    ```
 
-**참고**: socket-mode 로그는 시각 없이 `nanoclaw.error.log`에 찍힌다. 그래서 1번에서 읽은 시각을 붙인다. 재연결 성공 로그는 따로 없으므로, 경고가 멈추고 `Inbound DM received`가 다시 나오는지로 판단한다.
+**참고**: socket-mode 로그는 시각 없이 `nanoclaw.error.log`에 찍힌다. 그래서 1번에서 읽은 시각을 붙인다. 재연결 성공 로그는 따로 없으므로, 경고가 멈추고 `Inbound DM received`가 다시 나오는지로 판단한다. 끊김을 감지할 때마다 pong/ping 경고 한 쌍이 찍히고 SlackWebSocket 번호가 1씩 늘어난다. 이 경고만 있으면 정상 재연결이다.
+
+#### 결과 (2026-11-15)
+
+- 조건: 전원 연결(AC), TCPKeepAlive=active. 약 20시간 잠자기(01:02경 ~ 21:46:33 덮개 열기)
+- 잠자기 중 약 18분 간격으로 Maintenance DarkWake(각 45초)
+- 에러 로그 180줄은 모두 socket-mode의 `pong wasn't received(5000ms)`와 `ping wasn't received(30000ms)` 쌍이다. SlackWebSocket 번호가 12에서 102로 늘었다. 끊김을 감지할 때마다 새 연결로 재연결했다.
+- `WebSocket error`·`closed before established` 0건, `Unhandled rejection` 0건
+- 깨어난 뒤 첫 DM 수신 21:47:58(깨어나고 85초 이내). 이후 2분 간격으로 보낸 DM은 모두 수신·전달됐다.
+- 판단: 11/12 증상(깨어난 뒤 약 10분 미수신)은 재현되지 않았다. 원인 후보 ①(재연결 대기 누적)·②(재연결 포기) 모두 해당 없음. 11/12 원인은 미확인으로 남긴다 (그때의 전원 상태 등 조건이 달랐을 가능성).
 
 ---
 
