@@ -73,7 +73,7 @@
 | 11/17 (화) | naru-exec 뼈대 (TypeScript, 허용 동작만 실행) + sync_repos (시연용 레포 대상) | Claude Code | ✅ |
 | 11/18 (수) | n8n에 sync_repos 도구 추가 (naru-exec 호출), n8n 컨테이너 → 호스트 naru-exec 연결 확인 / n8n에 get_mails 도구 추가 (data/mock 가짜 메일 목록, 입력 없음) | 직접 + Claude Code | ✅ |
 | 11/19 (목) | **메모: 보내기는 Web API라 소켓이 죽어도 브리핑 발송은 될 가능성(미확인). 놓친 예약 작업은 깨어난 뒤 약 60초 안에 1회 실행, 나머지 회차는 건너뜀(코드 기준)** / 나루 모닝 브리핑 예약 작업 (평일 07:30) + "지금 아침 루틴 실행" 수동 실행 방법 / 메뉴 이미지를 나루 그룹 폴더로 복사하는 방법 (호스트 ~/nanoclaw/groups/naru/briefing/weekly-menu.png → 컨테이너 /workspace/agent/briefing/weekly-menu.png. 나루가 날짜 열을 찾아 오늘 메뉴를 읽는 것 확인(11/13). 복사 경로는 스크립트에 고정하지 말고 설정값으로) | Claude Code | ✅ |
-| 11/20 (금) | **메모: 브리핑 시각 08:30으로 변경(11/15), 맥에서 install-task --update 필요** / n8n 도구 추가: get_weather(open-meteo), get_news(RSS 제목만, 일반 2 + IT 2) — config/briefing-sources.json을 n8n에 읽기 전용 마운트, 피드 주소 curl 확인(verified) / 브리핑 프롬프트 다듬기 (우선순위, 길이, 말투, 날씨·뉴스 줄 포함 한 화면), 메뉴 이미지 해석 확인, 휴대폰에서 도착 확인 | 직접 + Claude Code | 🔶 일부(11/16 Claude Code분 완료: 워크플로 JSON·확인 스크립트·마운트·지시문. 남은 것: 맥에서 피드 curl 확인(check --write), n8n 가져오기·mcp_naru 도구 추가, install-task --update, 휴대폰 도착·메뉴 확인) |
+| 11/20 (금) | **메모: 브리핑 시각 08:30으로 변경(11/15), 맥에서 install-task --update 필요** / n8n 도구 추가: get_weather(open-meteo), get_news(RSS 제목만, 일반 2 + IT 2) — config/briefing-sources.json을 n8n에 읽기 전용 마운트, 피드 주소 curl 확인(verified) / 브리핑 프롬프트 다듬기 (우선순위, 길이, 말투, 날씨·뉴스 줄 포함 한 화면), 메뉴 이미지 해석 확인, 휴대폰에서 도착 확인 | 직접 + Claude Code | ✅ |
 | 11/21 (토) | n8n 도구 추가: find_free_slots, create_event (제목·시간만, 참석자 없음, [나루] 표시) | 직접 + Claude Code |  |
 | 11/22 (일) | "내일 오후에 1시간 코드 리뷰 잡아줘" → 빈 시간 제안 → 승인 후 등록 확인 / 진행 상황 기록, 커밋 | 직접 |  |
 

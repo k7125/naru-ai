@@ -162,7 +162,7 @@
         496
       ],
       "id": "c3e0c1a6-861a-49bf-aa9a-dba30139a6d2",
-      "name": "tool-get_weather"
+      "name": "get_weather"
     },
     {
       "parameters": {
@@ -190,7 +190,7 @@
         496
       ],
       "id": "21b26f95-49d2-4f39-ba1a-265a7c4a1da1",
-      "name": "tool-get_news"
+      "name": "get_news"
     }
   ],
   "pinData": {},
@@ -228,7 +228,7 @@
         ]
       ]
     },
-    "tool-get_weather": {
+    "get_weather": {
       "ai_tool": [
         [
           {
@@ -239,7 +239,7 @@
         ]
       ]
     },
-    "tool-get_news": {
+    "get_news": {
       "ai_tool": [
         [
           {
@@ -256,7 +256,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "a2271ede-3c3d-44f9-995b-5af9ae663c74",
+  "versionId": "396e0464-36d7-4074-bd18-6872a87ee7a0",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
