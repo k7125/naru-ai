@@ -95,7 +95,8 @@ docker compose up -d                              # 컨테이너가 다시 만�
 # 4) mcp_naru 에 도구 노드 2개 추가 (Call n8n Workflow Tool) → 저장 → Publish
 #    노드 이름: get_weather / get_news (도구 이름이 된다), Workflow: 위에서 가져온 것, 입력 없음
 #    설명(description)은 아래 표를 한 줄씩 그대로 붙여넣는다 (troubleshooting 15번: 줄바꿈 섞임 주의)
-scripts/check-mcp-tools.sh                        # 요약에 "get_weather: ", "get_news: " 가 나오면 된다
+scripts/check-mcp-tools.sh                        # 요약에 "get_weather: input", "get_news: input" 이 나오면 된다
+#    (입력이 없는 도구는 n8n이 기본 입력 input 하나로 보여 준다. get_mails도 같다. 도구는 이 값을 쓰지 않는다)
 
 # 5) 워크플로 내보내기 → n8n/workflows/ 에 덮어쓰고 커밋 (mcp_naru.json, tool-get_weather.json, tool-get_news.json)
 
