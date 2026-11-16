@@ -15,6 +15,10 @@ services:
       - n8n_data:/home/node/.n8n
       # 시연용 가짜 데이터 (읽기 전용). n8n 2.x 파일 노드의 기본 허용 경로(~/.n8n-files) 아래에 둔다.
       - ./data/mock:/home/node/.n8n-files/mock:ro
+      # get_weather·get_news 설정 (읽기 전용, 11/20). 파일 하나만 마운트한다.
+      # 이 파일을 고친 뒤에는 docker compose restart n8n 으로 다시 붙인다
+      # (편집기가 파일을 새로 만들어 저장하면 컨테이너가 옛 내용을 계속 볼 수 있음).
+      - ./config/briefing-sources.json:/home/node/.n8n-files/config/briefing-sources.json:ro
     environment:
       # 자격 증명 암호화 키. 값이 없으면 compose가 실행을 거부한다.
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY must be set in .env before first run}
