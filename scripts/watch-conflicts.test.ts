@@ -209,7 +209,10 @@ test('워크플로: 두 트리거가 1분마다 나루 데모만 보고, 노드�
   }
   assert.equal(nn.parameters.operation, 'rowNotExists');
   assert.deepEqual(nn.parameters.filters.conditions, [{ keyName: 'key', keyValue: '={{ $json.key }}' }]);
-  assert.equal(rc.parameters.operation, 'insert');
+  // n8n은 내보낼 때 기본값과 같은 설정을 빼므로, Row의 기본 동작인 insert는 JSON에 없을 수 있다
+  assert.equal(rc.parameters.operation ?? 'insert', 'insert');
+  assert.equal(rc.parameters.resource ?? 'row', 'row');
+  assert.equal(nn.parameters.resource ?? 'row', 'row');
   assert.deepEqual(rc.parameters.columns.value, { key: '={{ $json.key }}' });
   // 이 워크플로는 읽기만 한다 (일정 변경은 11/24 승인 후)
   assert.ok(!(wf.nodes as any[]).some((n) => n.type === 'n8n-nodes-base.httpRequest' || (n.type === 'n8n-nodes-base.googleCalendar' && n.parameters.operation !== 'getAll')));
