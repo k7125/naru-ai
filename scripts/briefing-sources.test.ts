@@ -188,8 +188,10 @@ test('news Format: EUC-KR 피드', async () => {
 // ── 설정 파일 갱신 ──
 
 test('setVerifiedInText: 해당 피드 줄만 바꿈', async () => {
-  const text = await readFile(new URL('../config/briefing-sources.json', import.meta.url), 'utf8');
+  // 실제 설정 파일을 쓰되, 시작 상태를 false로 맞춰 둔다 (check --write로 값이 바뀌어도 시험이 깨지지 않게).
   const url = 'https://www.yna.co.kr/rss/news.xml';
+  const text = setVerifiedInText(
+    await readFile(new URL('../config/briefing-sources.json', import.meta.url), 'utf8'), url, false);
   const next = setVerifiedInText(text, url, true);
   const cfg = JSON.parse(next);
   assert.equal(cfg.news.categories.general.feeds[0].verified, true);

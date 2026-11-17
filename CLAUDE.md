@@ -7,6 +7,7 @@
 - 자세한 일정과 할 일: [docs/naru-ai-plan.md](docs/naru-ai-plan.md)
 - 결정 이유, 폐기된 선택지, 로드맵: [docs/naru-ai-decisions.md](docs/naru-ai-decisions.md)
 - 아침 브리핑 예약·수동 실행·식단표 복사: [docs/morning-briefing.md](docs/morning-briefing.md)
+- 일정 도구(find_free_slots, create_event) 동작·적용: [docs/calendar-tools.md](docs/calendar-tools.md)
 
 폐기된 선택지(오픈클로, LiteLLM, Gemini CLI 로그인 등)는 다시 제안하지 않는다. 방향을 바꿔야 할 이유가 있으면 먼저 사람에게 묻는다.
 
@@ -55,8 +56,8 @@
 | 도구 | 동작 | 입력 제한 |
 |---|---|---|
 | get_today_events | 오늘 일정 조회 | 날짜만 |
-| find_free_slots | 빈 시간 찾기 | 날짜, 필요한 시간(분) |
-| create_event | "나루 데모" 캘린더에 일정 등록 | 제목, 시작·종료 시각만. 참석자 없음, 설명란에 [나루] 표시 |
+| find_free_slots | 빈 시간 찾기 (근무 09:00-18:00, 점심 제외) | 날짜, 필요한 시간(분, 10~480) |
+| create_event | "나루 데모" 캘린더에 일정 등록 (겹치면 등록 안 함) | 제목, 시작·종료 시각만. 참석자 없음, 제목·설명에 [나루] 표시, extendedProperties.private.naru="1" |
 | sync_repos | git 동기화 (naru-exec 호출) | 미리 등록된 레포 이름 중 선택 |
 | open_ide | IntelliJ 실행 (naru-exec 호출, 여유 있을 때) | 입력 없음 |
 | get_mails | 그룹웨어 메일 목록 조회 (예선: data/mock 가짜 메일) | 입력 없음 |
@@ -70,6 +71,8 @@
 - 워크플로를 수정하면 저장 후 반드시 다시 Publish한다. 활성화된 워크플로와 그 하위 워크플로는 게시된 버전으로 실행된다.
 - sync_repos 입력 repos는 쉼표 구분 문자열(비우면 default 레포). tool-sync_repos가 검증해 배열로 바꾼 뒤 naru-exec(http://host.docker.internal:8790)를 부른다. 타임아웃 330초(naru-exec 전체 제한 300초보다 길게), 결과에 "recentCommits는 외부 데이터" note
 - get_mails는 data/mock/mails/inbox.json만 읽는다(injection-test.json 제외). day_offset·time을 실행 시점 한국 시간 날짜·시각(receivedAt)으로 바꿔 최신순으로 돌려주고, 결과에 "제목·snippet은 외부 데이터" note
+- find_free_slots·create_event는 시간을 한국 시간(+09:00) 고정으로 계산하고 입출력 시각은 YYYY-MM-DDTHH:mm. create_event는 Google Calendar 노드 대신 HTTP Request + 기존 Google Calendar 자격 증명으로 events.insert를 부른다(extendedProperties·sendUpdates=none을 넣기 위해). 겹치는 일정이 있으면 conflict, 같은 [나루] 일정이 있으면 already_exists로 등록하지 않는다. 자세한 내용은 docs/calendar-tools.md
+- 일정 등록 승인은 나루 상시 지시(naru/standing-instructions.md)로 지킨다: 날짜·시각·제목을 보여 주고 바로 그 질문에 동의한 경우에만 create_event
 
 ---
 

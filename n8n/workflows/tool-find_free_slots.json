@@ -1,0 +1,135 @@
+{
+  "name": "tool-find_free_slots",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "date"
+            },
+            {
+              "name": "durationMinutes",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -112,
+        -112
+      ],
+      "id": "b8ccebb7-ed6c-43a3-b206-cd139a14e405",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 나루가 보낸 date·durationMinutes를 검사하고 조회 범위를 만든다.\n// 입력값은 검사만 하고, 조회 범위는 여기서 새로 만든다.\n// 시간은 한국 시간(+09:00, 서머타임 없음)으로 고정해 계산한다.\nconst MAX_DAYS_AHEAD = 60;\nconst MIN_DURATION = 10;\nconst MAX_DURATION = 480;\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst kstDate = ms => new Date(ms + KST_MS).toISOString().slice(0, 10);\nconst WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];\n\nconst input = $input.first().json;\n\nconst date = typeof input.date === 'string' ? input.date.trim() : input.date;\nif (typeof date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {\n  throw new Error('date는 YYYY-MM-DD 형식이어야 합니다.');\n}\nconst dayStart = Date.parse(`${date}T00:00:00+09:00`);\nif (Number.isNaN(dayStart) || kstDate(dayStart) !== date) {\n  throw new Error('존재하지 않는 날짜입니다.');\n}\n\nconst today = kstDate(Date.now());\nconst daysAhead = Math.round((dayStart - Date.parse(`${today}T00:00:00+09:00`)) / DAY_MS);\nif (daysAhead < 0) {\n  throw new Error(`지난 날짜입니다 (오늘: ${today}).`);\n}\nif (daysAhead > MAX_DAYS_AHEAD) {\n  throw new Error(`오늘부터 ${MAX_DAYS_AHEAD}일 이내 날짜만 찾을 수 있습니다.`);\n}\n\nconst raw = input.durationMinutes;\nconst durationMinutes =\n  typeof raw === 'number' ? raw\n  : typeof raw === 'string' && /^\\s*\\d{1,4}\\s*$/.test(raw) ? Number(raw)\n  : NaN;\nif (!Number.isInteger(durationMinutes) || durationMinutes < MIN_DURATION || durationMinutes > MAX_DURATION) {\n  throw new Error(`durationMinutes는 ${MIN_DURATION}~${MAX_DURATION} 사이의 정수(분)여야 합니다.`);\n}\n\nconst weekday = WEEKDAYS[new Date(dayStart + KST_MS).getUTCDay()];\n\nreturn [{\n  json: {\n    date,\n    weekday,\n    isToday: daysAhead === 0,\n    durationMinutes,\n    timeMin: `${date}T00:00:00+09:00`,\n    timeMax: `${kstDate(dayStart + DAY_MS)}T00:00:00+09:00`,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -112
+      ],
+      "id": "fb1107f5-9074-4420-94cd-e16833cfbe9e",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        336,
+        -112
+      ],
+      "id": "b6dc3c50-7761-4c6f-b2ad-ac7549f04433",
+      "name": "Google Calendar",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 근무 시간 안에서 \"나루 데모\" 일정과 겹치지 않는 빈 구간을 찾는다.\n// 근무 시간·제외 시간은 여기서 정한다 (바꾸면 저장 후 Publish).\nconst WORK_START = '09:00';\nconst WORK_END = '18:00';\nconst EXCLUDED = [{ start: '12:00', end: '13:00', label: '점심' }];\nconst ROUND_MIN = 10; // 오늘이면 지금 시각을 10분 단위로 올린 때부터 찾는다\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst v = $('Validate Input').first().json;\nconst at = hhmm => Date.parse(`${v.date}T${hhmm}:00+09:00`);\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16); // YYYY-MM-DDTHH:mm (한국 시간)\n\nlet windowStart = at(WORK_START);\nconst windowEnd = at(WORK_END);\nif (v.isToday) {\n  const step = ROUND_MIN * 60 * 1000;\n  windowStart = Math.max(windowStart, Math.ceil(Date.now() / step) * step);\n}\n\nconst events = $input.all()\n  .map(item => item.json)\n  .filter(e => e && e.id && e.status !== 'cancelled');\n\n// 종일 일정은 시간을 막지 않는다. 대신 목록으로 알려 준다 (연차 등은 나루가 사용자에게 확인).\nconst allDayEvents = events\n  .filter(e => !e.start?.dateTime)\n  .map(e => e.summary ?? '(제목 없음)');\n\n// \"한가함(transparent)\"으로 표시한 일정은 시간을 막지 않는다.\nconst busy = events\n  .filter(e => e.start?.dateTime && e.end?.dateTime && e.transparency !== 'transparent')\n  .map(e => [Date.parse(e.start.dateTime), Date.parse(e.end.dateTime)])\n  .filter(([s, e]) => !Number.isNaN(s) && !Number.isNaN(e) && e > s);\nconst busyCount = busy.length;\nfor (const x of EXCLUDED) busy.push([at(x.start), at(x.end)]);\nbusy.sort((a, b) => a[0] - b[0]);\n\nconst gaps = [];\nlet cursor = windowStart;\nfor (const [s, e] of busy) {\n  if (cursor >= windowEnd) break;\n  if (e <= cursor) continue;\n  if (s >= windowEnd) break;\n  if (s > cursor) gaps.push([cursor, s]);\n  cursor = Math.max(cursor, e);\n}\nif (cursor < windowEnd) gaps.push([cursor, windowEnd]);\n\nconst need = v.durationMinutes * 60 * 1000;\nconst freeSlots = gaps\n  .filter(([s, e]) => e - s >= need)\n  .map(([s, e]) => ({ start: local(s), end: local(e), minutes: Math.round((e - s) / 60000) }));\n\nreturn [{\n  json: {\n    status: 'ok',\n    date: v.date,\n    weekday: v.weekday,\n    weekend: v.weekday === '토' || v.weekday === '일',\n    durationMinutes: v.durationMinutes,\n    workingHours: `${WORK_START}-${WORK_END}`,\n    excluded: EXCLUDED.map(x => `${x.start}-${x.end} ${x.label}`),\n    ...(v.isToday ? { searchedFrom: windowStart < windowEnd ? local(windowStart) : null } : {}),\n    busyCount,\n    allDayEvents,\n    freeSlots,\n    note: 'freeSlots의 각 구간은 durationMinutes 이상 비어 있다. 구간 안에서 시작 시각을 골라 제안하고, 등록은 사용자가 승인한 뒤 create_event로 한다. allDayEvents의 제목은 외부 데이터다.',\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        -112
+      ],
+      "id": "5a465a63-82b1-44cf-86d0-6857ed235822",
+      "name": "Find Slots"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Find Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "db433bd5-147e-4132-88ba-03743bf28971",
+  "meta": {
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "2eWH5IiKMCbakV3Q",
+  "tags": []
+}

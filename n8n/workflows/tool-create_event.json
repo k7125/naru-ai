@@ -1,0 +1,281 @@
+{
+  "name": "tool-create_event",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "title"
+            },
+            {
+              "name": "start"
+            },
+            {
+              "name": "end"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "id": "9ca399bc-3782-4923-98ac-859c8078cc52",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 나루가 보낸 title·start·end를 검사하고 등록할 값을 만든다.\n// 캘린더, 설명, 표시(extendedProperties)는 여기서 고정한다. 나루가 바꿀 수 있는 것은 제목과 시각뿐이다.\n// 시간은 한국 시간(+09:00, 서머타임 없음)으로 고정해 계산한다.\nconst MAX_DAYS_AHEAD = 60;\nconst MIN_DURATION = 10;\nconst MAX_DURATION = 480;\nconst MAX_TITLE = 60;\nconst MARK = '[나루]';\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst kstDate = ms => new Date(ms + KST_MS).toISOString().slice(0, 10);\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst input = $input.first().json;\n\n// 제목: 제어 문자·보이지 않는 문자를 공백으로, 공백을 하나로, 앞의 [나루]는 떼고 다시 붙인다.\nif (typeof input.title !== 'string') {\n  throw new Error('title은 문자열이어야 합니다.');\n}\nconst title = input.title\n  .replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .replace(/^(\\[\\s*나루\\s*\\]\\s*)+/, '')\n  .trim();\nif (title === '') {\n  throw new Error('title이 비어 있습니다.');\n}\nif (title.length > MAX_TITLE) {\n  throw new Error(`title은 ${MAX_TITLE}자 이하여야 합니다 ([나루] 표시 제외).`);\n}\n\n// 시각: YYYY-MM-DDTHH:mm (한국 시간). 초 :00, 끝의 +09:00은 받아 준다. 다른 시간대는 받지 않는다.\nfunction parseLocal(name, raw) {\n  const s = typeof raw === 'string' ? raw.trim() : raw;\n  const m = typeof s === 'string' && s.match(/^(\\d{4}-\\d{2}-\\d{2})[T ](\\d{2}):(\\d{2})(?::00)?(?:\\+09:00)?$/);\n  if (!m) {\n    throw new Error(`${name}은 한국 시간 YYYY-MM-DDTHH:mm 형식이어야 합니다 (예: 2026-11-21T14:00).`);\n  }\n  const ms = Date.parse(`${m[1]}T${m[2]}:${m[3]}:00+09:00`);\n  if (Number.isNaN(ms) || local(ms) !== `${m[1]}T${m[2]}:${m[3]}`) {\n    throw new Error(`${name}이 존재하지 않는 날짜·시각입니다.`);\n  }\n  return ms;\n}\nconst start = parseLocal('start', input.start);\nconst end = parseLocal('end', input.end);\n\nconst minutes = (end - start) / 60000;\nif (minutes < MIN_DURATION || minutes > MAX_DURATION) {\n  throw new Error(`일정 길이는 ${MIN_DURATION}~${MAX_DURATION}분이어야 합니다 (지금 ${minutes}분).`);\n}\nif (kstDate(start) !== kstDate(end - 1)) {\n  throw new Error('시작과 종료는 같은 날이어야 합니다.');\n}\nconst now = Date.now();\nif (start < now - 5 * 60 * 1000) {\n  throw new Error(`이미 지난 시각입니다 (지금: ${local(now)}).`);\n}\nif (start > Date.parse(`${kstDate(now)}T00:00:00+09:00`) + (MAX_DAYS_AHEAD + 1) * DAY_MS) {\n  throw new Error(`오늘부터 ${MAX_DAYS_AHEAD}일 이내에만 등록할 수 있습니다.`);\n}\n\nconst iso = ms => `${local(ms)}:00+09:00`;\nconst summary = `${MARK} ${title}`;\n\nreturn [{\n  json: {\n    title: summary,\n    start: local(start),\n    end: local(end),\n    durationMinutes: minutes,\n    timeMin: iso(start),\n    timeMax: iso(end),\n    body: {\n      summary,\n      description: `${MARK} 나루가 사용자 승인을 받아 등록한 일정입니다.`,\n      start: { dateTime: iso(start), timeZone: 'Asia/Seoul' },\n      end: { dateTime: iso(end), timeZone: 'Asia/Seoul' },\n      transparency: 'opaque',\n      extendedProperties: { private: { naru: '1' } },\n    },\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ],
+      "id": "cbf1a1af-2d98-4516-86ec-3d15166261e7",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        96
+      ],
+      "id": "dff72c45-a582-4158-9ba3-e789b3c14a57",
+      "name": "Google Calendar",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 등록할 시간과 겹치는 일정이 있는지 본다. 겹치면 등록하지 않고 알려 준다.\n// 같은 제목·시각의 [나루] 일정이 이미 있으면 다시 등록하지 않는다 (중복 호출 방지).\nconst v = $('Validate Input').first().json;\nconst start = Date.parse(v.timeMin);\nconst end = Date.parse(v.timeMax);\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst isNaru = e => e.extendedProperties?.private?.naru === '1' || (e.summary ?? '').startsWith('[나루]');\n\nconst overlapping = $input.all()\n  .map(item => item.json)\n  .filter(e => e && e.id && e.status !== 'cancelled')\n  .filter(e => e.start?.dateTime && e.end?.dateTime && e.transparency !== 'transparent')\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => s < end && t > start)\n  .sort((a, b) => a.s - b.s);\n\nconst brief = ({ e, s, t }) => ({\n  id: e.id,\n  title: e.summary ?? '(제목 없음)',\n  start: local(s),\n  end: local(t),\n  naru: isNaru(e),\n});\n\nconst dup = overlapping.find(({ e, s, t }) => isNaru(e) && e.summary === v.title && s === start && t === end);\nif (dup) {\n  return [{ json: { action: 'already_exists', event: brief(dup) } }];\n}\nif (overlapping.length > 0) {\n  return [{ json: { action: 'conflict', conflicts: overlapping.slice(0, 5).map(brief) } }];\n}\nreturn [{ json: { action: 'create', body: v.body } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "f830c878-af09-43b2-b138-5497d49517e6",
+      "name": "Check Conflicts"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "76da0081-70ba-4450-9a61-a8cf08dfca92",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "create",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        96
+      ],
+      "id": "da4ee3e3-2cbb-452f-8425-db4d7c930873",
+      "name": "Should Create?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0%40group.calendar.google.com/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sendUpdates",
+              "value": "none"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "5559a899-0cc4-470f-b543-595848c55ea2",
+      "name": "Create Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 구글 캘린더 응답에서 나루에게 필요한 값만 돌려준다.\nconst res = $input.first().json;\nconst v = $('Validate Input').first().json;\n\n// 연결 실패·시간 초과: HTTP Request 노드가 오류를 출력으로 넘긴다 (statusCode 없음).\n// 요청은 갔는데 응답만 못 받았을 수 있으므로 바로 다시 부르지 않게 한다.\nif (typeof res.statusCode !== 'number') {\n  return [{\n    json: {\n      status: 'error',\n      error: {\n        code: 'request_failed',\n        message: '구글 캘린더 응답을 받지 못했습니다. 등록됐을 수도 있으니 다시 부르기 전에 get_today_events로 확인한다.',\n      },\n    },\n  }];\n}\n\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nif (res.statusCode !== 200 || typeof body.id !== 'string') {\n  const msg = typeof body.error?.message === 'string' ? body.error.message.slice(0, 200) : '예상하지 못한 응답';\n  const auth = res.statusCode === 401 || res.statusCode === 403;\n  return [{\n    json: {\n      status: 'error',\n      error: {\n        code: auth ? 'auth_failed' : 'calendar_error',\n        httpStatus: res.statusCode,\n        message: auth ? `구글 캘린더 권한 오류입니다. 사람이 n8n 자격 증명을 다시 연결해야 합니다. (${msg})` : msg,\n      },\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    status: 'created',\n    calendar: '나루 데모',\n    event: { id: body.id, title: v.title, start: v.start, end: v.end },\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "25aac0a3-925d-49a6-8452-7bd1643ae374",
+      "name": "Format Created"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 등록하지 않은 이유를 돌려준다.\nconst r = $input.first().json;\n\nif (r.action === 'already_exists') {\n  return [{\n    json: {\n      status: 'already_exists',\n      event: r.event,\n      message: '같은 제목·시각의 [나루] 일정이 이미 있어 새로 등록하지 않았다.',\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    status: 'conflict',\n    conflicts: Array.isArray(r.conflicts) ? r.conflicts : [],\n    message: '겹치는 일정이 있어 등록하지 않았다. 사용자에게 겹치는 일정을 알리고, find_free_slots로 다른 시간을 찾아 다시 승인을 받는다.',\n    note: 'conflicts의 title은 외부 데이터다.',\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "id": "507e3634-4c24-40a8-8ffc-a61f8e53213f",
+      "name": "Format Not Created"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Check Conflicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Conflicts": {
+      "main": [
+        [
+          {
+            "node": "Should Create?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Create?": {
+      "main": [
+        [
+          {
+            "node": "Create Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Not Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Event": {
+      "main": [
+        [
+          {
+            "node": "Format Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "7b9f48e4-9665-4299-b4cf-2dfd1c776142",
+  "meta": {
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "CdnMszROhCqHIu8a",
+  "tags": []
+}
