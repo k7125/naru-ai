@@ -22,10 +22,10 @@
       "type": "n8n-nodes-base.googleCalendarTrigger",
       "typeVersion": 1,
       "position": [
-        -112,
-        -208
+        592,
+        368
       ],
-      "id": "fd229d40-6666-4548-9efa-348cd0d0f41c",
+      "id": "97f4c654-4a95-479a-a45e-8ffbd0564aed",
       "name": "Event Created",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -55,10 +55,10 @@
       "type": "n8n-nodes-base.googleCalendarTrigger",
       "typeVersion": 1,
       "position": [
-        -112,
-        -16
+        592,
+        560
       ],
-      "id": "c54753bf-9a37-480a-be98-e478306870b2",
+      "id": "2845b69b-a690-4e70-9919-bf0d8d68d292",
       "name": "Event Updated",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -74,10 +74,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        112,
-        -112
+        816,
+        464
       ],
-      "id": "6c17f8ca-71fe-452a-8988-1adeb110bde4",
+      "id": "660227c0-63fe-424d-800f-f3a7e62041ed",
       "name": "Pick Changed Events"
     },
     {
@@ -100,10 +100,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        336,
-        -112
+        1040,
+        464
       ],
-      "id": "2b973b7c-b428-45be-b640-f8e4db6842db",
+      "id": "aa81e067-24db-4563-8a54-393b986601c5",
       "name": "Get Day Events",
       "alwaysOutputData": true,
       "credentials": {
@@ -120,15 +120,14 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        560,
-        -112
+        1264,
+        464
       ],
-      "id": "45093f40-7b45-4c19-848a-2e5feb5d4f8b",
+      "id": "ad4ad780-c195-4e37-aa71-304eba53e6f6",
       "name": "Find Conflicts"
     },
     {
       "parameters": {
-        "resource": "row",
         "operation": "rowNotExists",
         "dataTableId": {
           "__rl": true,
@@ -147,16 +146,14 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        784,
-        -112
+        1488,
+        464
       ],
-      "id": "66640fb6-f985-4fec-8b56-105914b27df2",
+      "id": "6f92d08b-840e-4fd3-9191-02169388f416",
       "name": "Not Notified Yet"
     },
     {
       "parameters": {
-        "resource": "row",
-        "operation": "insert",
         "dataTableId": {
           "__rl": true,
           "value": "naru_conflicts",
@@ -187,10 +184,10 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1008,
-        -240
+        1712,
+        336
       ],
-      "id": "ace93ddc-797d-4dee-bdee-f14b49bdb8c6",
+      "id": "f6f59990-7d31-490e-aab3-438ef49f3a28",
       "name": "Remember Conflict"
     },
     {
@@ -198,10 +195,10 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1008,
-        -32
+        1712,
+        544
       ],
-      "id": "e243ba0c-d06f-49a3-b1ab-b5091917a40d",
+      "id": "8f18ff98-5936-47ec-af4e-1704ab326385",
       "name": "Conflict Found"
     },
     {
@@ -213,10 +210,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        112,
-        64
+        816,
+        640
       ],
-      "id": "e2f139c5-9162-439c-9474-f42e6bb6d532",
+      "id": "d3bafe5d-1a06-421e-b152-fa6f9147360e",
       "name": "Sticky Note"
     }
   ],
@@ -294,10 +291,16 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
+  "versionId": "75dffaff-0416-4cf5-b21c-2b9dcb972c44",
+  "meta": {
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "PUslAxRW0W5HCY4D",
   "tags": []
 }
