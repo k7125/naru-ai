@@ -27,8 +27,6 @@ interface RunContext {
   input: Item[];
   nodes?: Record<string, Item[]>;
   buffers?: Buffer[];
-  /** $getWorkflowStaticData('global')가 돌려줄 객체 (코드가 바꾼 값이 그대로 남는다) */
-  staticData?: Record<string, any>;
 }
 
 class UsageError extends Error {}
@@ -46,7 +44,7 @@ export async function loadCodeNode(workflow: string, nodeName: string): Promise<
 
 export async function runCode(code: string, ctx: RunContext): Promise<Item[]> {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  const fn = new AsyncFunction('$input', '$', '$getWorkflowStaticData', code);
+  const fn = new AsyncFunction('$input', '$', code);
   const input = ctx.input;
   const nodes = ctx.nodes ?? {};
   const buffers = ctx.buffers ?? [];
@@ -64,12 +62,7 @@ export async function runCode(code: string, ctx: RunContext): Promise<Item[]> {
     if (!its) throw new Error(`노드 "${name}" 출력 없음`);
     return { all: () => its, first: () => its[0] };
   };
-  const staticData = ctx.staticData ?? {};
-  const $getWorkflowStaticData = (type: string) => {
-    if (type !== 'global') throw new Error(`정적 데이터 ${type}은 시험에서 지원하지 않음`);
-    return staticData;
-  };
-  return fn.call(self, $input, $, $getWorkflowStaticData);
+  return fn.call(self, $input, $);
 }
 
 const fileItem = (): Item => ({ json: {}, binary: { data: {} } });

@@ -17,13 +17,12 @@ const ev = (id: string, summary: string, s: string, e: string, extra: Record<str
   it({ id, summary, status: 'confirmed', start: { dateTime: `${s}:00+09:00` }, end: { dateTime: `${e}:00+09:00` }, ...extra });
 
 const pick = async (input: Item[]) => runCode(await loadCodeNode(WF, 'Pick Changed Events'), { input });
-const find = async (changedIn: Item[], dayEvents: Item[], staticData: Record<string, any> = {}) => {
+const find = async (changedIn: Item[], dayEvents: Item[]) => {
   const p = await pick(changedIn);
   assert.equal(p.length, 1, '바뀐 일정이 골라져야 한다');
   return runCode(await loadCodeNode(WF, 'Find Conflicts'), {
     input: dayEvents.length ? dayEvents : [it({})],
     nodes: { 'Pick Changed Events': p },
-    staticData,
   });
 };
 
@@ -160,31 +159,20 @@ test('find: 서로 겹치는 두 일정이 같이 바뀌어도 한 번만', asyn
   assert.equal(out.length, 1);
 });
 
-test('find: 이미 알린 겹침은 다시 내보내지 않고, 시각이 바뀌면 다시 알린다', async () => {
-  const store: Record<string, any> = {};
-  assert.equal((await find([newMeeting()], [...demoDay(), newMeeting()], store)).length, 1);
-  assert.equal(Object.keys(store.conflictNotified).length, 1);
-
-  // 같은 겹침: 제목·설명만 바뀐 경우, [나루] 쪽이 바뀐 일정으로 들어온 경우
+test('find: 같은 겹침은 어느 쪽이 바뀐 일정으로 들어와도, 제목이 바뀌어도 key가 같고, 시각이 바뀌면 key가 바뀐다', async () => {
+  // 이미 알린 겹침은 다음 노드(Not Notified Yet)가 이 key로 거른다
+  const keyOf = async (changed: Item, day: Item[]) => (await find([changed], day))[0].json.key;
+  const k1 = await keyOf(newMeeting(), [...demoDay(), newMeeting()]);
+  assert.equal(k1, 'pr@2026-11-23T14:00~2026-11-23T15:00|retry@2026-11-23T14:00~2026-11-23T14:30');
   const renamed = ev('retry', '결제 재시도 정책 논의 (자료 첨부)', `${D}T14:00`, `${D}T14:30`);
-  assert.deepEqual(await find([renamed], [...demoDay(), renamed], store), []);
-  assert.deepEqual(await find([demoDay()[2]], [...demoDay(), newMeeting()], store), []);
-
-  // 회의 시각이 바뀌면 새 겹침
+  assert.equal(await keyOf(renamed, [...demoDay(), renamed]), k1);
+  assert.equal(await keyOf(demoDay()[2], [...demoDay(), newMeeting()]), k1);
   const later = ev('retry', '결제 재시도 정책 논의', `${D}T14:30`, `${D}T15:00`);
-  const out = await find([later], [...demoDay(), later], store);
-  assert.equal(out.length, 1);
-  assert.deepEqual(out[0].json.overlap, { start: `${D}T14:30`, end: `${D}T15:00`, minutes: 30 });
+  assert.notEqual(await keyOf(later, [...demoDay(), later]), k1);
 });
 
-test('find: 72시간 지난 기억은 지운다', async () => {
-  const store: Record<string, any> = {
-    conflictNotified: { old: NOW - 73 * 3600 * 1000, recent: NOW - 3600 * 1000, broken: 'x' },
-  };
-  await find([newMeeting()], [...demoDay(), newMeeting()], store);
-  assert.deepEqual(Object.keys(store.conflictNotified).sort(), [
-    'pr@2026-11-23T14:00~2026-11-23T15:00|retry@2026-11-23T14:00~2026-11-23T14:30', 'recent',
-  ]);
+test('find: 워크플로 정적 데이터를 쓰지 않는다 (폴링 트리거가 덮어씀, troubleshooting 16번)', async () => {
+  assert.doesNotMatch(await loadCodeNode(WF, 'Find Conflicts'), /\$getWorkflowStaticData/);
 });
 
 // ── 워크플로 모양 ──
@@ -210,7 +198,19 @@ test('워크플로: 두 트리거가 1분마다 나루 데모만 보고, 노드�
   const next = (n: string) => wf.connections[n].main[0].map((c: any) => c.node);
   assert.deepEqual(next('Pick Changed Events'), ['Get Day Events']);
   assert.deepEqual(next('Get Day Events'), ['Find Conflicts']);
-  assert.deepEqual(next('Find Conflicts'), ['Conflict Found']);
+  assert.deepEqual(next('Find Conflicts'), ['Not Notified Yet']);
+  assert.deepEqual(next('Not Notified Yet'), ['Remember Conflict', 'Conflict Found']);
+  // 이미 알린 겹침: 데이터 테이블 naru_conflicts의 key 열로 거르고, 새 겹침은 key를 넣는다
+  const nn = byName['Not Notified Yet'];
+  const rc = byName['Remember Conflict'];
+  for (const n of [nn, rc]) {
+    assert.equal(n.type, 'n8n-nodes-base.dataTable');
+    assert.deepEqual(n.parameters.dataTableId, { __rl: true, value: 'naru_conflicts', mode: 'name' });
+  }
+  assert.equal(nn.parameters.operation, 'rowNotExists');
+  assert.deepEqual(nn.parameters.filters.conditions, [{ keyName: 'key', keyValue: '={{ $json.key }}' }]);
+  assert.equal(rc.parameters.operation, 'insert');
+  assert.deepEqual(rc.parameters.columns.value, { key: '={{ $json.key }}' });
   // 이 워크플로는 읽기만 한다 (일정 변경은 11/24 승인 후)
   assert.ok(!(wf.nodes as any[]).some((n) => n.type === 'n8n-nodes-base.httpRequest' || (n.type === 'n8n-nodes-base.googleCalendar' && n.parameters.operation !== 'getAll')));
 });

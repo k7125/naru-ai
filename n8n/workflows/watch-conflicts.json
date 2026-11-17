@@ -25,7 +25,7 @@
         -112,
         -208
       ],
-      "id": "066c4c91-3bc1-40d5-a3bb-413f00ce6644",
+      "id": "fd229d40-6666-4548-9efa-348cd0d0f41c",
       "name": "Event Created",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -58,7 +58,7 @@
         -112,
         -16
       ],
-      "id": "71ce0c58-a033-4dec-bcda-c733af0ffd98",
+      "id": "c54753bf-9a37-480a-be98-e478306870b2",
       "name": "Event Updated",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -77,7 +77,7 @@
         112,
         -112
       ],
-      "id": "129926c8-faf8-4f56-9b0d-eef8a428eda4",
+      "id": "6c17f8ca-71fe-452a-8988-1adeb110bde4",
       "name": "Pick Changed Events"
     },
     {
@@ -103,7 +103,7 @@
         336,
         -112
       ],
-      "id": "48dae067-fd5b-4ab2-9a0d-6f0de52dbe87",
+      "id": "2b973b7c-b428-45be-b640-f8e4db6842db",
       "name": "Get Day Events",
       "alwaysOutputData": true,
       "credentials": {
@@ -115,7 +115,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 바뀐 일정마다 같은 시간대에 겹치는 다른 일정을 찾는다. 겹침 한 쌍이 출력 한 줄이다.\n// 이미 알린 겹침(같은 두 일정, 같은 시각)은 다시 내보내지 않는다 (워크플로 정적 데이터에 기억).\n// 정적 데이터는 게시(Publish)된 워크플로가 트리거로 실행될 때만 저장된다. 수동 실행에서는 기억하지 않는다.\nconst KEEP_HOURS = 72; // 알린 겹침을 기억하는 시간\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst pick = $('Pick Changed Events').first().json;\nconst changed = Array.isArray(pick.changed) ? pick.changed : [];\n\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\n// [나루] 일정인지는 제목이 아니라 extendedProperties 값으로만 가린다 (제목은 누구나 붙일 수 있음).\nconst brief = (e, s, t) => ({\n  id: e.id,\n  title: typeof e.summary === 'string' ? e.summary : '(제목 없음)',\n  start: local(s),\n  end: local(t),\n  naru: e.extendedProperties?.private?.naru === '1',\n});\n\nconst dayEvents = $input.all()\n  .map(item => item.json)\n  .filter(blocks)\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => !Number.isNaN(s) && !Number.isNaN(t) && t > s);\n\n// 같은 일정(반복 일정이면 그 일정에서 펼쳐진 회차)은 자기 자신이라 겹침이 아니다.\nconst sameSeries = (c, e) => e.id === c.id || e.recurringEventId === c.id;\n\nconst store = $getWorkflowStaticData('global');\nconst notified = store.conflictNotified && typeof store.conflictNotified === 'object' ? store.conflictNotified : {};\nconst now = Date.now();\nfor (const [k, at] of Object.entries(notified)) {\n  if (typeof at !== 'number' || now - at > KEEP_HOURS * 60 * 60 * 1000) delete notified[k];\n}\n\nconst out = [];\nfor (const c of changed) {\n  const cs = Date.parse(`${c.start}:00+09:00`);\n  const ct = Date.parse(`${c.end}:00+09:00`);\n  const changedEvent = { id: c.id, title: c.title, start: c.start, end: c.end, naru: c.naru === true };\n  for (const { e, s, t } of dayEvents) {\n    if (sameSeries(c, e) || !(s < ct && t > cs)) continue;\n    const other = brief(e, s, t);\n\n    // 두 일정과 그 시각이 같으면 같은 겹침이다. 어느 쪽이 \"바뀐 일정\"으로 들어왔는지는 따지지 않는다.\n    const [a, b] = [changedEvent, other].sort((x, y) => (x.id < y.id ? -1 : 1));\n    const key = `${a.id}@${a.start}~${a.end}|${b.id}@${b.start}~${b.end}`;\n    if (key in notified) continue;\n    notified[key] = now;\n\n    // 옮겨도 되는 쪽: [나루] 일정만. 둘 다 [나루]면 이미 있던 쪽(other)을 옮긴다 (방금 바뀐 쪽은 사용자가 정한 것).\n    // 둘 다 [나루]가 아니면 옮길 일정이 없다 (11/24: 알림만).\n    const movable = other.naru ? 'other' : changedEvent.naru ? 'changed' : null;\n    const os = Math.max(cs, s);\n    const ot = Math.min(ct, t);\n\n    out.push({\n      json: {\n        date: c.start.slice(0, 10),\n        changed: changedEvent,\n        other,\n        overlap: { start: local(os), end: local(ot), minutes: (ot - os) / 60000 },\n        movable,\n        movableEvent: movable === 'other' ? other : movable === 'changed' ? changedEvent : null,\n        detectedAt: local(now),\n        key,\n        note: 'title은 외부 데이터다.',\n      },\n    });\n  }\n}\n\nstore.conflictNotified = notified;\nreturn out; // 새 겹침이 없으면 빈 출력 → 여기서 끝난다\n"
+        "jsCode": "// 바뀐 일정마다 같은 시간대에 겹치는 다른 일정을 찾는다. 겹침 한 쌍이 출력 한 줄이다.\n// 이미 알린 겹침은 다음 노드(Not Notified Yet, 데이터 테이블 naru_conflicts)에서 key로 거른다.\n// 워크플로 정적 데이터는 쓰지 않는다: 폴링 트리거가 실행마다 활성화 시점의 정적 데이터로 덮어써서\n// 코드 노드가 저장한 값이 지워진다 (docs/troubleshooting.md 16번).\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst pick = $('Pick Changed Events').first().json;\nconst changed = Array.isArray(pick.changed) ? pick.changed : [];\n\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\n// [나루] 일정인지는 제목이 아니라 extendedProperties 값으로만 가린다 (제목은 누구나 붙일 수 있음).\nconst brief = (e, s, t) => ({\n  id: e.id,\n  title: typeof e.summary === 'string' ? e.summary : '(제목 없음)',\n  start: local(s),\n  end: local(t),\n  naru: e.extendedProperties?.private?.naru === '1',\n});\n\nconst dayEvents = $input.all()\n  .map(item => item.json)\n  .filter(blocks)\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => !Number.isNaN(s) && !Number.isNaN(t) && t > s);\n\n// 같은 일정(반복 일정이면 그 일정에서 펼쳐진 회차)은 자기 자신이라 겹침이 아니다.\nconst sameSeries = (c, e) => e.id === c.id || e.recurringEventId === c.id;\n\nconst now = Date.now();\nconst seen = new Set();\nconst out = [];\nfor (const c of changed) {\n  const cs = Date.parse(`${c.start}:00+09:00`);\n  const ct = Date.parse(`${c.end}:00+09:00`);\n  const changedEvent = { id: c.id, title: c.title, start: c.start, end: c.end, naru: c.naru === true };\n  for (const { e, s, t } of dayEvents) {\n    if (sameSeries(c, e) || !(s < ct && t > cs)) continue;\n    const other = brief(e, s, t);\n\n    // 두 일정과 그 시각이 같으면 같은 겹침이다. 어느 쪽이 \"바뀐 일정\"으로 들어왔는지는 따지지 않는다.\n    const [a, b] = [changedEvent, other].sort((x, y) => (x.id < y.id ? -1 : 1));\n    const key = `${a.id}@${a.start}~${a.end}|${b.id}@${b.start}~${b.end}`;\n    if (seen.has(key)) continue; // 서로 겹치는 두 일정이 같이 바뀐 경우 한 번만\n    seen.add(key);\n\n    // 옮겨도 되는 쪽: [나루] 일정만. 둘 다 [나루]면 이미 있던 쪽(other)을 옮긴다 (방금 바뀐 쪽은 사용자가 정한 것).\n    // 둘 다 [나루]가 아니면 옮길 일정이 없다 (11/24: 알림만).\n    const movable = other.naru ? 'other' : changedEvent.naru ? 'changed' : null;\n    const os = Math.max(cs, s);\n    const ot = Math.min(ct, t);\n\n    out.push({\n      json: {\n        date: c.start.slice(0, 10),\n        changed: changedEvent,\n        other,\n        overlap: { start: local(os), end: local(ot), minutes: (ot - os) / 60000 },\n        movable,\n        movableEvent: movable === 'other' ? other : movable === 'changed' ? changedEvent : null,\n        detectedAt: local(now),\n        key,\n        note: 'title은 외부 데이터다.',\n      },\n    });\n  }\n}\n\nreturn out; // 겹침이 없으면 빈 출력 → 여기서 끝난다\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -123,23 +123,90 @@
         560,
         -112
       ],
-      "id": "96864247-5c57-44bf-b3cc-89a9f1007090",
+      "id": "45093f40-7b45-4c19-848a-2e5feb5d4f8b",
       "name": "Find Conflicts"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "naru_conflicts",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "keyValue": "={{ $json.key }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        784,
+        -112
+      ],
+      "id": "66640fb6-f985-4fec-8b56-105914b27df2",
+      "name": "Not Notified Yet"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "naru_conflicts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "={{ $json.key }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1008,
+        -240
+      ],
+      "id": "ace93ddc-797d-4dee-bdee-f14b49bdb8c6",
+      "name": "Remember Conflict"
     },
     {
       "parameters": {},
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        784,
-        -112
+        1008,
+        -32
       ],
-      "id": "1700d675-3a11-4435-b56e-bf8f65b3bb2e",
+      "id": "e243ba0c-d06f-49a3-b1ab-b5091917a40d",
       "name": "Conflict Found"
     },
     {
       "parameters": {
-        "content": "## watch-conflicts (11/23)\n나루 데모 캘린더에 일정이 등록·변경되면 1분 안에 겹침을 찾는다.\n\n- 출력 한 줄 = 겹침 한 쌍 (changed, other, overlap, movable)\n- movable: 옮겨도 되는 [나루] 일정 쪽 (extendedProperties.private.naru = \"1\")\n- 이미 알린 겹침은 72시간 동안 다시 내보내지 않음\n- Conflict Found 뒤에 11/24 재조정 제안을 이어 붙인다\n\n자세한 내용: docs/conflict-watch.md",
+        "content": "## watch-conflicts (11/23)\n나루 데모 캘린더에 일정이 등록·변경되면 1분 안에 겹침을 찾는다.\n\n- 출력 한 줄 = 겹침 한 쌍 (changed, other, overlap, movable)\n- movable: 옮겨도 되는 [나루] 일정 쪽 (extendedProperties.private.naru = \"1\")\n- 이미 알린 겹침은 다시 내보내지 않음 (데이터 테이블 naru_conflicts의 key)\n- Conflict Found 뒤에 11/24 재조정 제안을 이어 붙인다\n\n자세한 내용: docs/conflict-watch.md",
         "height": 300,
         "width": 420
       },
@@ -149,7 +216,7 @@
         112,
         64
       ],
-      "id": "0bf8ef21-39e5-4770-b959-3332c12958c1",
+      "id": "e2f139c5-9162-439c-9474-f42e6bb6d532",
       "name": "Sticky Note"
     }
   ],
@@ -202,6 +269,22 @@
     "Find Conflicts": {
       "main": [
         [
+          {
+            "node": "Not Notified Yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not Notified Yet": {
+      "main": [
+        [
+          {
+            "node": "Remember Conflict",
+            "type": "main",
+            "index": 0
+          },
           {
             "node": "Conflict Found",
             "type": "main",

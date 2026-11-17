@@ -6,9 +6,9 @@
 ## 동작
 
 ```
-[Event Created] ─┐   (1분마다, 나루 데모)
-                 ├─▶ Pick Changed Events ─▶ Get Day Events ─▶ Find Conflicts ─▶ Conflict Found
-[Event Updated] ─┘    바뀐 일정 고르기        그날 일정 조회     겹침 찾기          (11/24 자리)
+[Event Created] ─┐   (1분마다, 나루 데모)                                                        ┌─▶ Remember Conflict (key 넣기)
+                 ├─▶ Pick Changed Events ─▶ Get Day Events ─▶ Find Conflicts ─▶ Not Notified Yet ─┤
+[Event Updated] ─┘    바뀐 일정 고르기        그날 일정 조회     겹침 찾기         이미 알린 것 거름 └─▶ Conflict Found (11/24 자리)
 ```
 
 - 나루(나노클로)를 거치지 않는 n8n 워크플로다. 이 워크플로는 캘린더를 **읽기만** 한다.
@@ -23,13 +23,18 @@
 
 **Get Day Events**: 조회 기간의 나루 데모 일정을 모두 읽는다 (반복 일정은 회차로 펼침).
 
-**Find Conflicts** (상수: `KEEP_HOURS = 72`)
+**Find Conflicts**
 - 바뀐 일정마다 겹치는 다른 일정을 찾는다. 맞닿기만 한 일정(14:00–15:00과 15:00–16:00)은 겹침이 아니다. 자기 자신과 같은 반복 일정의 회차는 뺀다.
 - **[나루] 일정은 `extendedProperties.private.naru = "1"`로만 가린다.** 제목에 `[나루]`만 붙인 일정은 옮길 대상이 아니다 (제목은 누구나 붙일 수 있음).
-- 이미 알린 겹침은 다시 내보내지 않는다. 두 일정의 id와 시각으로 키를 만들어 워크플로 정적 데이터(`conflictNotified`)에 72시간 기억한다.
-  - 제목·설명만 바뀐 경우, 겹친 상대 쪽이 바뀐 일정으로 들어온 경우는 같은 겹침이다. 시각이 바뀌면 새 겹침으로 다시 알린다.
-  - 정적 데이터는 게시된 워크플로가 트리거로 실행될 때만 저장된다. 편집 화면의 수동 실행에서는 기억하지 않는다.
-  - 지금은 감지할 때 기억한다. 11/24에 Slack 보내기가 실패하면 다시 알리지 않으므로, 그때 "보낸 뒤 기억"으로 옮길지 정한다.
+- 겹침마다 두 일정의 id와 시각으로 `key`를 만든다. 제목·설명만 바뀐 경우, 겹친 상대 쪽이 바뀐 일정으로 들어온 경우는 key가 같다. 시각이 바뀌면 key가 바뀐다.
+
+**Not Notified Yet → Remember Conflict / Conflict Found** (n8n 데이터 테이블 `naru_conflicts`, 열 `key` 하나)
+- Not Notified Yet(If Row Does Not Exist): 테이블에 같은 key가 없는 겹침만 넘긴다.
+- Remember Conflict(Insert): 넘어온 겹침의 key를 테이블에 넣는다. Conflict Found에는 겹침 내용이 그대로 간다.
+- 같은 겹침은 다시 알리지 않는다. 기한 없이 기억한다 (시각이 같은 겹침이 다시 생길 일은 거의 없고, 줄 수도 겹침 수만큼이라 작다).
+- 처음에는 워크플로 정적 데이터에 기억했지만, 폴링 트리거가 실행마다 활성화 시점의 정적 데이터로 덮어써서 지워졌다 (11/17 맥 확인, troubleshooting 16번).
+- 데이터 테이블은 편집 화면의 수동 실행에서도 기록된다. 수동으로 돌린 겹침은 "알린 것"이 된다.
+- 지금은 감지할 때 기억한다. 11/24에 Slack 보내기가 실패하면 다시 알리지 않으므로, 그때 "보낸 뒤 기억"으로 옮길지 정한다.
 
 ## 출력 (Conflict Found로 가는 한 줄 = 겹침 한 쌍)
 
@@ -57,23 +62,33 @@
 
 - 1분마다 확인하므로 등록부터 감지까지 최대 1분 남짓 걸린다 (구글 반영 지연 포함).
 - 반복 일정을 새로 만들거나 바꾸면 첫 회차만 본다. 첫 회차가 이미 지났으면 보지 않는다. 회차 하나만 바꾼 경우는 그 회차를 본다.
+- 같은 분에 두 트리거가 같은 겹침을 동시에 잡으면(만들자마자 고친 경우 등) 두 번 나올 수 있다. 데이터 테이블에 중복 금지 제약이 없어서다.
 - 나루 데모 캘린더만 본다. 다른 캘린더의 회의와의 겹침은 보지 않는다 (보안 원칙: 워크플로의 캘린더는 나루 데모만).
 
 ## 맥에서 적용 (저장소 루트)
 
-### 1. 워크플로 가져오기
+### 1. 데이터 테이블 만들기 (한 번만)
 
-1. `http://localhost:5678` → 새 워크플로 → 오른쪽 위 **⋯ → Import from File...** → `~/naru-ai/n8n/workflows/watch-conflicts.json`
-2. 노드 확인: Event Created·Event Updated → Pick Changed Events → Get Day Events → Find Conflicts → Conflict Found
+1. `http://localhost:5678` 왼쪽 **Overview → Data tables** 탭 → **Create data table**
+2. 이름 `naru_conflicts` (정확히) → 열 추가: 이름 `key`, 형식 `String`
+3. 저장. 행은 비워 둔다.
+
+### 2. 워크플로 가져오기
+
+이미 가져온 watch-conflicts가 있으면 먼저 **Unpublish → ⋯ → Archive(또는 Delete)** 한다. 같은 캔버스에 Import from File 하면 노드가 덧붙는다.
+
+1. 새 워크플로 → 오른쪽 위 **⋯ → Import from File...** → `~/naru-ai/n8n/workflows/watch-conflicts.json`
+2. 노드 확인: Event Created·Event Updated → Pick Changed Events → Get Day Events → Find Conflicts → Not Notified Yet → Remember Conflict·Conflict Found
 3. **Event Created**, **Event Updated**, **Get Day Events**를 하나씩 열어
    - 자격 증명이 `Google Calendar account`인지 (빨간 표시가 있으면 목록에서 다시 고른다)
    - 캘린더가 `나루 데모`인지
    - 두 트리거의 **Poll Times**가 `Every Minute`인지 본다.
+   - **Not Notified Yet**, **Remember Conflict**를 열어 Data table이 `naru_conflicts`(By Name)인지, 조건·열이 `key`인지 본다. 빨간 표시가 있으면 From List로 `naru_conflicts`를 다시 고르고 열을 `key`, 값을 `{{ $json.key }}`로 맞춘다.
 4. 워크플로 이름이 `watch-conflicts`인지 확인 → **저장 → Publish**
 
 > 트리거 노드의 수동 실행(Execute step)은 필터 없이 아무 일정 하나만 가져온다. 확인은 게시한 뒤 실제로 일정을 만들어서 한다.
 
-### 2. 확인 (구글 캘린더 + n8n Executions)
+### 3. 확인 (구글 캘린더 + n8n Executions)
 
 시험 날짜는 오늘(지금 이후 시간)로 한다. 각 단계 뒤 1~2분 기다리고 n8n **Executions**에서 watch-conflicts 실행을 연다.
 
@@ -81,17 +96,20 @@
    - 실행이 하나 생기고 **Find Conflicts에서 끝난다** (출력 없음). 나루가 등록한 일정은 겹치지 않으므로 정상.
 2. 구글 캘린더 웹에서 나루 데모에 그 [나루] 일정과 겹치는 회의를 직접 만든다 (예: 16:00–16:30 `결제 재시도 정책 논의`).
    - **Conflict Found**에 1줄: `changed`=새 회의, `other`=[나루] 일정, `movable`=`other`, `overlap.minutes`=30
-3. 같은 회의의 설명만 고친다 → 실행은 생기지만 Find Conflicts에서 끝난다 (이미 알린 겹침).
-4. 같은 회의를 16:30–17:00으로 옮긴다 → Conflict Found에 다시 1줄 (시각이 바뀐 새 겹침).
+   - Data tables의 `naru_conflicts`에 행이 1개 생긴다.
+3. 같은 회의의 설명만 고친다 → 실행은 생기고 Find Conflicts에는 1줄이 나오지만, **Not Notified Yet에서 끝난다** (이미 알린 겹침). 테이블 행은 그대로 1개.
+4. 같은 회의를 16:30–17:00으로 옮긴다 → Conflict Found에 다시 1줄 (시각이 바뀐 새 겹침), 테이블 행 2개.
 5. 회의를 [나루] 일정과 겹치지 않는 시간(예: 17:00–17:30)으로 옮긴다 → Find Conflicts에서 끝난다.
-6. 구글 캘린더에서 시험 일정을 지운다 (시연 시작 상태 유지). 지울 때는 트리거가 돌지 않는다 (취소는 보지 않음).
+6. 구글 캘린더에서 시험 일정을 지운다 (시연 시작 상태 유지). 지울 때는 트리거가 돌지 않는다 (취소는 보지 않음). `naru_conflicts`의 시험 행도 지운다 (시연 전에 비워 둔다).
 
 막히면
 - 실행이 아예 안 생긴다 → 워크플로가 게시(활성) 상태인지, 트리거의 캘린더가 나루 데모인지 본다. 게시 전에 만든 일정은 잡지 않는다.
 - Get Day Events가 401/403 → n8n Credentials에서 Google Calendar account를 다시 연결한다.
-- 3번에서 다시 나온다 → 편집 화면에서 수동 실행한 경우일 수 있다 (정적 데이터 저장 안 됨). 게시된 상태에서 캘린더로 바꿔서 본다.
+- Not Notified Yet이 `Data table ... not found` → 테이블 이름이 `naru_conflicts`와 정확히 같은지 본다.
+- Not Notified Yet이 `Column(s) "key" do not exist` → 테이블에 `key` 열(String)을 만든다.
+- 3번에서 다시 나온다 → Remember Conflict 실행 결과와 테이블에 key 행이 있는지 본다.
 
-### 3. 워크플로 내보내서 커밋
+### 4. 워크플로 내보내서 커밋
 
 1. n8n에서 **watch-conflicts**를 **⋯ → Download** 해서 `~/naru-ai/n8n/workflows/watch-conflicts.json`에 덮어쓴다 (n8n이 붙인 id가 들어간 버전).
 2. 커밋
@@ -105,4 +123,4 @@ git push
 
 ## 시험
 
-`node --test scripts/watch-conflicts.test.ts` — 워크플로 JSON의 코드 노드를 그대로 꺼내 돌린다 (지금 시각 2026-11-23 10:40 고정). 바뀐 일정 고르기(취소·종일·한가함·거절·지난·먼 일정, 7일째 경계, 중복, 상한), 겹침 찾기(시연 장면, 맞닿음, 옮길 쪽 판단, 제목만 [나루], 자기 자신·반복 회차, 여러 겹침), 중복 알림 방지(같은 겹침·시각 변경·72시간 정리), 워크플로 모양(트리거 2개·1분·나루 데모 고정·읽기만).
+`node --test scripts/watch-conflicts.test.ts` — 워크플로 JSON의 코드 노드를 그대로 꺼내 돌린다 (지금 시각 2026-11-23 10:40 고정). 바뀐 일정 고르기(취소·종일·한가함·거절·지난·먼 일정, 7일째 경계, 중복, 상한), 겹침 찾기(시연 장면, 맞닿음, 옮길 쪽 판단, 제목만 [나루], 자기 자신·반복 회차, 여러 겹침), 중복 판단 key(같은 겹침·시각 변경), 정적 데이터 안 씀, 워크플로 모양(트리거 2개·1분·나루 데모 고정·읽기만·데이터 테이블 naru_conflicts).

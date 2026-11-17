@@ -415,3 +415,24 @@ docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'failed to look
 - 입력 칸 미리보기에 `[invalid syntax]`가 없다.
 - `scripts/check-mcp-tools.sh` 요약에 `sync_repos: repos`가 나온다 (9번 참고).
 - 도구 설명(description)도 같은 방식으로 복사했다면 문장 중간에 줄바꿈·공백이 들어갔는지 본다. 동작에는 문제가 없지만 나루가 읽는 설명이 깨져 보인다.
+
+---
+
+## 16. 코드 노드의 워크플로 정적 데이터가 다음 실행에서 사라짐 (2026-11-17)
+
+**증상**: watch-conflicts에서 이미 알린 겹침을 `$getWorkflowStaticData('global')`에 기억했는데, 같은 회의의 설명만 고쳐도 겹침이 다시 나온다 (게시된 상태, 캘린더 변경으로 실행).
+
+**원인** (n8n 2.47.3 소스 확인):
+
+- 폴링 트리거(Google Calendar Trigger)는 워크플로를 활성화할 때 만든 Workflow 객체를 메모리에 두고 계속 쓴다. 트리거 자신의 기록(`lastTimeChecked`)도 이 객체의 정적 데이터에 있다.
+- 트리거가 일정을 찾으면 실행을 시작하기 전에 이 객체의 정적 데이터 **전체**를 DB에 저장한다 (`trigger-execution-context.factory.js`의 `__emit` → `saveStaticData(workflow)`).
+- 코드 노드가 실행 중에 바꾼 정적 데이터는 실행이 끝날 때 DB에 저장되지만, 메모리의 트리거 객체에는 반영되지 않는다. 다음 폴링이 활성화 시점의 `global`(비어 있음)로 다시 덮어쓴다.
+- 결국 코드 노드가 쓴 값은 다음 실행 전에 지워진다. 같은 트리거로 시작하는 워크플로에서는 정적 데이터를 실행 간 기억 장소로 쓸 수 없다.
+
+**해결**: 실행 간에 기억할 값은 n8n **데이터 테이블**(Data table 노드)에 둔다. watch-conflicts는 `naru_conflicts` 테이블(열 `key`)을 쓴다: Not Notified Yet(If Row Does Not Exist)로 거르고 Remember Conflict(Insert)로 넣는다. 자세한 내용은 docs/conflict-watch.md.
+
+**확인**:
+
+- 같은 회의의 설명만 고친 실행이 Not Notified Yet에서 끝난다.
+- Data tables의 `naru_conflicts`에 겹침마다 행이 하나씩만 생긴다.
+- 다른 폴링·스케줄 트리거 워크플로에서도 코드 노드의 `$getWorkflowStaticData`로 실행 간 상태를 남기지 않는다.
