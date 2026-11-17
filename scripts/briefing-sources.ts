@@ -98,11 +98,15 @@ export function setVerifiedInText(text: string, url: string, value: boolean): st
   return text.replace(re, `$1${value}`);
 }
 
-async function checkWeather(cfgBuf: Buffer): Promise<boolean> {
-  console.log('== 날씨 (get_weather)');
+export const WEATHER_TRIGGER = 'When Executed by Another Workflow';
+
+async function checkWeather(cfgBuf: Buffer, days: number | ''): Promise<boolean> {
+  console.log(`== 날씨 (get_weather, days=${days === '' ? '비움' : days})`);
   const build = await loadCodeNode('tool-get_weather', 'Build Request');
   const format = await loadCodeNode('tool-get_weather', 'Format Weather');
-  const req = await runCode(build, { input: [fileItem()], buffers: [cfgBuf] });
+  const req = await runCode(build, {
+    input: [fileItem()], buffers: [cfgBuf], nodes: { [WEATHER_TRIGGER]: [{ json: { days } }] },
+  });
   const { url, timeoutMs } = req[0].json;
   const headers = await httpHeaders('tool-get_weather', 'Call open-meteo');
   let res: Item;
@@ -120,7 +124,7 @@ async function checkWeather(cfgBuf: Buffer): Promise<boolean> {
   const j = out[0].json;
   console.log(`  ${Date.now() - t0}ms  status=${j.status}`);
   console.log('  ' + JSON.stringify(j, null, 0).slice(0, 400));
-  return j.status === 'ok';
+  return j.status === 'ok' && j.days === (days === '' ? 1 : days);
 }
 
 async function checkNews(cfgText: string): Promise<FeedReport[]> {
@@ -193,7 +197,8 @@ export async function main(argv: string[]): Promise<number> {
   if (cmd !== 'check') throw new UsageError('사용법: node scripts/briefing-sources.ts check [--write] [--config 경로]');
 
   const cfgText = await readFile(cfgPath, 'utf8');
-  const weatherOk = await checkWeather(Buffer.from(cfgText));
+  // 브리핑이 쓰는 기본(비움 = 오늘만)과 가장 긴 7일을 모두 확인한다
+  const weatherOk = (await checkWeather(Buffer.from(cfgText), '')) && (await checkWeather(Buffer.from(cfgText), 7));
   const reports = await checkNews(cfgText);
 
   const cats = [...new Set(reports.map((r) => r.category))];

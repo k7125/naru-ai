@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { loadCodeNode, runCode, setVerifiedInText, type Item } from './briefing-sources.ts';
+import { loadCodeNode, runCode, setVerifiedInText, WEATHER_TRIGGER, type Item } from './briefing-sources.ts';
 
 const file = (): Item => ({ json: {}, binary: { data: {} } });
 const cfgBuf = (o: unknown) => Buffer.from(JSON.stringify(o));
@@ -23,15 +23,32 @@ const baseCfg = () => ({
 
 // ── get_weather ──
 
+const trig = (days?: unknown) => ({ [WEATHER_TRIGGER]: [{ json: days === undefined ? {} : { days } }] });
+
 test('weather Build Request: 호스트 고정, 설정값만 쿼리에', async () => {
   const code = await loadCodeNode('tool-get_weather', 'Build Request');
-  const [out] = await runCode(code, { input: [file()], buffers: [cfgBuf(baseCfg())] });
+  const [out] = await runCode(code, { input: [file()], buffers: [cfgBuf(baseCfg())], nodes: trig('') });
   const u = new URL(out.json.url);
   assert.equal(u.origin + u.pathname, 'https://api.open-meteo.com/v1/forecast');
   assert.equal(u.searchParams.get('latitude'), '37.5665');
   assert.equal(u.searchParams.get('timezone'), 'Asia/Seoul');
   assert.equal(u.searchParams.get('past_days'), '1');
+  assert.equal(u.searchParams.get('forecast_days'), '1');
   assert.equal(out.json.timeoutMs, 5000);
+  assert.equal(out.json.days, 1);
+});
+
+test('weather Build Request: days는 1~7 정수만, 비우면 1', async () => {
+  const code = await loadCodeNode('tool-get_weather', 'Build Request');
+  const build = (days?: unknown) => runCode(code, { input: [file()], buffers: [cfgBuf(baseCfg())], nodes: trig(days) });
+  for (const [days, want] of [[undefined, 1], [null, 1], ['', 1], ['  ', 1], [1, 1], ['2', 2], [' 7 ', 7], [7, 7]] as const) {
+    const [out] = await build(days);
+    assert.equal(out.json.days, want, `days=${JSON.stringify(days)}`);
+    assert.equal(new URL(out.json.url).searchParams.get('forecast_days'), String(want));
+  }
+  for (const bad of [0, 8, 2.5, -1, '0', '8', '3일', '1,2', '7&past_days=90', true, [2], { n: 2 }]) {
+    await assert.rejects(build(bad), /days는 1~7/, `days=${JSON.stringify(bad)}`);
+  }
 });
 
 test('weather Build Request: 잘못된 설정은 오류', async () => {
@@ -39,14 +56,14 @@ test('weather Build Request: 잘못된 설정은 오류', async () => {
   for (const bad of [{ latitude: 200 }, { timezone: 'Asia/Seoul&x=1' }, { timeoutSec: 60 }, { label: '' }]) {
     const cfg = baseCfg();
     Object.assign(cfg.weather, bad);
-    await assert.rejects(runCode(code, { input: [file()], buffers: [cfgBuf(cfg)] }), /weather 값 확인 필요/);
+    await assert.rejects(runCode(code, { input: [file()], buffers: [cfgBuf(cfg)], nodes: trig() }), /weather 값 확인 필요/);
   }
-  await assert.rejects(runCode(code, { input: [file()], buffers: [Buffer.from('{')] }), /JSON/);
+  await assert.rejects(runCode(code, { input: [file()], buffers: [Buffer.from('{')], nodes: trig() }), /JSON/);
 });
 
-test('weather Format: 오늘 값, 어제 대비, 비 여부', async () => {
+test('weather Format: 오늘 하루 (days 1), 어제 대비, 비 여부', async () => {
   const code = await loadCodeNode('tool-get_weather', 'Format Weather');
-  const req = [{ json: { url: 'x', timeoutMs: 5000, label: '서울' } }];
+  const req = [{ json: { url: 'x', timeoutMs: 5000, label: '서울', days: 1 } }];
   const body = {
     current: { temperature_2m: 3.6, weather_code: 61 },
     daily: {
@@ -60,15 +77,47 @@ test('weather Format: 오늘 값, 어제 대비, 비 여부', async () => {
   };
   const [o] = await runCode(code, { input: [{ json: { statusCode: 200, body } }], nodes: { 'Build Request': req } });
   assert.equal(o.json.status, 'ok');
-  assert.equal(o.json.date, '2026-11-16');
-  assert.equal(o.json.weather, '비');
-  assert.equal(o.json.tempMin, 2);
-  assert.equal(o.json.tempMax, 6);
-  assert.equal(o.json.precipitationProbabilityMax, 80);
-  assert.equal(o.json.rain, true);
-  assert.equal(o.json.snow, false);
-  assert.equal(o.json.maxChangeFromYesterday, -8);
+  assert.equal(o.json.location, '서울');
+  assert.equal(o.json.days, 1);
   assert.equal(o.json.currentTemp, 4);
+  assert.deepEqual(o.json.daily, [{
+    date: '2026-11-16', weekday: '월', weather: '비', tempMin: 2, tempMax: 6,
+    precipitationProbabilityMax: 80, precipitationSumMm: 4.2, rain: true, snow: false, maxChangeFromPrevDay: -8,
+  }]);
+});
+
+test('weather Format: 여러 날 (days 3), 전날 대비, 빠진 값은 null', async () => {
+  const code = await loadCodeNode('tool-get_weather', 'Format Weather');
+  const req = [{ json: { url: 'x', timeoutMs: 5000, label: '서울', days: 3 } }];
+  const body = {
+    current: {},
+    daily: {
+      time: ['2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24'],
+      weather_code: [0, 2, 73, null],
+      temperature_2m_max: [10.4, 12.6, 3.2, 5],
+      temperature_2m_min: [1, 2.4, -3.6, null],
+      precipitation_probability_max: [0, 20, 70, 30],
+      precipitation_sum: [0, 0, 2.1, 0],
+    },
+  };
+  const [o] = await runCode(code, { input: [{ json: { statusCode: 200, body } }], nodes: { 'Build Request': req } });
+  assert.equal(o.json.days, 3);
+  assert.equal(o.json.currentTemp, null);
+  assert.deepEqual(o.json.daily.map((x: any) => [x.date, x.weekday, x.weather, x.tempMin, x.tempMax, x.snow, x.maxChangeFromPrevDay]), [
+    ['2026-11-22', '일', '구름 조금', 2, 13, false, 2],
+    ['2026-11-23', '월', '눈', -4, 3, true, -9],
+    ['2026-11-24', '화', null, null, 5, false, 2],
+  ]);
+});
+
+test('weather Format: 응답이 짧으면 있는 날만 (오늘부터)', async () => {
+  const code = await loadCodeNode('tool-get_weather', 'Format Weather');
+  const req = [{ json: { url: 'x', timeoutMs: 5000, label: '서울', days: 7 } }];
+  const body = { daily: { time: ['2026-11-22'], weather_code: [3], temperature_2m_max: [9], temperature_2m_min: [1] } };
+  const [o] = await runCode(code, { input: [{ json: { statusCode: 200, body } }], nodes: { 'Build Request': req } });
+  assert.equal(o.json.days, 1);
+  assert.equal(o.json.daily[0].date, '2026-11-22');
+  assert.equal(o.json.daily[0].maxChangeFromPrevDay, null);
 });
 
 test('weather Format: 실패는 status error로 (던지지 않음)', async () => {
@@ -202,14 +251,20 @@ test('setVerifiedInText: 해당 피드 줄만 바꿈', async () => {
 
 // ── 워크플로 모양 ──
 
-test('워크플로: 설정 파일 경로, 입력 없음, 비밀값 없음', async () => {
+test('워크플로: 설정 파일 경로, 입력(날씨는 days만), 비밀값 없음', async () => {
   for (const name of ['tool-get_weather', 'tool-get_news']) {
     const raw = await readFile(new URL(`../n8n/workflows/${name}.json`, import.meta.url), 'utf8');
     const wf = JSON.parse(raw);
     const read = wf.nodes.find((n: any) => n.name === 'Read Config');
     assert.equal(read.parameters.fileSelector, '/home/node/.n8n-files/config/briefing-sources.json');
-    const trig = wf.nodes.find((n: any) => n.type === 'n8n-nodes-base.executeWorkflowTrigger');
-    assert.equal(trig.parameters.inputSource, 'passthrough');
+    const trigger = wf.nodes.find((n: any) => n.type === 'n8n-nodes-base.executeWorkflowTrigger');
+    if (name === 'tool-get_weather') {
+      // 입력은 days 하나뿐 (검사는 Build Request에서)
+      assert.equal(trigger.name, WEATHER_TRIGGER);
+      assert.deepEqual(trigger.parameters.workflowInputs.values.map((v: any) => v.name), ['days']);
+    } else {
+      assert.equal(trigger.parameters.inputSource, 'passthrough');
+    }
     const http = wf.nodes.find((n: any) => n.type === 'n8n-nodes-base.httpRequest');
     assert.equal(http.parameters.url, '={{ $json.url }}');
     assert.equal(http.onError, 'continueRegularOutput');

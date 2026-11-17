@@ -3,15 +3,22 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "passthrough"
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "days",
+              "type": "any"
+            }
+          ]
+        }
       },
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.3,
       "position": [
-        0,
-        0
+        752,
+        -32
       ],
-      "id": "fe988474-89bf-4833-a7f6-1ddce98a6d2e",
+      "id": "1261f8b0-c658-4c10-b5de-a5df722e9a4f",
       "name": "When Executed by Another Workflow"
     },
     {
@@ -22,23 +29,23 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        224,
-        0
+        976,
+        -32
       ],
-      "id": "1a725dc3-5068-421a-945b-b5613b3fa4db",
+      "id": "036d1d6a-853f-4c33-b455-64b7ed900cc8",
       "name": "Read Config"
     },
     {
       "parameters": {
-        "jsCode": "// config/briefing-sources.json 의 weather 값을 검사하고 open-meteo 요청 주소를 만든다.\n// 주소의 호스트·경로·항목은 여기 고정. 설정에서는 위치·시간대·시간 제한만 받는다.\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\nlet cfg;\ntry {\n  cfg = JSON.parse(buffer.toString('utf8'));\n} catch (e) {\n  throw new Error('briefing-sources.json 이 올바른 JSON이 아닙니다.');\n}\nconst w = cfg && typeof cfg === 'object' ? cfg.weather : undefined;\nif (!w || typeof w !== 'object') {\n  throw new Error('briefing-sources.json 에 weather 설정이 없습니다.');\n}\n\nconst num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;\nconst problems = [];\nif (!num(w.latitude, -90, 90)) problems.push('latitude(-90~90)');\nif (!num(w.longitude, -180, 180)) problems.push('longitude(-180~180)');\nif (typeof w.timezone !== 'string' || !/^[A-Za-z_]+\\/[A-Za-z_]+$/.test(w.timezone)) problems.push('timezone(예: Asia/Seoul)');\nif (!num(w.timeoutSec, 1, 15)) problems.push('timeoutSec(1~15)');\nif (typeof w.label !== 'string' || w.label.trim() === '' || w.label.length > 20) problems.push('label(20자 이하)');\nif (problems.length > 0) {\n  throw new Error(`briefing-sources.json weather 값 확인 필요: ${problems.join(', ')}`);\n}\n\n// past_days=1: 어제 값도 받아 기온 변화(어제 대비)를 계산한다.\nconst params = [\n  ['latitude', w.latitude],\n  ['longitude', w.longitude],\n  ['timezone', w.timezone],\n  ['past_days', 1],\n  ['forecast_days', 1],\n  ['current', 'temperature_2m,weather_code'],\n  ['daily', 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum'],\n];\nconst qs = params.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');\n\nreturn [{\n  json: {\n    url: `https://api.open-meteo.com/v1/forecast?${qs}`,\n    timeoutMs: Math.round(w.timeoutSec * 1000),\n    label: w.label.trim(),\n  },\n}];\n"
+        "jsCode": "// config/briefing-sources.json 의 weather 값과 나루가 보낸 days를 검사하고 open-meteo 요청 주소를 만든다.\n// 주소의 호스트·경로·항목은 여기 고정. 설정에서는 위치·시간대·시간 제한만, 나루에게서는 days(1~7)만 받는다.\nconst MAX_DAYS = 7;\n\n// days: 비우면 1(오늘만). 숫자 또는 숫자 문자열 1~7만 받는다.\nconst trigger = $('When Executed by Another Workflow').first().json;\nconst rawDays = trigger ? trigger.days : undefined;\nlet days;\nif (rawDays === undefined || rawDays === null || (typeof rawDays === 'string' && rawDays.trim() === '')) {\n  days = 1;\n} else if (typeof rawDays === 'number') {\n  days = rawDays;\n} else if (typeof rawDays === 'string' && /^\\s*\\d{1,2}\\s*$/.test(rawDays)) {\n  days = Number(rawDays);\n} else {\n  days = NaN;\n}\nif (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {\n  throw new Error(`days는 1~${MAX_DAYS} 사이의 정수여야 합니다 (오늘만이면 비우거나 1).`);\n}\n\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\nlet cfg;\ntry {\n  cfg = JSON.parse(buffer.toString('utf8'));\n} catch (e) {\n  throw new Error('briefing-sources.json 이 올바른 JSON이 아닙니다.');\n}\nconst w = cfg && typeof cfg === 'object' ? cfg.weather : undefined;\nif (!w || typeof w !== 'object') {\n  throw new Error('briefing-sources.json 에 weather 설정이 없습니다.');\n}\n\nconst num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;\nconst problems = [];\nif (!num(w.latitude, -90, 90)) problems.push('latitude(-90~90)');\nif (!num(w.longitude, -180, 180)) problems.push('longitude(-180~180)');\nif (typeof w.timezone !== 'string' || !/^[A-Za-z_]+\\/[A-Za-z_]+$/.test(w.timezone)) problems.push('timezone(예: Asia/Seoul)');\nif (!num(w.timeoutSec, 1, 15)) problems.push('timeoutSec(1~15)');\nif (typeof w.label !== 'string' || w.label.trim() === '' || w.label.length > 20) problems.push('label(20자 이하)');\nif (problems.length > 0) {\n  throw new Error(`briefing-sources.json weather 값 확인 필요: ${problems.join(', ')}`);\n}\n\n// past_days=1: 어제 값도 받아 첫날(오늘)의 기온 변화(어제 대비)를 계산한다.\nconst params = [\n  ['latitude', w.latitude],\n  ['longitude', w.longitude],\n  ['timezone', w.timezone],\n  ['past_days', 1],\n  ['forecast_days', days],\n  ['current', 'temperature_2m,weather_code'],\n  ['daily', 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum'],\n];\nconst qs = params.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');\n\nreturn [{\n  json: {\n    url: `https://api.open-meteo.com/v1/forecast?${qs}`,\n    timeoutMs: Math.round(w.timeoutSec * 1000),\n    label: w.label.trim(),\n    days,\n  },\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        448,
-        0
+        1200,
+        -32
       ],
-      "id": "0136ddde-8e61-4adc-a646-868b14253c85",
+      "id": "6a81715c-c368-43b2-a29a-afa9815dc65b",
       "name": "Build Request"
     },
     {
@@ -67,24 +74,24 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        672,
-        0
+        1424,
+        -32
       ],
-      "id": "c0a2af83-3032-4128-a3e4-d77686cdcb04",
+      "id": "b10a62eb-5fd7-4009-bacb-b76d06b80f8b",
       "name": "Call open-meteo",
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// open-meteo 응답에서 브리핑에 필요한 값만 돌려준다. 실패해도 오류를 던지지 않고 status: 'error'로 돌려준다.\nconst req = $('Build Request').first().json;\nconst res = $input.first().json;\nconst fail = (code, message) => [{ json: { status: 'error', error: { code, message } } }];\n\n// 연결 실패·시간 초과: HTTP Request 노드가 오류를 출력으로 넘긴다 (statusCode 없음).\nif (typeof res.statusCode !== 'number') {\n  return fail('request_failed', `open-meteo에 연결하지 못했거나 ${req.timeoutMs / 1000}초 안에 응답이 없었습니다.`);\n}\nif (res.statusCode !== 200) {\n  return fail('http_error', `open-meteo 응답 코드 ${res.statusCode}`);\n}\n\nlet body = res.body;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { return fail('bad_response', 'open-meteo 응답이 JSON이 아닙니다.'); }\n}\nconst d = body && typeof body === 'object' ? body.daily : undefined;\nif (!d || !Array.isArray(d.time) || d.time.length === 0) {\n  return fail('bad_response', 'open-meteo 응답에 daily 값이 없습니다.');\n}\n\n// WMO 날씨 코드 → 한국어\nconst WMO = {\n  0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림',\n  45: '안개', 48: '안개',\n  51: '약한 이슬비', 53: '이슬비', 55: '강한 이슬비', 56: '어는 이슬비', 57: '어는 이슬비',\n  61: '약한 비', 63: '비', 65: '강한 비', 66: '어는 비', 67: '어는 비',\n  71: '약한 눈', 73: '눈', 75: '강한 눈', 77: '싸락눈',\n  80: '약한 소나기', 81: '소나기', 82: '강한 소나기', 85: '약한 소낙눈', 86: '소낙눈',\n  95: '뇌우', 96: '우박 동반 뇌우', 99: '우박 동반 뇌우',\n};\nconst RAIN = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);\nconst SNOW = new Set([71, 73, 75, 77, 85, 86]);\n\nconst n = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);\nconst at = (key, i) => (Array.isArray(d[key]) ? n(d[key][i]) : null);\nconst round = v => (v === null ? null : Math.round(v));\n\nconst t = d.time.length - 1;        // 오늘 (past_days=1 이라 앞이 어제)\nconst y = d.time.length >= 2 ? t - 1 : -1;\nconst code = at('weather_code', t);\nconst max = at('temperature_2m_max', t);\nconst min = at('temperature_2m_min', t);\nconst yMax = y >= 0 ? at('temperature_2m_max', y) : null;\nconst cur = body.current && typeof body.current === 'object' ? body.current : {};\n\nreturn [{\n  json: {\n    status: 'ok',\n    location: req.label,\n    date: typeof d.time[t] === 'string' ? d.time[t] : null,\n    weather: code === null ? null : (WMO[code] ?? `코드 ${code}`),\n    tempMin: round(min),\n    tempMax: round(max),\n    precipitationProbabilityMax: round(at('precipitation_probability_max', t)),\n    precipitationSumMm: at('precipitation_sum', t),\n    rain: code !== null && RAIN.has(code),\n    snow: code !== null && SNOW.has(code),\n    maxChangeFromYesterday: max !== null && yMax !== null ? Math.round(max - yMax) : null,\n    currentTemp: round(n(cur.temperature_2m)),\n    note: '기온 단위 °C, 강수 확률 %. 값이 null이면 그 항목은 브리핑에서 뺀다',\n  },\n}];\n"
+        "jsCode": "// open-meteo 응답에서 필요한 값만 날짜별 목록으로 돌려준다. 실패해도 오류를 던지지 않고 status: 'error'로 돌려준다.\n// daily[0]이 오늘, 그 뒤로 days일치. 응답 맨 앞(어제)은 첫날의 어제 대비 계산에만 쓴다.\nconst req = $('Build Request').first().json;\nconst res = $input.first().json;\nconst fail = (code, message) => [{ json: { status: 'error', error: { code, message } } }];\n\n// 연결 실패·시간 초과: HTTP Request 노드가 오류를 출력으로 넘긴다 (statusCode 없음).\nif (typeof res.statusCode !== 'number') {\n  return fail('request_failed', `open-meteo에 연결하지 못했거나 ${req.timeoutMs / 1000}초 안에 응답이 없었습니다.`);\n}\nif (res.statusCode !== 200) {\n  return fail('http_error', `open-meteo 응답 코드 ${res.statusCode}`);\n}\n\nlet body = res.body;\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { return fail('bad_response', 'open-meteo 응답이 JSON이 아닙니다.'); }\n}\nconst d = body && typeof body === 'object' ? body.daily : undefined;\nif (!d || !Array.isArray(d.time) || d.time.length === 0) {\n  return fail('bad_response', 'open-meteo 응답에 daily 값이 없습니다.');\n}\n\n// WMO 날씨 코드 → 한국어\nconst WMO = {\n  0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림',\n  45: '안개', 48: '안개',\n  51: '약한 이슬비', 53: '이슬비', 55: '강한 이슬비', 56: '어는 이슬비', 57: '어는 이슬비',\n  61: '약한 비', 63: '비', 65: '강한 비', 66: '어는 비', 67: '어는 비',\n  71: '약한 눈', 73: '눈', 75: '강한 눈', 77: '싸락눈',\n  80: '약한 소나기', 81: '소나기', 82: '강한 소나기', 85: '약한 소낙눈', 86: '소낙눈',\n  95: '뇌우', 96: '우박 동반 뇌우', 99: '우박 동반 뇌우',\n};\nconst RAIN = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);\nconst SNOW = new Set([71, 73, 75, 77, 85, 86]);\nconst WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];\n\nconst n = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);\nconst at = (key, i) => (i >= 0 && Array.isArray(d[key]) ? n(d[key][i]) : null);\nconst round = v => (v === null ? null : Math.round(v));\nconst weekdayOf = s => {\n  if (typeof s !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return null;\n  const ms = Date.parse(`${s}T00:00:00Z`);\n  return Number.isNaN(ms) ? null : WEEKDAYS[new Date(ms).getUTCDay()];\n};\n\n// past_days=1 이라 맨 앞이 어제. 응답이 짧으면 있는 만큼만 (오늘이 빠지지 않게 뒤에서부터 센다).\nconst want = Number.isInteger(req.days) && req.days >= 1 ? req.days : 1;\nconst first = Math.max(0, d.time.length - want);\n\nconst daily = [];\nfor (let i = first; i < d.time.length; i++) {\n  const code = at('weather_code', i);\n  const max = at('temperature_2m_max', i);\n  const prevMax = at('temperature_2m_max', i - 1);\n  const date = typeof d.time[i] === 'string' ? d.time[i] : null;\n  daily.push({\n    date,\n    weekday: weekdayOf(date),\n    weather: code === null ? null : (WMO[code] ?? `코드 ${code}`),\n    tempMin: round(at('temperature_2m_min', i)),\n    tempMax: round(max),\n    precipitationProbabilityMax: round(at('precipitation_probability_max', i)),\n    precipitationSumMm: at('precipitation_sum', i),\n    rain: code !== null && RAIN.has(code),\n    snow: code !== null && SNOW.has(code),\n    maxChangeFromPrevDay: max !== null && prevMax !== null ? Math.round(max - prevMax) : null,\n  });\n}\n\nconst cur = body.current && typeof body.current === 'object' ? body.current : {};\n\nreturn [{\n  json: {\n    status: 'ok',\n    location: req.label,\n    days: daily.length,\n    currentTemp: round(n(cur.temperature_2m)),\n    daily,\n    note: 'daily[0]이 오늘(한국 시간), 이후 하루씩. 기온 단위 °C, 강수 확률 %. maxChangeFromPrevDay는 전날 대비 최고기온 차(daily[0]은 어제 대비). 값이 null이면 그 항목은 쓰지 않는다',\n  },\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        896,
-        0
+        1648,
+        -32
       ],
-      "id": "7d6dce4b-ade0-4c26-8a09-6036d38745a4",
+      "id": "39d41b12-e008-41e8-82fa-beef844fc1c9",
       "name": "Format Weather"
     }
   ],
@@ -140,7 +147,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "744beaf1-8c54-49fd-ab3c-63f7f0b166e5",
+  "versionId": "f2246876-eea6-4622-a7c4-8bf3e7d4e2f6",
   "meta": {
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
   },

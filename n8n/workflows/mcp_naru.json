@@ -138,7 +138,7 @@
     },
     {
       "parameters": {
-        "description": "오늘 날씨를 조회한다 (open-meteo, 위치는 설정값). 입력은 없다. 결과: status(ok 또는 error), location, date, weather(하늘 상태), tempMin·tempMax(°C), precipitationProbabilityMax(%), rain·snow(비·눈 예보 여부), maxChangeFromYesterday(어제 대비 최고기온 차, °C). 값이 null이면 그 항목은 쓰지 않는다. status가 error면 다시 부르지 말고 확인 실패로 쓴다.",
+        "description": "날씨를 조회한다 (open-meteo, 위치는 설정값). 입력: days(오늘부터 며칠치, 1~7 정수. 오늘만이면 비운다. 내일은 2, 모레는 3, 이번 주·일주일은 7). 8일 이후·다른 지역·시간대별 날씨는 조회할 수 없다. 결과: status(ok 또는 error), location, currentTemp(지금 기온), daily(날짜별 목록, daily[0]이 오늘): date, weekday, weather(하늘 상태), tempMin·tempMax(°C), precipitationProbabilityMax(%), rain·snow(비·눈 예보 여부), maxChangeFromPrevDay(전날 대비 최고기온 차, °C. daily[0]은 어제 대비). 값이 null이면 그 항목은 쓰지 않는다. 물어본 날짜를 daily에서 골라 날짜와 함께 답한다. status가 error면 다시 부르지 말고 확인 실패로 답한다.",
         "workflowId": {
           "__rl": true,
           "value": "Od6lXC39nIYKKjZj",
@@ -148,9 +148,23 @@
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
-          "value": {},
-          "matchingColumns": [],
-          "schema": [],
+          "value": {
+            "days": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('days', `오늘부터 며칠치. 1~7 정수, 오늘만이면 빈 문자열`, 'string') }}"
+          },
+          "matchingColumns": [
+            "days"
+          ],
+          "schema": [
+            {
+              "id": "days",
+              "displayName": "days",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         }
@@ -392,7 +406,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "ba47ba6c-8313-4274-9889-2263a1df469d",
+  "versionId": "f57b4b1e-f7e7-4aa5-94e9-5536d37f48fd",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"

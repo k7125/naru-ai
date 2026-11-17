@@ -88,7 +88,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 | sync_repos | git 동기화 (naru-exec 호출) | 미리 등록된 레포 이름 중 선택 |
 | open_ide | IntelliJ 실행 (naru-exec 호출, 여유 있을 때) | 입력 없음 |
 | get_mails | 그룹웨어 메일 목록 조회 (예선: data/mock 가짜 메일) | 입력 없음 |
-| get_weather | 오늘 날씨 (open-meteo, 키 없음) | 입력 없음. 위치는 config/briefing-sources.json |
+| get_weather | 날씨, 오늘부터 최대 7일 (open-meteo, 키 없음) | days(1~7 정수, 비우면 1=오늘)만. 위치는 config/briefing-sources.json. 결과는 날짜별 목록 daily(daily[0]=오늘) |
 | get_news | 뉴스 제목 목록 (RSS, 일반 헤드라인 + IT) | 입력 없음. 피드·개수는 config/briefing-sources.json, 제목·링크·시각만 |
 
 - 나루는 n8n 워크플로를 만들거나 수정할 수 없다. 새 도구는 사람이 n8n에서 직접 만든다.
