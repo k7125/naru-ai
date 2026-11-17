@@ -44,7 +44,7 @@
 | 11/9 (월) | Anthropic API 키 발급 + 월 사용 한도 설정 / 구글 개인 계정에 "나루 데모" 캘린더 생성 / Slack 앱 설치 승인 여부 확인 / 회사 정책 확인 / GitHub 비공개 저장소 naru-ai 생성 | 직접 | 🔶 일부(남은 것: 회사 정책 확인, Slack 앱 설치 승인 확인 — 0-2에서 추적) |
 | 11/10 (화) | Node.js LTS, Claude Code 설치 (Windows면 WSL2 확인) / 로컬 폴더 naru-ai 생성 / Claude Code 프롬프트 1: CLAUDE.md와 저장소 뼈대 | 직접 + Claude Code | ✅ |
 | 11/11 (수) | 프롬프트 2: n8n docker compose 실행, 127.0.0.1 바인딩 확인, n8n 관리자 계정 생성 / 프롬프트 3: gitleaks 커밋 방지, 첫 커밋, GitHub 연결 | Claude Code + 직접 | ✅ |
-| 11/12 (목) | 나노클로 설치 / Slack 앱 생성(매니페스트) 및 연결 / "나루 안녕" 대화 확인 / 다른 계정 DM이 무시되는지 테스트 | Claude Code + 직접 | 🔶 일부(남은 것: 다른 계정 DM 무시 테스트) |
+| 11/12 (목) | 나노클로 설치 / Slack 앱 생성(매니페스트) 및 연결 / "나루 안녕" 대화 확인 / 다른 계정 DM이 무시되는지 테스트 | Claude Code + 직접 | ✅ (다른 계정 DM 테스트는 11/17 완료) |
 | 11/13 (금) | Google Cloud 프로젝트 생성, OAuth 동의 화면(외부·테스트 모드, 테스트 사용자 = 내 계정) / n8n에 구글 캘린더 연결 / 데모 캘린더에 시연용 일정 몇 개 등록 | 직접 | ✅ |
 | 11/14 (토) | n8n에 MCP Server Trigger + get_today_events 도구 생성(인증 토큰 적용) / 나노클로 → n8n 연결 방식 결정 및 연결 / MCP 연결 승인 | 직접 + Claude Code | ✅ |
 | 11/15 (일) | "오늘 일정 알려줘" 동작 확인 / 막힌 부분 정리 / CLAUDE.md 진행 상황 업데이트 / 워크플로 JSON 내보내기 후 커밋 | 직접 | ✅ |
@@ -58,7 +58,7 @@
 - [x] N8N_ENCRYPTION_KEY를 .env와 별도 안전한 곳에 보관했다
 - [x] 가짜 토큰 커밋이 실제로 막혔다
 - [x] .env가 커밋되지 않았다
-- [ ] 나루가 내 메시지에만 반응한다
+- [x] 나루가 내 메시지에만 반응한다 (11/17: 다른 계정 DM → 응답 없이 등록 카드, 차단)
 - [x] 나루가 n8n 도구로 오늘 일정을 읽어온다
 
 ---
@@ -74,7 +74,7 @@
 | 11/18 (수) | n8n에 sync_repos 도구 추가 (naru-exec 호출), n8n 컨테이너 → 호스트 naru-exec 연결 확인 / n8n에 get_mails 도구 추가 (data/mock 가짜 메일 목록, 입력 없음) | 직접 + Claude Code | ✅ |
 | 11/19 (목) | **메모: 보내기는 Web API라 소켓이 죽어도 브리핑 발송은 될 가능성(미확인). 놓친 예약 작업은 깨어난 뒤 약 60초 안에 1회 실행, 나머지 회차는 건너뜀(코드 기준)** / 나루 모닝 브리핑 예약 작업 (평일 07:30) + "지금 아침 루틴 실행" 수동 실행 방법 / 메뉴 이미지를 나루 그룹 폴더로 복사하는 방법 (호스트 ~/nanoclaw/groups/naru/briefing/weekly-menu.png → 컨테이너 /workspace/agent/briefing/weekly-menu.png. 나루가 날짜 열을 찾아 오늘 메뉴를 읽는 것 확인(11/13). 복사 경로는 스크립트에 고정하지 말고 설정값으로) | Claude Code | ✅ |
 | 11/20 (금) | **메모: 브리핑 시각 08:30으로 변경(11/15), 맥에서 install-task --update 필요** / n8n 도구 추가: get_weather(open-meteo), get_news(RSS 제목만, 일반 2 + IT 2) — config/briefing-sources.json을 n8n에 읽기 전용 마운트, 피드 주소 curl 확인(verified) / 브리핑 프롬프트 다듬기 (우선순위, 길이, 말투, 날씨·뉴스 줄 포함 한 화면), 메뉴 이미지 해석 확인, 휴대폰에서 도착 확인 | 직접 + Claude Code | ✅ |
-| 11/21 (토) | n8n 도구 추가: find_free_slots, create_event (제목·시간만, 참석자 없음, [나루] 표시) | 직접 + Claude Code | 🔶 일부(남은 것: 맥 적용 — 워크플로 가져오기·mcp_naru 도구 노드·Publish, 상시 지시 sync·restart, Slack DM 확인, 내보내기·커밋. docs/calendar-tools.md) |
+| 11/21 (토) | n8n 도구 추가: find_free_slots, create_event (제목·시간만, 참석자 없음, [나루] 표시) | 직접 + Claude Code | ✅ |
 | 11/22 (일) | "내일 오후에 1시간 코드 리뷰 잡아줘" → 빈 시간 제안 → 승인 후 등록 확인 / get_weather에 days 입력 추가(1~7 정수, 비우면 1=오늘, 날짜별 목록 반환. 11/16 결정: "내일·이번 주 날씨"를 나루가 Open-Meteo 직접 조회로 답하던 것을 도구로) + 브리핑 지시문을 새 결과 모양에 맞춤 + 상시 지시 "날씨·뉴스는 n8n 도구로만, 도구로 안 되는 것은 직접 조회하지 말고 안 된다고 답함" → 맥: tool-get_weather 다시 가져오기·mcp_naru get_weather 노드에 days 입력·Publish·briefing.ts sync·groups restart, "내일 날씨 어때?"가 도구로 답하는지 확인 / 진행 상황 기록, 커밋 | 직접 + Claude Code |  |
 
 ---
