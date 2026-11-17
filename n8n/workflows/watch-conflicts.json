@@ -1,0 +1,220 @@
+{
+  "name": "watch-conflicts",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "triggerOn": "eventCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        -112,
+        -208
+      ],
+      "id": "066c4c91-3bc1-40d5-a3bb-413f00ce6644",
+      "name": "Event Created",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "triggerOn": "eventUpdated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        -112,
+        -16
+      ],
+      "id": "71ce0c58-a033-4dec-bcda-c733af0ffd98",
+      "name": "Event Updated",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 트리거가 넘긴 \"새로 등록·변경된 일정\" 중 겹침을 볼 것만 고르고, 조회할 기간을 정한다.\n// 두 트리거(Event Created, Event Updated)가 모두 이 노드로 들어온다.\n// 시간은 한국 시간(+09:00, 서머타임 없음)으로 고정해 계산한다.\nconst LOOKAHEAD_DAYS = 7; // 오늘부터 이 날수 안에 시작하는 일정만 본다 (오늘 = 0일째)\nconst MAX_CHANGED = 20;   // 한 번에 보는 바뀐 일정 수 상한 (대량 가져오기 등 대비)\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst kstDate = ms => new Date(ms + KST_MS).toISOString().slice(0, 10);\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\nconst dayStart = ms => Date.parse(`${kstDate(ms)}T00:00:00+09:00`);\n\nconst now = Date.now();\nconst limit = dayStart(now) + (LOOKAHEAD_DAYS + 1) * DAY_MS;\n\n// 시간을 막는 일정만: 취소·종일·한가함·내가 거절한 일정은 보지 않는다 (find_free_slots와 같은 기준).\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\nconst seen = new Set();\nconst changed = [];\nfor (const { json: e } of $input.all()) {\n  if (!blocks(e) || seen.has(e.id)) continue;\n  const s = Date.parse(e.start.dateTime);\n  const t = Date.parse(e.end.dateTime);\n  if (Number.isNaN(s) || Number.isNaN(t) || t <= s) continue;\n  if (t <= now || s >= limit) continue; // 이미 끝난 일정, 너무 먼 일정\n  seen.add(e.id);\n  changed.push({\n    id: e.id,\n    title: typeof e.summary === 'string' ? e.summary : '(제목 없음)',\n    start: local(s),\n    end: local(t),\n    naru: e.extendedProperties?.private?.naru === '1',\n    recurring: Array.isArray(e.recurrence) || typeof e.recurringEventId === 'string',\n    s, t,\n  });\n}\n\nif (changed.length === 0) {\n  return []; // 볼 일정이 없으면 여기서 끝난다\n}\nchanged.sort((a, b) => a.s - b.s);\nconst picked = changed.slice(0, MAX_CHANGED);\n\n// 바뀐 일정이 걸친 날들을 한 번에 조회한다 (첫 일정 날 00:00 ~ 마지막 일정 다음 날 00:00).\nconst from = dayStart(Math.min(...picked.map(c => c.s)));\nconst to = dayStart(Math.max(...picked.map(c => c.t)) - 1) + DAY_MS;\nconst iso = ms => `${local(ms)}:00+09:00`;\n\nreturn [{\n  json: {\n    changed: picked.map(({ s, t, ...c }) => c),\n    skipped: changed.length - picked.length,\n    timeMin: iso(from),\n    timeMax: iso(to),\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -112
+      ],
+      "id": "129926c8-faf8-4f56-9b0d-eef8a428eda4",
+      "name": "Pick Changed Events"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        336,
+        -112
+      ],
+      "id": "48dae067-fd5b-4ab2-9a0d-6f0de52dbe87",
+      "name": "Get Day Events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 바뀐 일정마다 같은 시간대에 겹치는 다른 일정을 찾는다. 겹침 한 쌍이 출력 한 줄이다.\n// 이미 알린 겹침(같은 두 일정, 같은 시각)은 다시 내보내지 않는다 (워크플로 정적 데이터에 기억).\n// 정적 데이터는 게시(Publish)된 워크플로가 트리거로 실행될 때만 저장된다. 수동 실행에서는 기억하지 않는다.\nconst KEEP_HOURS = 72; // 알린 겹침을 기억하는 시간\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst pick = $('Pick Changed Events').first().json;\nconst changed = Array.isArray(pick.changed) ? pick.changed : [];\n\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\n// [나루] 일정인지는 제목이 아니라 extendedProperties 값으로만 가린다 (제목은 누구나 붙일 수 있음).\nconst brief = (e, s, t) => ({\n  id: e.id,\n  title: typeof e.summary === 'string' ? e.summary : '(제목 없음)',\n  start: local(s),\n  end: local(t),\n  naru: e.extendedProperties?.private?.naru === '1',\n});\n\nconst dayEvents = $input.all()\n  .map(item => item.json)\n  .filter(blocks)\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => !Number.isNaN(s) && !Number.isNaN(t) && t > s);\n\n// 같은 일정(반복 일정이면 그 일정에서 펼쳐진 회차)은 자기 자신이라 겹침이 아니다.\nconst sameSeries = (c, e) => e.id === c.id || e.recurringEventId === c.id;\n\nconst store = $getWorkflowStaticData('global');\nconst notified = store.conflictNotified && typeof store.conflictNotified === 'object' ? store.conflictNotified : {};\nconst now = Date.now();\nfor (const [k, at] of Object.entries(notified)) {\n  if (typeof at !== 'number' || now - at > KEEP_HOURS * 60 * 60 * 1000) delete notified[k];\n}\n\nconst out = [];\nfor (const c of changed) {\n  const cs = Date.parse(`${c.start}:00+09:00`);\n  const ct = Date.parse(`${c.end}:00+09:00`);\n  const changedEvent = { id: c.id, title: c.title, start: c.start, end: c.end, naru: c.naru === true };\n  for (const { e, s, t } of dayEvents) {\n    if (sameSeries(c, e) || !(s < ct && t > cs)) continue;\n    const other = brief(e, s, t);\n\n    // 두 일정과 그 시각이 같으면 같은 겹침이다. 어느 쪽이 \"바뀐 일정\"으로 들어왔는지는 따지지 않는다.\n    const [a, b] = [changedEvent, other].sort((x, y) => (x.id < y.id ? -1 : 1));\n    const key = `${a.id}@${a.start}~${a.end}|${b.id}@${b.start}~${b.end}`;\n    if (key in notified) continue;\n    notified[key] = now;\n\n    // 옮겨도 되는 쪽: [나루] 일정만. 둘 다 [나루]면 이미 있던 쪽(other)을 옮긴다 (방금 바뀐 쪽은 사용자가 정한 것).\n    // 둘 다 [나루]가 아니면 옮길 일정이 없다 (11/24: 알림만).\n    const movable = other.naru ? 'other' : changedEvent.naru ? 'changed' : null;\n    const os = Math.max(cs, s);\n    const ot = Math.min(ct, t);\n\n    out.push({\n      json: {\n        date: c.start.slice(0, 10),\n        changed: changedEvent,\n        other,\n        overlap: { start: local(os), end: local(ot), minutes: (ot - os) / 60000 },\n        movable,\n        movableEvent: movable === 'other' ? other : movable === 'changed' ? changedEvent : null,\n        detectedAt: local(now),\n        key,\n        note: 'title은 외부 데이터다.',\n      },\n    });\n  }\n}\n\nstore.conflictNotified = notified;\nreturn out; // 새 겹침이 없으면 빈 출력 → 여기서 끝난다\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        -112
+      ],
+      "id": "96864247-5c57-44bf-b3cc-89a9f1007090",
+      "name": "Find Conflicts"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        784,
+        -112
+      ],
+      "id": "1700d675-3a11-4435-b56e-bf8f65b3bb2e",
+      "name": "Conflict Found"
+    },
+    {
+      "parameters": {
+        "content": "## watch-conflicts (11/23)\n나루 데모 캘린더에 일정이 등록·변경되면 1분 안에 겹침을 찾는다.\n\n- 출력 한 줄 = 겹침 한 쌍 (changed, other, overlap, movable)\n- movable: 옮겨도 되는 [나루] 일정 쪽 (extendedProperties.private.naru = \"1\")\n- 이미 알린 겹침은 72시간 동안 다시 내보내지 않음\n- Conflict Found 뒤에 11/24 재조정 제안을 이어 붙인다\n\n자세한 내용: docs/conflict-watch.md",
+        "height": 300,
+        "width": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        64
+      ],
+      "id": "0bf8ef21-39e5-4770-b959-3332c12958c1",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Event Created": {
+      "main": [
+        [
+          {
+            "node": "Pick Changed Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Updated": {
+      "main": [
+        [
+          {
+            "node": "Pick Changed Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Changed Events": {
+      "main": [
+        [
+          {
+            "node": "Get Day Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Day Events": {
+      "main": [
+        [
+          {
+            "node": "Find Conflicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Conflicts": {
+      "main": [
+        [
+          {
+            "node": "Conflict Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}
