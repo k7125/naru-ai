@@ -221,6 +221,8 @@ test('conflict found: 옮길 [나루] 일정이 있으면 나루에게, notifyBo
   assert.equal(parseConflictInput(out!.json.notifyBody).movable, 'other');
   assert.match(out!.json.failText, /^⚠️ 11\/23\(월\) 일정이 겹치는데 나루에게 전달하지 못했어요 \(\{reason\}\)/);
   assert.match(out!.json.failText, /• 14:00–14:30 결제 재시도 정책 논의 \(방금 등록·변경\)\n• 14:00–15:00 \[나루\] PR #482 리뷰\n겹치는 시간 14:00–14:30 \(30분\)/);
+  // 제목 바로 뒤에 조사를 붙이지 않는다 (받침에 따라 틀림)
+  assert.match(out!.json.failText, /\n"\[나루\] PR #482 리뷰" 일정을 옮기려면 나루에게 말하거나 캘린더에서 직접 옮겨 주세요\.$/);
   // changed 쪽이 [나루]여도 나루에게
   const [c] = await run('watch-conflicts', 'Conflict Found', [it(conflictRow('changed'))]);
   assert.equal(c!.json.route, 'naru');

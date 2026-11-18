@@ -22,19 +22,21 @@
 2. `freeSlots`에서 새 시각을 하나 고른다.
    - 첫째: `fixedEvent.end` 바로 그 시각에 시작할 수 있으면 그 시각 (예: 회의가 14:30에 끝나면 14:30–15:30).
    - 아니면 `fixedEvent.end` 뒤에서 가장 이른 시작 시각. 구간의 시작 시각을 그대로 쓴다.
-   - 그날 `fixedEvent` 뒤에 자리가 없으면 그날 `fixedEvent` 앞에서 가장 늦은 시각.
+   - 그날 `fixedEvent` 뒤에 자리가 없으면 그날 `fixedEvent` 앞에서 끝나는 시각이 `fixedEvent.start`에 가장 가까운 시각 (그 빈 구간의 끝 − 길이에서 시작).
    - 그날 아예 없으면 다음 근무일(토·일 건너뜀) 하나만 같은 방법으로 찾는다 (가장 이른 시각).
    - `allDayEvents`에 연차·휴가처럼 보이는 일정이 있는 날은 고르지 않는다.
 3. 고를 시각이 없으면 버튼 없이 한 번만 알리고 끝낸다:
-   "⚠️ MM/DD(요일) HH:MM `fixedEvent 제목`이 `movableEvent 제목`과 겹칩니다. 오늘과 다음 근무일에 옮길 빈 시간이 없어요. 캘린더에서 직접 정해 주세요."
+   "⚠️ MM/DD(요일) HH:MM {fixedEvent 제목} 일정이 {movableEvent 제목} 일정과 겹칩니다. 오늘과 다음 근무일에 옮길 빈 시간이 없어요. 캘린더에서 직접 정해 주세요."
 
 ## 2. 버튼으로 묻기
 
 `ask_user_question` 도구로 **한 번만** 묻는다.
 - title: `일정 재조정`
 - question (두 줄):
-  - 첫 줄: `HH:MM {fixedEvent 제목}이 {movableEvent 제목}(HH:MM–HH:MM)과 N분 겹칩니다.`
-  - 둘째 줄: `{movableEvent 제목}을 HH:MM–HH:MM으로 옮길까요?` — 다른 날로 옮기면 `MM/DD(요일) HH:MM–HH:MM`
+  - 첫 줄: `HH:MM {fixedEvent 제목} 일정이 {movableEvent 제목}(HH:MM–HH:MM) 일정과 N분 겹칩니다.`
+  - 둘째 줄: `{movableEvent 제목} 일정을 HH:MM–HH:MM으로 옮길까요?` — 다른 날로 옮기면 `MM/DD(요일) HH:MM–HH:MM`
+  - 예: `16:30 겹침테스트 일정이 [나루] PR 리뷰(16:30–17:30) 일정과 45분 겹칩니다.` / `[나루] PR 리뷰 일정을 15:30–16:30으로 옮길까요?`
+  - 제목 바로 뒤에 조사(이/가, 을/를, 과/와)를 붙이지 않는다. 받침에 따라 틀리기 쉬우므로 위처럼 제목 뒤에 "일정"을 두고 조사는 "일정"에 붙인다.
   - 시각은 한국 시간. 제목은 받은 그대로 쓰되 80자를 넘으면 줄인다.
 - options: `[{"label": "옮겨줘", "value": "move"}, {"label": "그대로 둬", "value": "keep"}]`
 - timeout: `600` (10분)
