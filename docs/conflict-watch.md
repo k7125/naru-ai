@@ -177,6 +177,7 @@ git pull
 }
 ```
 
+- 11/18 채움: 나루 DM = `unknown_sender_policy`가 `strict`이고 거절(denied_at)이 없는 slack 메시징 그룹 `slack:D0CGZL9TWLS`(11/12 생성). 내 ID = 그 직전(11/12 10:48)에 등록된 `slack:U0CG6C8LUD7`. `decline_notify`로 거절된 DM 둘(11/12, 11/17 다른 계정 DM 시험)과 그 사용자는 쓰지 않는다. `ncl roles list`에서 owner가 이 ID인지 한 번 더 본다.
 - `instance`는 messaging-groups list에 instance가 `slack`이 아닌 값으로 보일 때만 넣는다.
 - 비밀값이 아니므로 커밋한다 (config/briefing.json의 그룹 ID와 같음).
 
