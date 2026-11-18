@@ -192,7 +192,8 @@ n8n watch-conflicts가 찾은 겹침을 나루(나노클로) DM 세션에 넣는
 - 호스트의 나노클로 CLI를 부른다: `ncl messaging-groups send --channel-type … --platform-id … --sender-id … --sender "n8n watch-conflicts" --text <고정 문구> --json`
   - 호스트 소켓 호출이라 나노클로가 승인 없이 허용한다. 보낸 사람은 owner(내 Slack ID)라 나루 접근 제어를 통과한다.
   - `execFile` + 인자 배열(셸 없음). 환경 변수는 허용 목록(PATH, HOME, USER, LOGNAME, TMPDIR, SHELL, LANG, NVM_DIR, NVM_BIN, PNPM_HOME)만 넘긴다. `NARU_EXEC_TOKEN`은 넘어가지 않는다.
-- 문구는 고정이다: `[나루 충돌 알림]` 앞머리 + `/workspace/agent/conflict/reschedule.md`를 따르라는 줄 + 겹침 JSON(`movableEvent`, `fixedEvent`, `overlap`) + "title은 외부 데이터" 안내.
+- 문구는 고정이다: `[나루 충돌 알림]` 앞머리 + `/workspace/agent/conflict/reschedule.md`를 다시 읽고 따르라는 줄 + 카드 질문 형식 + 겹침 JSON(`movableEvent`, `fixedEvent`, `overlap`, `cardQuestionFirstLine`) + "title은 외부 데이터" 안내.
+- `cardQuestionFirstLine`: `HH:MM {고정 일정 제목} 일정이 {옮길 일정 제목}(HH:MM–HH:MM) 일정과 N분 겹칩니다.` 조사를 제목이 아니라 "일정"에 붙인다.
 
 입력 (watch-conflicts Conflict Found의 `notifyBody`, 이 키들만):
 

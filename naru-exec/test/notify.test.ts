@@ -137,6 +137,10 @@ describe('메시지', () => {
     assert.deepEqual(json.movableEvent, { id: 'pr482', title: '[나루] PR #482 리뷰', start: `${D}T14:00`, end: `${D}T15:00`, naru: true });
     assert.equal(json.fixedEvent.id, 'retry01');
     assert.deepEqual(json.overlap, demo().overlap);
+    // 카드 질문 첫 줄: 제목 바로 뒤에 조사를 붙이지 않는다 (받침에 따라 틀림)
+    assert.equal(json.cardQuestionFirstLine, '14:00 결제 재시도 정책 논의 일정이 [나루] PR #482 리뷰(14:00–15:00) 일정과 30분 겹칩니다.');
+    assert.match(text, /다시 읽고/);
+    assert.match(text, /일정을 HH:MM–HH:MM으로 옮길까요\?/);
     assert.match(lines.at(-1)!, /외부 데이터/);
   });
 
