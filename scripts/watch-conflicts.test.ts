@@ -228,6 +228,9 @@ test('워크플로: 두 트리거가 1분마다 나루 데모만 보고, 노드�
     ['Notify Naru', 'POST', 'http://host.docker.internal:8790/actions/notify_conflict'],
   ]);
   assert.equal(http[0].parameters.genericAuthType, 'httpBearerAuth');
+  // naru-exec가 꺼져 있어도(연결 거부) 실행을 멈추지 않고 Delivered? false → Slack 직접 알림으로 간다.
+  // Never Error는 HTTP 상태 코드에만 통하고 연결 실패는 노드 오류가 되므로 On Error: Continue가 필요하다.
+  assert.equal(http[0].onError, 'continueRegularOutput');
   for (const n of ['Alert Conflict', 'Alert Delivery Failed']) {
     assert.equal(byName[n].type, 'n8n-nodes-base.executeWorkflow');
     assert.equal(byName[n].parameters.workflowId.cachedResultName, 'notify-slack');

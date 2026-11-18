@@ -436,3 +436,16 @@ docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'failed to look
 - 같은 회의의 설명만 고친 실행이 Not Notified Yet에서 끝난다.
 - Data tables의 `naru_conflicts`에 겹침마다 행이 하나씩만 생긴다.
 - 다른 폴링·스케줄 트리거 워크플로에서도 코드 노드의 `$getWorkflowStaticData`로 실행 간 상태를 남기지 않는다.
+
+---
+
+## 17. HTTP Request가 연결 거부로 워크플로 전체가 실패 (2026-11-18)
+
+**증상**: naru-exec를 끈 채 [나루] 일정과 겹치는 회의를 만들었더니 "나루에게 전달하지 못했어요" 대신 error-alert의 `🚨 n8n 워크플로 오류: watch-conflicts / 노드: Notify Naru / 오류: The service refused the connection - perhaps it is offline`가 왔다.
+
+**원인**: HTTP Request 노드의 Options → Response → **Never Error**는 4xx·5xx 응답만 오류로 보지 않게 한다. 연결 거부·시간 초과처럼 응답이 아예 없으면 여전히 노드 오류가 되어 실행이 멈춘다. watch-conflicts의 Notify Naru(와 tool-move_event의 Get Event·Move Event)에 노드 설정 On Error가 빠져 있었다. tool-sync_repos·tool-create_event에는 들어 있다.
+
+**해결**: 노드 열기 → **Settings** 탭 → **On Error: Continue** (JSON의 `"onError": "continueRegularOutput"`) → 저장 → Publish. 연결 실패가 `statusCode` 없는 출력으로 다음 노드에 넘어가고, 다음 노드가 이것을 연결 실패로 처리한다.
+
+- 새로 만드는 HTTP Request 노드는 Never Error와 On Error: Continue를 같이 켠다. `scripts/*.test.ts`의 워크플로 모양 시험이 이 값을 확인한다.
+- 이번 일로 error-alert(워크플로 오류 → Slack 직접 알림)가 동작하는 것은 확인됐다.

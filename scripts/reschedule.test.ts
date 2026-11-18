@@ -181,6 +181,8 @@ test('move 워크플로: 나루 데모 고정, 시각만 PATCH, 알림 메일 �
   for (const n of ['Get Event', 'Move Event', 'Get Range Events']) {
     assert.deepEqual(Object.keys(byName[n].credentials), ['googleCalendarOAuth2Api']);
   }
+  // 연결 실패도 request_failed 결과로 돌려주도록 (노드 오류로 끝나지 않게)
+  for (const n of ['Get Event', 'Move Event']) assert.equal(byName[n].onError, 'continueRegularOutput');
   const next = (n: string, o = 0) => wf.connections[n].main[o].map((c: any) => c.node);
   assert.deepEqual(next('When Executed by Another Workflow'), ['Validate Input']);
   assert.deepEqual(next('Validate Input'), ['Get Event']);

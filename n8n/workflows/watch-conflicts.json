@@ -278,6 +278,7 @@
       ],
       "id": "19dd7d53-43d5-42e0-b598-729a569d8038",
       "name": "Notify Naru",
+      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "uW6y6Ut6NyBQi7Lf",

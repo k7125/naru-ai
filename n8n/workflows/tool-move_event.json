@@ -63,6 +63,7 @@
       ],
       "id": "4049f9cc-6b8a-4f60-ae6f-f74bfcdf2223",
       "name": "Get Event",
+      "onError": "continueRegularOutput",
       "credentials": {
         "googleCalendarOAuth2Api": {
           "id": "xPqeCYb7ZllAEdsH",
@@ -232,6 +233,7 @@
       ],
       "id": "225e7e7b-65ba-48fa-b45e-b973e361f601",
       "name": "Move Event",
+      "onError": "continueRegularOutput",
       "credentials": {
         "googleCalendarOAuth2Api": {
           "id": "xPqeCYb7ZllAEdsH",

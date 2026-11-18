@@ -69,7 +69,7 @@ error-alert (n8n): watch-conflicts·meeting-reminders 실패 → notify-slack: "
 - `notifyBody`: naru-exec `notify_conflict` 입력. `date, changed, other, overlap, movable`만 담는다 (key·note 등은 넣지 않음)
 - `alertText`, `failText`: Slack에 직접 보낼 문구. 제목은 제어 문자를 지우고 `&`, `<`, `>`를 바꾸고(`<!channel>` 같은 Slack 멘션 방지) 80자로 자른다.
 
-**Notify Naru → Delivered?**: naru-exec(`http://host.docker.internal:8790/actions/notify_conflict`, 자격 증명 `naru-exec-bearer`, 시간 제한 45초). 200 + `status: "sent"`가 아니면 실패로 보고 `failText`에 이유(`naru-exec 연결 실패`, `naru-exec 502 ncl_failed` 등)를 붙여 Slack에 직접 보낸다.
+**Notify Naru → Delivered?**: naru-exec(`http://host.docker.internal:8790/actions/notify_conflict`, 자격 증명 `naru-exec-bearer`, 시간 제한 45초). 노드 설정 On Error: Continue라 연결 거부도 실행을 멈추지 않는다. 200 + `status: "sent"`가 아니면 실패로 보고 `failText`에 이유(`naru-exec 연결 실패`, `naru-exec 502 ncl_failed` 등)를 붙여 Slack에 직접 보낸다.
 
 ### Conflict Found 입력 (겹침 한 쌍)
 
@@ -218,7 +218,7 @@ cd naru-exec && npm run notify -- --sample
 
 1. **notify-slack** (새로): `Send to Naru DM` 노드 → Credential `naru-slack-bot`, Send Message To **User**, By ID에 내 Slack 사용자 ID(`U…`). Options의 Include Link to Workflow가 꺼져 있는지.
 2. **error-alert** (새로): `Send Error Alert` → Workflow From list에서 `notify-slack`.
-3. **tool-move_event** (새로): `Get Event`·`Move Event` → Authentication `Predefined Credential Type` / `Google Calendar OAuth2 API` / `Google Calendar account`, `Get Range Events` → 자격 증명 `Google Calendar account`, 캘린더 `나루 데모`.
+3. **tool-move_event** (새로): `Get Event`·`Move Event` → Authentication `Predefined Credential Type` / `Google Calendar OAuth2 API` / `Google Calendar account`, 두 노드 모두 Settings 탭 On Error `Continue`. `Get Range Events` → 자격 증명 `Google Calendar account`, 캘린더 `나루 데모`.
 4. **tool-find_free_slots** (다시 가져오기): 트리거 입력에 `excludeEventId`가 보이는지, Google Calendar 노드 자격 증명.
 5. **mcp_naru** (직접 수정, 다시 가져오지 않음 — MCP 경로가 겹침):
    - `find_free_slots` 노드: Description을 아래 표 문장으로 바꾸고, Workflow Inputs에서 Refresh → `excludeEventId` 칸이 생기면 "Let the model define this parameter" + 설명 `빈 시간을 셀 때 뺄 일정 id. 재조정 때 옮길 [나루] 일정 id, 아니면 빈 문자열`
@@ -227,7 +227,7 @@ cd naru-exec && npm run notify -- --sample
 6. **watch-conflicts** (다시 가져오기, 먼저 Unpublish):
    - Event Created·Event Updated·Get Day Events: 자격 증명·나루 데모·Every Minute
    - Not Notified Yet·Remember Conflict: `naru_conflicts`, `key`
-   - `Notify Naru`: Authentication `Generic Credential Type` / `Bearer Auth` / `naru-exec-bearer` (tool-sync_repos와 같은 것)
+   - `Notify Naru`: Authentication `Generic Credential Type` / `Bearer Auth` / `naru-exec-bearer` (tool-sync_repos와 같은 것). **Settings 탭 → On Error: Continue** (naru-exec가 꺼져 있어도 멈추지 않고 전달 실패 알림으로 가게, troubleshooting 17번)
    - `Alert Conflict`, `Alert Delivery Failed`: Workflow From list `notify-slack`
    - 오른쪽 위 **⋯ → Settings → Error Workflow**: `error-alert`
 7. **meeting-reminders** (새로): `Get Upcoming Events` 자격 증명·나루 데모, `Send Reminder` → `notify-slack`, Settings → Error Workflow `error-alert`, "Save successful production executions"가 Do not save인지.
