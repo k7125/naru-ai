@@ -1,0 +1,115 @@
+{
+  "name": "error-alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3971d159-a378-4c60-b746-8e881cf65b2d",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 다른 워크플로(watch-conflicts, meeting-reminders)가 실패하면 나루를 거치지 않고 Slack에 바로 알린다.\n// 게이트웨이·Anthropic API 장애 때도 알림이 가도록 n8n이 직접 보낸다. 스택은 보내지 않는다.\nconst d = $input.first().json;\nconst clean = (s, n) => String(s ?? '')\n  .replace(/[\\u0000-\\u001f\\u007f]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, n)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst name = clean(d.workflow?.name, 60) || '(이름 없음)';\nconst node = clean(d.execution?.lastNodeExecuted ?? d.trigger?.error?.node?.name, 60);\nconst message = clean(d.execution?.error?.message ?? d.trigger?.error?.message, 200) || '(메시지 없음)';\nconst url = typeof d.execution?.url === 'string' && /^https?:\\/\\/[^\\s<>|]+$/.test(d.execution.url) ? d.execution.url : '';\n\nconst text = [\n  `🚨 n8n 워크플로 오류: ${name}`,\n  ...(node ? [`노드: ${node}`] : []),\n  `오류: ${message}`,\n  ...(url ? [`실행 기록: ${url}`] : []),\n].join('\\n');\nreturn [{ json: { text } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "76ef22e6-5e35-4067-8052-d5cc214e9926",
+      "name": "Build Error Alert"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "<notify-slack 워크플로 id>",
+          "mode": "list",
+          "cachedResultName": "notify-slack"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c02c4139-b6bb-4b1f-b628-377c8f6f5afd",
+      "name": "Send Error Alert"
+    },
+    {
+      "parameters": {
+        "content": "## error-alert (11/24)\nwatch-conflicts·meeting-reminders가 실패하면 나루를 거치지 않고 나루 DM에 알린다.\n\n- 각 워크플로의 Settings → Error Workflow에 이 워크플로를 고른다\n- 워크플로 이름, 마지막 노드, 오류 메시지(200자), 실행 기록 주소만 보낸다\n\n자세한 내용: docs/conflict-watch.md",
+        "height": 260,
+        "width": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        192
+      ],
+      "id": "fbf29b24-9229-4f91-8320-b3cc57f00ca1",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

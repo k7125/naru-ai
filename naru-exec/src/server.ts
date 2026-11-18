@@ -2,17 +2,20 @@
 //   npm start   (= node --env-file=.env src/server.ts, naru-exec 폴더에서)
 import { validateToken } from './auth.ts';
 import { ConfigError, loadConfig } from './config.ts';
-import { configPathFromEnv, portFromEnv } from './env.ts';
+import { configPathFromEnv, notifyConfigPathFromEnv, portFromEnv } from './env.ts';
 import { buildGitEnv } from './git.ts';
 import { HOST, createServer, listen } from './http.ts';
+import { buildNclEnv, loadNotifyConfig } from './notify.ts';
 
 async function main(): Promise<void> {
   const token = validateToken(process.env.NARU_EXEC_TOKEN);
   const port = portFromEnv();
   const gitEnv = buildGitEnv(process.env);
   const config = await loadConfig(configPathFromEnv(), { gitEnv });
+  const notifyPath = notifyConfigPathFromEnv();
+  const notify = notifyPath ? await loadNotifyConfig(notifyPath) : undefined;
 
-  const server = createServer({ token, config, gitEnv });
+  const server = createServer({ token, config, gitEnv, notify, nclEnv: buildNclEnv(process.env) });
   server.requestTimeout = config.timeouts.totalMs + 30_000;
   const addr = await listen(server, port);
   console.log(
@@ -21,6 +24,7 @@ async function main(): Promise<void> {
       msg: 'naru-exec 시작',
       listen: `http://${HOST}:${addr.port}`,
       repos: [...config.repos.keys()],
+      notify_conflict: notify ? 'on' : 'off (NARU_EXEC_NOTIFY_CONFIG 없음)',
     }),
   );
 

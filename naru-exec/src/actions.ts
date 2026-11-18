@@ -1,37 +1,26 @@
 // 허용된 동작 목록과 입력 검증. HTTP 서버와 CLI가 같은 핸들러를 쓴다.
+import { BusyError, InputError, NotConfiguredError } from './errors.ts';
+import { notifyConflict, type NotifyConfig, type NotifyResult } from './notify.ts';
 import { syncRepos } from './sync-repos.ts';
 import type { Config, SyncResult } from './types.ts';
 
-export const ACTION_NAMES = ['sync_repos'] as const;
+export { BusyError, InputError, NotConfiguredError } from './errors.ts';
+
+export const ACTION_NAMES = ['sync_repos', 'notify_conflict'] as const;
 export type ActionName = (typeof ACTION_NAMES)[number];
+export type ActionResult = SyncResult | NotifyResult;
 
 export function isActionName(name: string): name is ActionName {
   return (ACTION_NAMES as readonly string[]).includes(name);
 }
 
-/** 요청이 잘못됨 (HTTP 400) */
-export class InputError extends Error {
-  readonly code: string;
-  readonly details: Record<string, unknown>;
-  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
-    super(message);
-    this.name = 'InputError';
-    this.code = code;
-    this.details = details;
-  }
-}
-
-/** 이미 실행 중 (HTTP 409) */
-export class BusyError extends Error {
-  constructor() {
-    super('다른 동작이 실행 중');
-    this.name = 'BusyError';
-  }
-}
-
 export interface ActionContext {
   config: Config;
   gitEnv: NodeJS.ProcessEnv;
+  /** notify_conflict 설정 (NARU_EXEC_NOTIFY_CONFIG). 없으면 notify_conflict는 503 */
+  notify?: NotifyConfig;
+  /** ncl에 넘길 환경 변수 (허용 목록만) */
+  nclEnv?: NodeJS.ProcessEnv;
 }
 
 const MAX_REPO_ARGS = 20;
@@ -65,19 +54,24 @@ export function parseSyncInput(input: unknown, config: Config): string[] {
   return [...new Set(repos as string[])];
 }
 
-let running = false;
+// 동작마다 한 번에 하나씩. 동기화(최대 5분)가 도는 중에도 충돌 알림은 나가야 하므로 잠금을 나눈다.
+const running = new Set<ActionName>();
 
-export async function runAction(name: ActionName, input: unknown, ctx: ActionContext): Promise<SyncResult> {
-  if (running) throw new BusyError();
-  running = true;
+export async function runAction(name: ActionName, input: unknown, ctx: ActionContext): Promise<ActionResult> {
+  if (running.has(name)) throw new BusyError();
+  running.add(name);
   try {
     switch (name) {
       case 'sync_repos': {
         const repos = parseSyncInput(input, ctx.config);
         return await syncRepos(ctx.config, repos, { gitEnv: ctx.gitEnv });
       }
+      case 'notify_conflict': {
+        if (!ctx.notify) throw new NotConfiguredError('notify_conflict 설정이 없음 (NARU_EXEC_NOTIFY_CONFIG)');
+        return await notifyConflict(ctx.notify, input, ctx.nclEnv ?? {});
+      }
     }
   } finally {
-    running = false;
+    running.delete(name);
   }
 }

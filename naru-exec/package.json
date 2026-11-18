@@ -11,6 +11,7 @@
     "start": "node --env-file=.env src/server.ts",
     "sync": "node --env-file-if-exists=.env src/cli.ts sync_repos",
     "check-config": "node --env-file-if-exists=.env src/cli.ts check-config",
+    "notify": "node --env-file-if-exists=.env src/cli.ts notify_conflict",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

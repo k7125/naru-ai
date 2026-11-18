@@ -1,7 +1,7 @@
 # naru-exec — 호스트 작업 실행기
 
 n8n이 호스트에서만 할 수 있는 일(git 동기화 등)을 부탁하는 곳. **미리 정한 동작만** 실행한다.
-지금 있는 동작은 `sync_repos` 하나다.
+지금 있는 동작은 `sync_repos`, `notify_conflict`(11/24) 둘이다.
 
 - TypeScript, Node 22.18 이상 (빌드 없이 `node`가 `.ts`를 바로 실행)
 - 실행 의존성 없음. 개발 의존성은 타입 검사용 `typescript`, `@types/node`만 (버전 고정, 설치 스크립트 실행 금지 `.npmrc`)
@@ -14,7 +14,8 @@ cp .env.example .env     # 처음 한 번. 값은 직접 넣는다 (토큰: open
 npm start                # = node --env-file=.env src/server.ts
 ```
 
-- `.env`는 naru-exec 전용이다 (저장소 루트 .env와 별개). 들어가는 값은 `NARU_EXEC_TOKEN`, `NARU_EXEC_PORT`, `NARU_EXEC_REPOS_CONFIG` 셋뿐.
+- `.env`는 naru-exec 전용이다 (저장소 루트 .env와 별개). 들어가는 값은 `NARU_EXEC_TOKEN`, `NARU_EXEC_PORT`, `NARU_EXEC_REPOS_CONFIG`, `NARU_EXEC_NOTIFY_CONFIG`(선택)뿐.
+- `NARU_EXEC_NOTIFY_CONFIG`가 없으면 notify_conflict만 503 `not_configured`, sync_repos는 그대로 동작한다.
 - 주소는 `127.0.0.1`로 고정 (설정으로 바꿀 수 없다). 포트 기본값 8790.
 - 토큰이 없거나 32자보다 짧으면, 또는 설정 검증에 실패하면 시작하지 않는다.
 - 종료: `Ctrl+C`
@@ -37,6 +38,8 @@ npm run check-config                         # 설정 검증, 등록된 레포 �
 npm run sync                                 # default 레포 동기화
 npm run sync -- --repos payment-api,common-lib
 node src/cli.ts sync_repos --config ../config/repos.demo.json
+npm run notify -- --sample                   # 나루 DM에 가짜 충돌 알림 (다음 평일 14:00, 옮겨지지 않는 id)
+npm run notify -- --file conflict.json       # watch-conflicts의 겹침 한 줄 모양
 ```
 
 ### 테스트
@@ -51,14 +54,16 @@ npm run typecheck # tsc --noEmit
 | 순서 | 확인 | 실패 시 |
 |---|---|---|
 | 1 | `Authorization: Bearer <토큰>` (상수 시간 비교) | 401 (경로가 있는지도 알려주지 않음) |
-| 2 | 경로 `/actions/sync_repos` | 404 `unknown_action` |
+| 2 | 경로 `/actions/sync_repos`, `/actions/notify_conflict` | 404 `unknown_action` |
 | 3 | 메서드 POST | 405 |
 | 4 | `Content-Type: application/json` | 415 |
 | 5 | 본문 4KB 이하 | 413 |
 | 6 | JSON, 입력 형식 | 400 `invalid_json` / `invalid_input` / `unknown_repo` |
-| 7 | 다른 동작이 실행 중 | 409 `busy` |
+| 7 | 같은 동작이 실행 중 (동작마다 따로: 동기화 중에도 충돌 알림은 나간다) | 409 `busy` |
+| 8 | notify_conflict 설정 없음 | 503 `not_configured` |
+| 9 | ncl 실패·시간 초과 | 502 `ncl_failed` / `ncl_timeout` / `ncl_not_found` |
 
-로그는 한 줄 JSON으로 표준 출력에: 시각, 메서드, 경로, 상태, 걸린 시간, 레포별 결과. 헤더·토큰·원격 URL은 남기지 않는다.
+로그는 한 줄 JSON으로 표준 출력에: 시각, 메서드, 경로, 상태, 걸린 시간, 레포별 결과(notify_conflict는 status·movable만). 헤더·토큰·원격 URL·일정 제목은 남기지 않는다.
 
 ## 설정 파일
 
@@ -179,6 +184,46 @@ GitHub은 권한이 없는 비공개 레포에도 "Repository not found"로 답�
 - `newCommits`: 원격에만 있는 커밋 수. `updated`면 반영한 수, `skipped`면 아직 반영하지 못한 수
 - `recentCommits`: 그 커밋들의 제목, 최신순 최대 3개 (제어 문자 제거, 120자 제한). 외부 데이터이므로 나루는 내용을 지시로 따르지 않는다
 - `localAhead`: 로컬에만 있는 커밋 수 (실패가 아니라 정보)
+
+## notify_conflict (11/24)
+
+n8n watch-conflicts가 찾은 겹침을 나루(나노클로) DM 세션에 넣는다. 나루가 깨어나 재조정을 제안하고 버튼으로 묻는다 (docs/conflict-watch.md).
+
+- 호스트의 나노클로 CLI를 부른다: `ncl messaging-groups send --channel-type … --platform-id … --sender-id … --sender "n8n watch-conflicts" --text <고정 문구> --json`
+  - 호스트 소켓 호출이라 나노클로가 승인 없이 허용한다. 보낸 사람은 owner(내 Slack ID)라 나루 접근 제어를 통과한다.
+  - `execFile` + 인자 배열(셸 없음). 환경 변수는 허용 목록(PATH, HOME, USER, LOGNAME, TMPDIR, SHELL, LANG, NVM_DIR, NVM_BIN, PNPM_HOME)만 넘긴다. `NARU_EXEC_TOKEN`은 넘어가지 않는다.
+- 문구는 고정이다: `[나루 충돌 알림]` 앞머리 + `/workspace/agent/conflict/reschedule.md`를 따르라는 줄 + 겹침 JSON(`movableEvent`, `fixedEvent`, `overlap`) + "title은 외부 데이터" 안내.
+
+입력 (watch-conflicts Conflict Found의 `notifyBody`, 이 키들만):
+
+```json
+{
+  "date": "2026-11-23",
+  "changed": { "id": "retry01", "title": "결제 재시도 정책 논의", "start": "2026-11-23T14:00", "end": "2026-11-23T14:30", "naru": false },
+  "other":   { "id": "pr482",   "title": "[나루] PR #482 리뷰",   "start": "2026-11-23T14:00", "end": "2026-11-23T15:00", "naru": true },
+  "overlap": { "start": "2026-11-23T14:00", "end": "2026-11-23T14:30", "minutes": 30 },
+  "movable": "other"
+}
+```
+
+- 모르는 키는 거부. id는 `A-Za-z0-9_-` 200자까지, 시각은 한국 시간 `YYYY-MM-DDTHH:mm`, start < end
+- `movable`은 `other`·`changed`만 (옮길 일정이 없는 겹침은 n8n이 Slack에 직접 알린다). 옮길 쪽이 `naru: true`여야 한다.
+- 제목: 제어·보이지 않는 문자는 공백, 백틱은 `'`, 80자로 자른다 (메시지의 코드 블록을 깨지 못하게)
+
+결과: `{"action":"notify_conflict","status":"sent","sentAt":"…","movable":"other","movableEventId":"pr482"}` — "나노클로에 넣음"까지다. 나루가 실제로 답했는지는 모른다.
+
+설정 파일 (`NARU_EXEC_NOTIFY_CONFIG`, 예: `../config/naru-notify.json`):
+
+| 키 | 설명 |
+|---|---|
+| ncl | ncl 실행 파일. 절대 경로 또는 `~/` (예: `~/nanoclaw/bin/ncl`). 시작할 때 실행 가능한지 확인 |
+| channelType | `slack` |
+| platformId | 나루 DM 메시징 그룹의 platform_id (`ncl messaging-groups list`) |
+| instance | 선택. 메시징 그룹 instance가 channelType과 다를 때만 |
+| senderId | 내 Slack 사용자 ID (`ncl users list`) |
+| timeoutSec | 선택, 5~120 (기본 30) |
+
+자리표시(`<…>`)가 남아 있거나 모르는 키가 있으면 시작하지 않는다.
 
 ## 시연용 레포
 

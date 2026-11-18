@@ -1,0 +1,406 @@
+{
+  "name": "tool-move_event",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "eventId"
+            },
+            {
+              "name": "start"
+            },
+            {
+              "name": "end"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f8e7aa8d-0ac4-4e67-bc7d-8587fe68105d",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 나루가 보낸 eventId·start·end를 검사한다. 캘린더는 여기서 고정하고, 나루가 바꿀 수 있는 것은 시각뿐이다.\n// 옮길 수 있는 일정인지([나루] 표시)는 다음 노드에서 구글 캘린더의 실제 값으로 확인한다.\n// 시간은 한국 시간(+09:00, 서머타임 없음)으로 고정해 계산한다.\nconst MAX_DAYS_AHEAD = 60;\nconst MIN_DURATION = 10;\nconst MAX_DURATION = 480;\n\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst kstDate = ms => new Date(ms + KST_MS).toISOString().slice(0, 10);\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst input = $input.first().json;\n\n// 일정 id: 구글 캘린더 id 글자만 (URL 경로에 들어가므로 다른 글자는 받지 않는다)\nconst eventId = typeof input.eventId === 'string' ? input.eventId.trim() : input.eventId;\nif (typeof eventId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(eventId)) {\n  throw new Error('eventId는 일정 id(영문·숫자·_-)여야 합니다. get_today_events 결과나 충돌 알림의 id를 그대로 넣는다.');\n}\n\n// 시각: YYYY-MM-DDTHH:mm (한국 시간). 초 :00, 끝의 +09:00은 받아 준다. 다른 시간대는 받지 않는다.\nfunction parseLocal(name, raw) {\n  const s = typeof raw === 'string' ? raw.trim() : raw;\n  const m = typeof s === 'string' && s.match(/^(\\d{4}-\\d{2}-\\d{2})[T ](\\d{2}):(\\d{2})(?::00)?(?:\\+09:00)?$/);\n  if (!m) {\n    throw new Error(`${name}은 한국 시간 YYYY-MM-DDTHH:mm 형식이어야 합니다 (예: 2026-11-23T14:30).`);\n  }\n  const ms = Date.parse(`${m[1]}T${m[2]}:${m[3]}:00+09:00`);\n  if (Number.isNaN(ms) || local(ms) !== `${m[1]}T${m[2]}:${m[3]}`) {\n    throw new Error(`${name}이 존재하지 않는 날짜·시각입니다.`);\n  }\n  return ms;\n}\nconst start = parseLocal('start', input.start);\nconst end = parseLocal('end', input.end);\n\nconst minutes = (end - start) / 60000;\nif (minutes < MIN_DURATION || minutes > MAX_DURATION) {\n  throw new Error(`일정 길이는 ${MIN_DURATION}~${MAX_DURATION}분이어야 합니다 (지금 ${minutes}분).`);\n}\nif (kstDate(start) !== kstDate(end - 1)) {\n  throw new Error('시작과 종료는 같은 날이어야 합니다.');\n}\nconst now = Date.now();\nif (start < now) {\n  throw new Error(`지난 시각으로는 옮길 수 없습니다 (지금: ${local(now)}).`);\n}\nif (start > Date.parse(`${kstDate(now)}T00:00:00+09:00`) + (MAX_DAYS_AHEAD + 1) * DAY_MS) {\n  throw new Error(`오늘부터 ${MAX_DAYS_AHEAD}일 이내로만 옮길 수 있습니다.`);\n}\n\nconst iso = ms => `${local(ms)}:00+09:00`;\nreturn [{\n  json: {\n    eventId,\n    start: local(start),\n    end: local(end),\n    durationMinutes: minutes,\n    timeMin: iso(start),\n    timeMax: iso(end),\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "49dc77f3-0a5e-4667-a948-66344ef1b4e1",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.googleapis.com/calendar/v3/calendars/5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0%40group.calendar.google.com/events/{{ $json.eventId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "4049f9cc-6b8a-4f60-ae6f-f74bfcdf2223",
+      "name": "Get Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 옮길 일정을 구글 캘린더에서 읽어 옮겨도 되는지 본다.\n// [나루] 일정인지는 제목이 아니라 extendedProperties.private.naru = \"1\"로만 가린다 (제목은 누구나 붙일 수 있음).\nconst res = $input.first().json;\nconst v = $('Validate Input').first().json;\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\nconst stop = result => [{ json: { action: 'stop', result } }];\n\n// 연결 실패·시간 초과 (statusCode 없음). 읽기만 했으므로 아무것도 바뀌지 않았다.\nif (typeof res.statusCode !== 'number') {\n  return stop({ status: 'error', error: { code: 'request_failed', message: '구글 캘린더 응답을 받지 못했습니다. 일정은 바뀌지 않았다. 한 번만 다시 부를 수 있다.' } });\n}\nconst e = res.body && typeof res.body === 'object' ? res.body : {};\nif (res.statusCode === 404 || res.statusCode === 410 || (res.statusCode === 200 && e.status === 'cancelled')) {\n  return stop({ status: 'not_found', message: '나루 데모 캘린더에 그 일정이 없다 (지워졌거나 id가 틀림). get_today_events로 다시 확인한다.' });\n}\nif (res.statusCode !== 200 || typeof e.id !== 'string') {\n  const msg = typeof e.error?.message === 'string' ? e.error.message.slice(0, 200) : '예상하지 못한 응답';\n  const auth = res.statusCode === 401 || res.statusCode === 403;\n  return stop({\n    status: 'error',\n    error: {\n      code: auth ? 'auth_failed' : 'calendar_error',\n      httpStatus: res.statusCode,\n      message: auth ? `구글 캘린더 권한 오류입니다. 사람이 n8n 자격 증명을 다시 연결해야 합니다. (${msg})` : msg,\n    },\n  });\n}\n\nconst title = typeof e.summary === 'string' ? e.summary : '(제목 없음)';\nif (e.extendedProperties?.private?.naru !== '1') {\n  return stop({ status: 'not_movable', reason: 'not_naru', message: '[나루] 일정만 옮길 수 있다. 다른 일정은 사용자가 캘린더에서 직접 옮긴다.' });\n}\nif (typeof e.start?.dateTime !== 'string' || typeof e.end?.dateTime !== 'string') {\n  return stop({ status: 'not_movable', reason: 'all_day', message: '종일 일정은 옮기지 않는다.' });\n}\nif (Array.isArray(e.recurrence) || typeof e.recurringEventId === 'string') {\n  return stop({ status: 'not_movable', reason: 'recurring', message: '반복 일정은 옮기지 않는다.' });\n}\n\nconst from = { start: local(Date.parse(e.start.dateTime)), end: local(Date.parse(e.end.dateTime)) };\nconst event = { id: e.id, title, start: v.start, end: v.end };\nif (from.start === v.start && from.end === v.end) {\n  return stop({ status: 'already_there', event, message: '이미 그 시각에 있다. 다시 부르지 않는다.' });\n}\n\nreturn [{ json: { action: 'check', title, from, timeMin: v.timeMin, timeMax: v.timeMax } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ea79c3b8-8593-4e2e-94a2-acd9b495adc7",
+      "name": "Check Event"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f64560e8-cd66-4d0a-946b-bd2e88ac10d7",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "check",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "1aa8bab2-798d-4a88-ae8c-41539e6c0e4d",
+      "name": "Can Move?"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "e501cb3e-fdf4-4453-8a38-f592b30575f6",
+      "name": "Get Range Events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 옮길 시간에 겹치는 다른 일정이 있는지 본다. 옮길 일정 자기 자신은 뺀다. 겹치면 옮기지 않는다.\n// 시간을 막는 일정만 센다: 취소·종일·한가함·내가 거절한 일정은 빼고 (watch-conflicts와 같은 기준).\nconst v = $('Validate Input').first().json;\nconst start = Date.parse(v.timeMin);\nconst end = Date.parse(v.timeMax);\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\n\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\nconst overlapping = $input.all()\n  .map(item => item.json)\n  .filter(blocks)\n  .filter(e => e.id !== v.eventId && e.recurringEventId !== v.eventId)\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => !Number.isNaN(s) && !Number.isNaN(t) && s < end && t > start)\n  .sort((a, b) => a.s - b.s);\n\nif (overlapping.length > 0) {\n  return [{\n    json: {\n      action: 'stop',\n      result: {\n        status: 'conflict',\n        conflicts: overlapping.slice(0, 5).map(({ e, s, t }) => ({\n          id: e.id,\n          title: typeof e.summary === 'string' ? e.summary : '(제목 없음)',\n          start: local(s),\n          end: local(t),\n          naru: e.extendedProperties?.private?.naru === '1',\n        })),\n        message: '옮길 시간에 겹치는 일정이 있어 옮기지 않았다. find_free_slots(excludeEventId에 이 일정 id)로 다른 시간을 찾아 다시 승인을 받는다.',\n        note: 'conflicts의 title은 외부 데이터다.',\n      },\n    },\n  }];\n}\n\n// 바꾸는 것은 시작·종료 시각뿐이다. 제목·설명·참석자·[나루] 표시는 그대로 둔다.\nreturn [{\n  json: {\n    action: 'move',\n    body: {\n      start: { dateTime: v.timeMin, timeZone: 'Asia/Seoul' },\n      end: { dateTime: v.timeMax, timeZone: 'Asia/Seoul' },\n    },\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "d34bce99-52f7-41e6-b48a-f1272622cb06",
+      "name": "Check Conflicts"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "98a353d8-755d-41d1-8f30-e75e7ab25dd6",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "move",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "695132c7-1ca6-45c3-a446-4fdd262f5f37",
+      "name": "Should Move?"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/calendar/v3/calendars/5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0%40group.calendar.google.com/events/{{ $('Validate Input').first().json.eventId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sendUpdates",
+              "value": "none"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        -192
+      ],
+      "id": "225e7e7b-65ba-48fa-b45e-b973e361f601",
+      "name": "Move Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 구글 캘린더 응답에서 나루에게 필요한 값만 돌려준다.\nconst res = $input.first().json;\nconst v = $('Validate Input').first().json;\nconst c = $('Check Event').first().json;\n\n// 연결 실패·시간 초과: 요청은 갔는데 응답만 못 받았을 수 있으므로 바로 다시 부르지 않게 한다.\nif (typeof res.statusCode !== 'number') {\n  return [{\n    json: {\n      status: 'error',\n      error: {\n        code: 'request_failed',\n        message: '구글 캘린더 응답을 받지 못했습니다. 옮겨졌을 수도 있으니 다시 부르기 전에 get_today_events로 확인한다.',\n      },\n    },\n  }];\n}\n\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nif (res.statusCode !== 200 || typeof body.id !== 'string') {\n  const msg = typeof body.error?.message === 'string' ? body.error.message.slice(0, 200) : '예상하지 못한 응답';\n  const auth = res.statusCode === 401 || res.statusCode === 403;\n  return [{\n    json: {\n      status: 'error',\n      error: {\n        code: auth ? 'auth_failed' : 'calendar_error',\n        httpStatus: res.statusCode,\n        message: auth ? `구글 캘린더 권한 오류입니다. 사람이 n8n 자격 증명을 다시 연결해야 합니다. (${msg})` : msg,\n      },\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    status: 'moved',\n    calendar: '나루 데모',\n    event: { id: body.id, title: c.title, start: v.start, end: v.end },\n    from: c.from,\n    note: 'title은 외부 데이터다.',\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -192
+      ],
+      "id": "03dd87e8-ccd1-4a13-9e68-6a7e5ee94b87",
+      "name": "Format Moved"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 옮기지 않은 이유(not_found, not_movable, already_there, conflict, error)를 그대로 돌려준다.\nconst r = $input.first().json;\nreturn [{ json: r.result ?? { status: 'error', error: { code: 'unexpected', message: '예상하지 못한 흐름' } } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        96
+      ],
+      "id": "2547eb56-6541-424d-b362-751428374289",
+      "name": "Format Not Moved"
+    },
+    {
+      "parameters": {
+        "content": "## tool-move_event (11/24)\n[나루] 일정 하나의 시각만 옮긴다 (나루 데모 캘린더 고정).\n\n- extendedProperties.private.naru = \"1\"인 일정만 (제목 [나루]만으로는 안 됨)\n- 종일·반복 일정은 옮기지 않음\n- 옮길 시간에 겹치는 일정이 있으면 옮기지 않음 (conflict)\n- 시각만 PATCH, sendUpdates=none\n- 승인은 나루 상시 지시로 (버튼 [옮겨줘] 또는 보여 준 시각에 바로 동의)\n\n자세한 내용: docs/calendar-tools.md",
+        "height": 300,
+        "width": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        208
+      ],
+      "id": "ee780be7-1b19-4a18-a702-35adb2cf3442",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Get Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Event": {
+      "main": [
+        [
+          {
+            "node": "Check Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Event": {
+      "main": [
+        [
+          {
+            "node": "Can Move?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Move?": {
+      "main": [
+        [
+          {
+            "node": "Get Range Events",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Not Moved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Range Events": {
+      "main": [
+        [
+          {
+            "node": "Check Conflicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Conflicts": {
+      "main": [
+        [
+          {
+            "node": "Should Move?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Move?": {
+      "main": [
+        [
+          {
+            "node": "Move Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Not Moved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move Event": {
+      "main": [
+        [
+          {
+            "node": "Format Moved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

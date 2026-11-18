@@ -1,10 +1,10 @@
 // HTTP 서버: 127.0.0.1 전용, POST /actions/<동작>만 받는다.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BusyError, InputError, isActionName, runAction, type ActionContext } from './actions.ts';
+import { BusyError, InputError, NotConfiguredError, isActionName, runAction, type ActionContext, type ActionResult } from './actions.ts';
 import { makeTokenChecker } from './auth.ts';
 import { redact } from './git.ts';
-import type { SyncResult } from './types.ts';
+import { NotifyError } from './notify.ts';
 
 export const HOST = '127.0.0.1'; // 설정으로 바꿀 수 없다
 export const MAX_BODY_BYTES = 4096;
@@ -57,13 +57,17 @@ function safePath(url: string | undefined): string {
   return pathname.replace(/[^A-Za-z0-9/_.-]/g, '?').slice(0, 100);
 }
 
-function summarize(result: SyncResult): Record<string, unknown>[] {
-  return result.repos.map((r) => ({
+/** 로그에 남길 결과 요약. 제목·메시지 내용은 남기지 않는다 */
+function summarize(result: ActionResult): Record<string, unknown> {
+  if (result.action === 'notify_conflict') {
+    return { notify: { status: result.status, movable: result.movable } };
+  }
+  return { repos: result.repos.map((r) => ({
     name: r.name,
     status: r.status,
     ...(r.reason ? { reason: r.reason } : {}),
     branches: r.branches.map((b) => `${b.branch}:${b.status}${b.reason ? `(${b.reason})` : ''}`),
-  }));
+  })) };
 }
 
 export function createServer(opts: ServerOptions): http.Server {
@@ -99,13 +103,18 @@ export function createServer(opts: ServerOptions): http.Server {
       // 4. 실행
       const result = await runAction(name, input, opts);
       status = 200;
-      extra = { action: name, repos: summarize(result) };
+      extra = { action: name, ...summarize(result) };
       send(res, 200, result);
     } catch (e) {
       let err: HttpError;
       if (e instanceof HttpError) err = e;
       else if (e instanceof InputError) err = new HttpError(400, e.code, e.message, e.details);
       else if (e instanceof BusyError) err = new HttpError(409, 'busy', e.message);
+      else if (e instanceof NotConfiguredError) err = new HttpError(503, 'not_configured', e.message);
+      else if (e instanceof NotifyError) {
+        err = new HttpError(502, e.code, e.message);
+        extra = { error: e.code };
+      }
       else {
         err = new HttpError(500, 'internal_error', '내부 오류');
         extra = { error: redact(String((e as Error)?.message ?? e)).slice(0, 300) };

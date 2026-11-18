@@ -1,6 +1,7 @@
-# 일정 도구: find_free_slots, create_event
+# 일정 도구: find_free_slots, create_event, move_event
 
 > 11/21 계획분. 나루가 빈 시간을 찾아 제안하고, 사용자가 승인하면 "나루 데모" 캘린더에 `[나루]` 일정을 등록한다.
+> 11/24 계획분: find_free_slots에 excludeEventId, [나루] 일정을 옮기는 move_event (재조정 제안 → 버튼 승인 → 이동, docs/conflict-watch.md).
 > 시연 장면: 08:31 브리핑 제안에 "잡아줘" → 등록 (docs/demo-story.md), 11/22 "내일 오후에 1시간 코드 리뷰 잡아줘"
 
 ## 동작
@@ -9,11 +10,13 @@
 |---|---|---|
 | find_free_slots | date(YYYY-MM-DD), durationMinutes(10~480) | 그날 "나루 데모" 일정을 읽어 근무 시간(09:00-18:00, 점심 12:00-13:00 제외) 안의 빈 구간 중 durationMinutes 이상인 것만 돌려준다. 등록하지 않는다 |
 | create_event | title, start, end(YYYY-MM-DDTHH:mm, 한국 시간) | 겹치는 일정이 없을 때만 "나루 데모"에 등록한다 |
+| move_event | eventId, start, end | [나루] 일정 하나의 시각만, 새 시각에 겹치는 일정이 없을 때만 옮긴다 (11/24) |
 
 **find_free_slots**
 - 오늘이면 지금 시각을 10분 단위로 올린 때부터 찾는다. 지난 날짜와 60일 넘게 뒤의 날짜는 받지 않는다.
 - "한가함(transparent)"으로 표시한 일정과 취소된 일정은 시간을 막지 않는다. 종일 일정은 시간을 막지 않고 `allDayEvents`로 알려 준다 (연차 등은 나루가 사용자에게 확인).
 - 근무 시간·점심은 `tool-find_free_slots`의 Find Slots 코드 노드 맨 위 상수다. 바꾸면 저장 후 Publish.
+- `excludeEventId`(선택, 11/24): 그 id의 일정은 시간을 막지 않는 것으로 센다. 재조정 때 옮길 [나루] 일정 자기 자신을 빼고 찾기 위해서다 (14:00–15:00 일정을 14:30–15:30으로 옮기는 안이 나오게). 결과에 `excludedEventId`, `excludedFound`(그날 그 일정을 찾았는지). 일정은 바꾸지 않는다.
 
 **create_event**
 - 나루가 정할 수 있는 것은 제목과 시작·종료 시각뿐이다. 캘린더, 설명, 표시는 Validate Input 코드 노드가 고정한다.
@@ -28,7 +31,17 @@
 - 등록은 Google Calendar 노드가 아니라 **HTTP Request 노드 + 기존 Google Calendar 자격 증명**으로 Calendar API(events.insert)를 직접 부른다. 노드에 없는 `extendedProperties`·`sendUpdates`를 정확히 넣기 위해서다. 주소의 캘린더 ID는 고정값이다.
 - 응답을 못 받으면(`request_failed`) 등록됐을 수도 있으므로, 나루는 다시 부르기 전에 get_today_events로 확인한다.
 
-**승인**: "사용자가 보고 승인한 뒤에만 create_event"는 지금은 나루 상시 지시(`naru/standing-instructions.md`)와 도구 설명으로 지킨다. 도구 쪽에서 막는 것은 위 입력 제한·겹침 거부·고정 캘린더까지다. 버튼 승인은 11/24 재조정에서 n8n이 직접 처리한다.
+**move_event** (11/24, 워크플로 `tool-move_event`)
+- 나루가 정할 수 있는 것은 일정 id와 새 시작·종료 시각뿐이다. 캘린더는 주소에 고정, 바꾸는 값은 `start`·`end`뿐이다 (제목·설명·참석자·[나루] 표시는 그대로). `sendUpdates=none`.
+- 입력: eventId(구글 일정 id 글자 `A-Za-z0-9_-`만, URL 경로에 들어감), start·end(같은 날, 10~480분, 지금 이후, 60일 이내).
+- 순서: Get Event(그 일정 읽기) → Check Event → Get Range Events(새 시간대 조회) → Check Conflicts → Move Event(PATCH) → Format Moved
+  - `extendedProperties.private.naru = "1"`이 아니면 `not_movable`(`not_naru`). 제목에 [나루]만 붙인 일정은 옮기지 않는다.
+  - 종일 일정 `not_movable`(`all_day`), 반복 일정 `not_movable`(`recurring`), 없거나 취소됨 `not_found`, 이미 그 시각 `already_there`
+  - 새 시간대에 겹치는 일정(자기 자신·한가함·취소·종일·거절 제외)이 있으면 `conflict` + 목록. 맞닿기만 하면 괜찮다.
+  - 옮기면 `moved` + `event`(새 시각) + `from`(원래 시각)
+- PATCH 응답을 못 받으면(`request_failed`) 옮겨졌을 수도 있으므로, 나루는 다시 부르기 전에 get_today_events로 확인한다. 읽기 단계에서 실패한 `request_failed`는 아무것도 바뀌지 않았다.
+
+**승인**: "사용자가 보고 승인한 뒤에만 create_event·move_event"는 나루 상시 지시(`naru/standing-instructions.md`)와 도구 설명으로 지킨다. 재조정 제안의 승인은 나루가 `ask_user_question` 버튼 카드([옮겨줘]/[그대로 둬])로 받는다 (docs/conflict-watch.md). 도구 쪽에서 막는 것은 입력 제한·[나루] 일정만·겹침 거부·고정 캘린더까지다.
 
 ## 맥에서 적용 (저장소 루트)
 
@@ -129,3 +142,5 @@ git push
 ## 시험
 
 `node --test scripts/calendar-tools.test.ts` — 워크플로 JSON의 코드 노드를 그대로 꺼내 돌린다 (지금 시각 고정). 입력 검증, 빈 구간 계산(겹친 일정·근무 시간 밖·한가함·종일·오늘 이후), 겹침·중복 판단, 응답 정리, 워크플로 모양(캘린더 ID 고정, 등록 주소, 참석자 없음).
+
+`node --test scripts/reschedule.test.ts` — find_free_slots excludeEventId, move_event 입력·[나루] 확인·겹침·결과·워크플로 모양 (11/24). 맥 적용 절차는 docs/conflict-watch.md.

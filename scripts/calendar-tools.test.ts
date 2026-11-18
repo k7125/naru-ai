@@ -24,7 +24,7 @@ const ffsValidate = (j: Record<string, any>) => run('tool-find_free_slots', 'Val
 test('ffs 입력: 날짜·길이 정상, 조회 범위는 그날 하루', async () => {
   const v = await ffsValidate({ date: ' 2026-11-21 ', durationMinutes: '60' });
   assert.deepEqual(v, {
-    date: '2026-11-21', weekday: '토', isToday: false, durationMinutes: 60,
+    date: '2026-11-21', weekday: '토', isToday: false, durationMinutes: 60, excludeEventId: null,
     timeMin: '2026-11-21T00:00:00+09:00', timeMax: '2026-11-22T00:00:00+09:00',
   });
   assert.equal((await ffsValidate({ date: '2026-11-20', durationMinutes: 30 })).isToday, true);

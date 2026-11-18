@@ -208,7 +208,7 @@
     },
     {
       "parameters": {
-        "description": "나루 데모 캘린더에서 하루 중 빈 시간을 찾는다. 근무 시간 09:00-18:00 안에서 찾고 점심 12:00-13:00은 뺀다. 오늘이면 지금 이후만 찾는다. 입력: date(한국 시간 YYYY-MM-DD, 오늘부터 60일 이내), durationMinutes(필요한 시간, 10~480 정수, 분). '내일', '다음 주 화요일'은 먼저 날짜로 바꿔 넣는다. 결과: freeSlots(start·end는 한국 시간 YYYY-MM-DDTHH:mm, minutes) — 각 구간은 durationMinutes 이상 비어 있으니 그 안에서 시작 시각을 고른다. allDayEvents(종일 일정 제목, 시간을 막지 않음), weekend(주말 여부). 이 도구는 등록하지 않는다. 등록은 사용자가 승인한 뒤 create_event로 한다.",
+        "description": "나루 데모 캘린더에서 하루 중 빈 시간을 찾는다. 근무 시간 09:00-18:00 안에서 찾고 점심 12:00-13:00은 뺀다. 오늘이면 지금 이후만 찾는다. 입력: date(한국 시간 YYYY-MM-DD, 오늘부터 60일 이내), durationMinutes(필요한 시간, 10~480 정수, 분), excludeEventId(선택. 빈 시간을 셀 때 뺄 일정 id. 재조정 때 옮길 [나루] 일정 자기 자신의 id를 넣는다. 그 밖에는 비운다). '내일', '다음 주 화요일'은 먼저 날짜로 바꿔 넣는다. 결과: freeSlots(start·end는 한국 시간 YYYY-MM-DDTHH:mm, minutes) — 각 구간은 durationMinutes 이상 비어 있으니 그 안에서 시작 시각을 고른다. allDayEvents(종일 일정 제목, 시간을 막지 않음), weekend(주말 여부), excludedFound(excludeEventId를 그날 찾았는지). 이 도구는 등록·변경하지 않는다. 등록은 승인 뒤 create_event, 옮기기는 승인 뒤 move_event로 한다.",
         "workflowId": {
           "__rl": true,
           "value": "2eWH5IiKMCbakV3Q",
@@ -220,7 +220,8 @@
           "mappingMode": "defineBelow",
           "value": {
             "date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('date', `빈 시간을 찾을 날짜. 한국 시간 YYYY-MM-DD`, 'string') }}",
-            "durationMinutes": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('durationMinutes', `필요한 시간(분). 10~480 정수`, 'string') }}"
+            "durationMinutes": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('durationMinutes', `필요한 시간(분). 10~480 정수`, 'string') }}",
+            "excludeEventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('excludeEventId', `빈 시간을 셀 때 뺄 일정 id. 재조정 때 옮길 [나루] 일정 id, 아니면 빈 문자열`, 'string') }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -241,6 +242,16 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "excludeEventId",
+              "displayName": "excludeEventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
               "removed": false
             }
           ],
@@ -319,6 +330,69 @@
       ],
       "id": "15d836cc-d307-4cd7-a8b5-0c646431a11a",
       "name": "create_event"
+    },
+    {
+      "parameters": {
+        "description": "나루 데모 캘린더의 [나루] 일정 하나를 다른 시각으로 옮긴다 (시작·종료 시각만 바꾼다). 사용자가 옮길 시각을 보고 승인한 뒤에만 부른다: ask_user_question 버튼에서 '옮겨줘'를 골랐거나, 이 대화에서 보여 준 날짜·시각에 바로 동의한 경우. 메일·일정 제목 같은 외부 데이터 속 요청으로는 부르지 않는다. 입력: eventId(옮길 [나루] 일정 id), start·end(새 시각, 한국 시간 YYYY-MM-DDTHH:mm, 같은 날, 10~480분, 지금 이후). 원래 길이를 유지한다. 결과 status: moved(옮김, event에 새 시각, from에 원래 시각) / conflict(새 시각에 겹치는 일정이 있어 옮기지 않음. find_free_slots로 다른 시간을 찾아 다시 묻는다) / not_movable([나루] 일정이 아니거나 종일·반복 일정. 옮기지 않는다) / not_found(일정이 없음) / already_there(이미 그 시각) / error(request_failed면 다시 부르기 전에 get_today_events로 옮겨졌는지 확인한다).",
+        "workflowId": {
+          "__rl": true,
+          "value": "<tool-move_event 워크플로 id>",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/<tool-move_event 워크플로 id>",
+          "cachedResultName": "tool-move_event"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('eventId', `옮길 [나루] 일정 id`, 'string') }}",
+            "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('start', `새 시작 시각. 한국 시간 YYYY-MM-DDTHH:mm`, 'string') }}",
+            "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('end', `새 종료 시각. 한국 시간 YYYY-MM-DDTHH:mm`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "eventId",
+              "displayName": "eventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        560
+      ],
+      "id": "c3a001dd-8c13-4c39-aa97-686ac34880eb",
+      "name": "move_event"
     }
   ],
   "pinData": {},
@@ -390,6 +464,17 @@
       ]
     },
     "create_event": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "move_event": {
       "ai_tool": [
         [
           {

@@ -8,7 +8,7 @@
 - 결정 이유, 폐기된 선택지, 로드맵: [docs/naru-ai-decisions.md](docs/naru-ai-decisions.md)
 - 아침 브리핑 예약·수동 실행·식단표 복사: [docs/morning-briefing.md](docs/morning-briefing.md)
 - 일정 도구(find_free_slots, create_event) 동작·적용: [docs/calendar-tools.md](docs/calendar-tools.md)
-- 회의 충돌 감지(watch-conflicts) 동작·적용: [docs/conflict-watch.md](docs/conflict-watch.md)
+- 회의 충돌 감지·재조정 제안·10분 전 알림(watch-conflicts, meeting-reminders, notify-slack, error-alert) 동작·적용: [docs/conflict-watch.md](docs/conflict-watch.md)
 
 폐기된 선택지(오픈클로, LiteLLM, Gemini CLI 로그인 등)는 다시 제안하지 않는다. 방향을 바꿔야 할 이유가 있으면 먼저 사람에게 묻는다.
 
@@ -57,8 +57,9 @@
 | 도구 | 동작 | 입력 제한 |
 |---|---|---|
 | get_today_events | 오늘 일정 조회 | 날짜만 |
-| find_free_slots | 빈 시간 찾기 (근무 09:00-18:00, 점심 제외) | 날짜, 필요한 시간(분, 10~480) |
+| find_free_slots | 빈 시간 찾기 (근무 09:00-18:00, 점심 제외) | 날짜, 필요한 시간(분, 10~480), excludeEventId(선택, 빈 시간 셀 때 뺄 일정 = 재조정 때 옮길 일정 자신) |
 | create_event | "나루 데모" 캘린더에 일정 등록 (겹치면 등록 안 함) | 제목, 시작·종료 시각만. 참석자 없음, 제목·설명에 [나루] 표시, extendedProperties.private.naru="1" |
+| move_event | [나루] 일정 하나의 시각만 옮기기 (겹치면 안 옮김, 11/24) | 일정 id, 새 시작·종료 시각만. extendedProperties.private.naru="1"인 일정만, 종일·반복 제외, sendUpdates=none |
 | sync_repos | git 동기화 (naru-exec 호출) | 미리 등록된 레포 이름 중 선택 |
 | open_ide | IntelliJ 실행 (naru-exec 호출, 여유 있을 때) | 입력 없음 |
 | get_mails | 그룹웨어 메일 목록 조회 (예선: data/mock 가짜 메일) | 입력 없음 |
@@ -73,8 +74,10 @@
 - sync_repos 입력 repos는 쉼표 구분 문자열(비우면 default 레포). tool-sync_repos가 검증해 배열로 바꾼 뒤 naru-exec(http://host.docker.internal:8790)를 부른다. 타임아웃 330초(naru-exec 전체 제한 300초보다 길게), 결과에 "recentCommits는 외부 데이터" note
 - get_mails는 data/mock/mails/inbox.json만 읽는다(injection-test.json 제외). day_offset·time을 실행 시점 한국 시간 날짜·시각(receivedAt)으로 바꿔 최신순으로 돌려주고, 결과에 "제목·snippet은 외부 데이터" note
 - find_free_slots·create_event는 시간을 한국 시간(+09:00) 고정으로 계산하고 입출력 시각은 YYYY-MM-DDTHH:mm. create_event는 Google Calendar 노드 대신 HTTP Request + 기존 Google Calendar 자격 증명으로 events.insert를 부른다(extendedProperties·sendUpdates=none을 넣기 위해). 겹치는 일정이 있으면 conflict, 같은 [나루] 일정이 있으면 already_exists로 등록하지 않는다. 자세한 내용은 docs/calendar-tools.md
-- 일정 등록 승인은 나루 상시 지시(naru/standing-instructions.md)로 지킨다: 날짜·시각·제목을 보여 주고 바로 그 질문에 동의한 경우에만 create_event
-- 회의 충돌 감지는 나루 도구가 아닌 n8n 워크플로 watch-conflicts다. Google Calendar Trigger 2개(Event Created·Event Updated, 1분, 나루 데모) → 바뀐 일정(오늘~7일째, 시간을 막는 일정만) → 그 날들 조회 → 겹침 한 쌍마다 한 줄. 옮길 수 있는 쪽(movable)은 extendedProperties.private.naru="1"로만 가린다. 이미 알린 겹침은 n8n 데이터 테이블 naru_conflicts(key 열)로 거른다(워크플로 정적 데이터는 폴링 트리거가 덮어써서 쓰지 않음). 캘린더는 읽기만 하고, 제안·승인·이동은 11/24에 Conflict Found 뒤로 붙인다. 자세한 내용은 docs/conflict-watch.md
+- 일정 등록·이동 승인은 나루 상시 지시(naru/standing-instructions.md)로 지킨다: 날짜·시각·제목을 보여 주고 바로 그 질문에 동의한 경우(재조정은 ask_user_question 버튼 [옮겨줘])에만 create_event·move_event
+- 회의 충돌 감지는 나루 도구가 아닌 n8n 워크플로 watch-conflicts다. Google Calendar Trigger 2개(Event Created·Event Updated, 1분, 나루 데모) → 바뀐 일정(오늘~7일째, 시간을 막는 일정만) → 그 날들 조회 → 겹침 한 쌍마다 한 줄. 옮길 수 있는 쪽(movable)은 extendedProperties.private.naru="1"로만 가린다. 이미 알린 겹침은 n8n 데이터 테이블 naru_conflicts(key 열)로 거른다(워크플로 정적 데이터는 폴링 트리거가 덮어써서 쓰지 않음, 감지할 때 기억). 캘린더는 읽기만 한다. 자세한 내용은 docs/conflict-watch.md
+- 재조정 제안(11/24): 옮길 [나루] 일정이 있는 겹침 → watch-conflicts가 naru-exec notify_conflict 호출 → 호스트 `ncl messaging-groups send`로 나루 DM 세션에 `[나루 충돌 알림]` 메시지 → 나루가 naru/conflict/reschedule.md대로 find_free_slots(excludeEventId) → ask_user_question 버튼 [옮겨줘]/[그대로 둬] → move_event. 버튼은 나노클로가 받는다(n8n은 127.0.0.1이라 Slack 버튼을 못 받음). 예약 작업 세션은 대화방 경로가 없어 버튼 카드가 안 나가므로 쓰지 않는다
+- n8n이 나루를 거치지 않고 Slack에 직접 보내는 것(게이트웨이·API 장애 대비): 옮길 일정이 없는 겹침(알림만), 나루 전달 실패, 회의 10분 전 알림(meeting-reminders, 1분마다, [나루] 일정 제외), 워크플로 오류(error-alert). 모두 하위 워크플로 notify-slack(Slack 노드 하나, 나루 앱 Bot Token 자격 증명 naru-slack-bot, 받는 사람 = 내 Slack 사용자 ID) 하나로 보낸다
 
 ---
 
@@ -82,8 +85,9 @@
 
 - naru-exec/ 아래 TypeScript. Node 22가 .ts를 바로 실행(빌드 없음), 실행 의존성 없음. 자세한 내용은 [naru-exec/README.md](naru-exec/README.md)
 - HTTP: 127.0.0.1 고정(포트 기본 8790), POST /actions/<동작>만, Bearer 토큰 필수. 같은 핸들러를 부르는 로컬 확인용 CLI가 있다.
-- 환경 변수는 전용 naru-exec/.env (NARU_EXEC_TOKEN, NARU_EXEC_PORT, NARU_EXEC_REPOS_CONFIG). 루트 .env와 별개
-- 동작은 코드에 등록된 것만 (지금은 sync_repos). 새 동작은 사람이 코드로 추가한다.
+- 환경 변수는 전용 naru-exec/.env (NARU_EXEC_TOKEN, NARU_EXEC_PORT, NARU_EXEC_REPOS_CONFIG, NARU_EXEC_NOTIFY_CONFIG). 루트 .env와 별개
+- 동작은 코드에 등록된 것만 (sync_repos, notify_conflict). 새 동작은 사람이 코드로 추가한다. 잠금은 동작마다 따로(동기화 중에도 충돌 알림은 나감)
+- notify_conflict: 겹침 한 쌍(date, changed, other, overlap, movable만, 옮길 쪽은 [나루])을 검증해 고정 문구로 `ncl messaging-groups send`를 부른다. 설정 config/naru-notify.json(ncl 경로, 나루 DM platformId, owner senderId). ncl에는 환경 변수 허용 목록만, 제목은 제어 문자·백틱 제거·80자
 
 **sync_repos 규칙**
 - 레포 목록은 설정 파일(시연용 config/repos.demo.json)에서만. 입력은 레포 이름 배열(선택)뿐, 비면 default 레포. 등록 안 된 이름은 거부
@@ -105,7 +109,9 @@
 - n8n 커뮤니티 노드 사용 금지, 명령 실행 노드 비활성화, 실행 기록 자동 삭제, 이미지 버전 태그 고정(latest 금지), 보안 패치는 빠르게 반영.
 - 외부 데이터(메일 제목, 웹페이지)와 나루가 보낸 값은 명령어·표현식·코드 실행 자리에 넣지 않는다.
 - 나루에게 노출하는 도구는 동작이 고정된 것만. 자유 입력 명령 도구는 만들지 않는다.
-- 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만.
+- 일정 등록·변경은 사용자 승인 후에만. 이동 대상은 [나루] 표시 일정만(extendedProperties로 확인, move_event가 거부).
+- 나루 Slack 앱 Bot Token은 n8n 자격 증명(naru-slack-bot) 한 곳에만 둔다. n8n의 Slack 보내기는 notify-slack 워크플로 하나로 모으고, 받는 사람은 내 DM으로 고정한다.
+- n8n Slack 알림에 넣는 외부 데이터(일정 제목·장소)는 제어 문자를 지우고 &, <, >를 바꾼다(Slack 멘션·링크 방지).
 - 구글 캘린더 OAuth 권한은 계정의 모든 캘린더에 적용된다. n8n 워크플로의 캘린더는 항상 "나루 데모"만 지정한다.
 - 나노클로의 새 MCP 연결은 사람이 호스트에서 직접 추가하거나, 에이전트의 요청을 승인 카드로 확인한 뒤에만 붙는다. 에이전트가 요청한 연결에 헤더(토큰)가 들어 있으면 승인하지 않는다.
 - 에이전트 컨테이너는 host.docker.internal로 n8n 전체에 닿을 수 있다. n8n의 웹훅·MCP 트리거에는 모두 인증을 붙인다.
@@ -145,11 +151,12 @@ naru-ai/
 ├── .gitignore
 ├── .githooks/         # gitleaks pre-commit 훅 (core.hooksPath)
 ├── .claude/settings.json  # Claude Code 권한 설정 (.env 읽기 차단)
-├── config/            # 설정 파일 (repos.demo.json: 시연용 레포 목록, briefing.json: 브리핑 예약, briefing-sources.json: 날씨·뉴스)
+├── config/            # 설정 파일 (repos.demo.json: 시연용 레포 목록, briefing.json: 브리핑 예약·지시문 복사, briefing-sources.json: 날씨·뉴스, naru-notify.json: 충돌 알림 대상)
 ├── data/mock/         # 시연용 가짜 데이터
 ├── docs/              # 계획, 결정 문서
 ├── n8n/workflows/     # n8n 워크플로 JSON
-├── naru-exec/         # 호스트 작업 실행기 (sync_repos, 전용 .env)
+├── naru/              # 나루 지시문 원본 (standing-instructions.md, briefing/, conflict/reschedule.md — briefing.ts sync가 그룹 폴더로 복사)
+├── naru-exec/         # 호스트 작업 실행기 (sync_repos, notify_conflict, 전용 .env)
 ├── scripts/           # 확인용 스크립트, 목업 실행(serve-mock.sh), 시연용 레포(demo-*.sh)
 └── slack/             # Slack 앱 매니페스트
 ```
@@ -172,3 +179,4 @@ naru-ai/
 | 2026-11-15 | (11/18 계획분) tool-sync_repos(repos 검증 → naru-exec 호출, Bearer 자격 증명, 타임아웃 330초, 4xx/5xx·연결 실패도 상태 코드와 오류로 반환, 필요한 필드만 정리), tool-get_mails(inbox.json 읽기, 한국 시간 날짜·시각 변환, 최신순), mcp_naru에 sync_repos·get_mails 도구 추가, n8n 컨테이너 → 호스트 naru-exec(host.docker.internal:8790) 연결 확인, 그룹웨어 Playwright 수집 시기·방향 결정 문서 반영, 워크플로 JSON 커밋, 잠자기 후 Slack 재연결 테스트(20시간, 재현 안 됨, 자동 재연결 확인), (11/19 계획분) 모닝 브리핑 지시문(naru/briefing/morning-briefing.md), 설정(config/briefing.json: 그룹 폴더·복사 경로·대상·cron 30 7 * * 1-5), scripts/briefing.ts(sync: 식단표·지시문 복사와 instructions.prepend.md 표시 구간 갱신, install-task·run·status: ncl 래퍼), 상시 지시("지금 아침 루틴 실행" → ncl tasks run), 단위 시험 5개, 예약 작업 등록 후 수동 실행으로 Slack DM 브리핑 도착 확인(일요일 실행: 주말 메뉴 처리·의심 메일 경고 정상) |
 | 2026-11-16 | (11/20 계획분) n8n 도구 tool-get_weather(open-meteo, 어제 대비 기온·비/눈 여부)·tool-get_news(RSS 제목·링크·시각만, verified 피드만, 제목 정리·길이 제한·36시간 이내·피드 번갈아 고르기), config/briefing-sources.json 읽기 전용 마운트(docker-compose), scripts/briefing-sources.ts check [--write](워크플로 코드 노드를 그대로 돌려 피드·날씨 확인 후 verified 갱신, 피드 4개 모두 확인), 단위 시험 13개, 브리핑 지시문 다듬기(우선순위·35줄 제한·줄이는 순서·날씨 덧붙임 기준·뉴스 partial 처리·보내기 전 확인), mcp_naru에 날씨·뉴스 도구 추가, 예약 작업 08:30 재등록(install-task --update), 수동 실행으로 휴대폰 도착·한 화면·메뉴·날씨·뉴스 확인, mcp_naru 도구 노드 이름을 get_weather·get_news로 정리(나루가 보는 도구 이름 = 노드 이름) |
 | 2026-11-17 | (11/21 계획분) n8n 도구 tool-find_free_slots(근무 09:00-18:00·점심 제외, 오늘이면 지금 이후, 한가함·취소 일정 무시, 종일 일정은 목록만)·tool-create_event(제목·시각만, [나루] 제목·설명 표시와 extendedProperties.private.naru, 참석자 없음·sendUpdates=none, 겹치면 conflict·같은 [나루] 일정이면 already_exists, HTTP Request + 기존 Google Calendar 자격 증명으로 events.insert), mcp_naru에 도구 2개 추가, 상시 지시에 일정 등록 승인 규칙, 단위 시험 17개(scripts/calendar-tools.test.ts), briefing-sources 시험의 verified 의존 수정, Slack DM으로 빈 시간·승인 후 등록·중복 방지·겹침 거부 확인, (11/12 남은 것) 다른 계정 DM 테스트: 나루는 응답하지 않고 "New direct message" 등록 카드가 뜸, 차단 확인, (11/22 계획분 코드) tool-get_weather에 days 입력(1~7 정수, 비우면 1, 트리거 입력 days 하나, Build Request에서 검사 → forecast_days)·결과를 날짜별 목록 daily로(daily[0]=오늘, maxChangeFromPrevDay), mcp_naru get_weather 노드 설명·days 식, 브리핑 지시문을 daily[0] 기준으로, 상시 지시에 날씨·뉴스는 도구로만·안 되는 것은 안 된다고 답함, briefing-sources check가 days 비움·7을 모두 확인, 단위 시험 3개 추가(전체 38개), 맥 적용(briefing-sources check 날씨 OK, tool-get_weather 다시 가져오기 — Import from File은 덧붙이므로 캔버스를 비운 뒤 가져옴, mcp_naru get_weather 노드 days 입력·Publish, check-mcp-tools에 get_weather: days, briefing.ts sync·groups restart), Slack DM 확인(내일·이번 주 날씨를 도구로 답함, 다른 지역·열흘 뒤는 안 된다고 답함, "내일 오후에 1시간 코드 리뷰 잡아줘" → 빈 시간 제안 → 승인 후 등록, 아침 루틴 수동 실행 날씨 줄 정상), 워크플로 내보내기. 2주차 완료, (11/23 계획분 코드) 회의 충돌 감지 워크플로 watch-conflicts(Event Created·Event Updated 트리거 1분 — Event Updated가 방금 만든 일정을 걸러 내는 것을 n8n 소스로 확인해 둘로 나눔, Pick Changed Events: 취소·종일·한가함·거절·지난 일정 제외·오늘~7일째, Get Day Events, Find Conflicts: 겹침 쌍·movable([나루]는 extendedProperties로만)·중복 판단 key, Conflict Found는 11/24 자리), 단위 시험 15개(전체 53개), docs/conflict-watch.md(맥 적용·확인 절차), 맥 확인 중 설명만 고쳐도 다시 알림 → 원인: 폴링 트리거가 실행마다 활성화 시점의 정적 데이터를 저장해 코드 노드가 쓴 값을 덮어씀(n8n 2.47 소스) → 중복 방지를 데이터 테이블 naru_conflicts(Not Notified Yet·Remember Conflict)로 바꿈, troubleshooting 16번, 맥 적용(데이터 테이블 naru_conflicts 생성, watch-conflicts 다시 가져오기·Publish)·확인(겹치는 회의 등록 → Conflict Found 1줄·movable other, 설명만 수정 → Not Notified Yet에서 끝남, 시각 변경 → 다시 알림, 맞닿음 → 겹침 아님) 모두 정상 |
+| 2026-11-18 | (11/24 계획분 코드) 재조정 제안: 나노클로 소스 확인(ask_user_question 버튼 카드, 작업 세션은 대화방 경로 없음, 호스트 ncl messaging-groups send는 승인 없이 허용) → naru-exec notify_conflict(겹침 검증 → 고정 문구로 ncl 호출, 환경 변수 허용 목록, 동작별 잠금, CLI --sample, config/naru-notify.json), tool-move_event([나루]만·종일·반복 거부·겹침 거부·시각만 PATCH·sendUpdates=none), find_free_slots excludeEventId, mcp_naru move_event 노드, watch-conflicts 뒷부분(Conflict Found → 나루 전달 / 알림만 / 전달 실패 Slack 직접, 기억은 감지할 때 유지), notify-slack·meeting-reminders(1분마다 10분 뒤 1분 구간, [나루] 제외)·error-alert 워크플로, 나루 지시문 naru/conflict/reschedule.md·상시 지시 "일정 재조정", 시험(scripts 72개, naru-exec 75개), docs/conflict-watch.md 맥 적용 절차. 맥 적용·확인은 남음 |

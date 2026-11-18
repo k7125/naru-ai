@@ -1,0 +1,7 @@
+{
+  "ncl": "~/nanoclaw/bin/ncl",
+  "channelType": "slack",
+  "platformId": "<ncl messaging-groups list의 나루 DM platform_id>",
+  "senderId": "<ncl users list의 내 Slack 사용자 ID>",
+  "timeoutSec": 30
+}

@@ -191,21 +191,10 @@
       "name": "Remember Conflict"
     },
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        1712,
-        544
-      ],
-      "id": "8f18ff98-5936-47ec-af4e-1704ab326385",
-      "name": "Conflict Found"
-    },
-    {
       "parameters": {
-        "content": "## watch-conflicts (11/23)\n나루 데모 캘린더에 일정이 등록·변경되면 1분 안에 겹침을 찾는다.\n\n- 출력 한 줄 = 겹침 한 쌍 (changed, other, overlap, movable)\n- movable: 옮겨도 되는 [나루] 일정 쪽 (extendedProperties.private.naru = \"1\")\n- 이미 알린 겹침은 다시 내보내지 않음 (데이터 테이블 naru_conflicts의 key)\n- Conflict Found 뒤에 11/24 재조정 제안을 이어 붙인다\n\n자세한 내용: docs/conflict-watch.md",
-        "height": 300,
-        "width": 420
+        "content": "## watch-conflicts (11/23, 11/24)\n나루 데모 캘린더에 일정이 등록·변경되면 1분 안에 겹침을 찾는다.\n\n- 출력 한 줄 = 겹침 한 쌍 (changed, other, overlap, movable)\n- 이미 알린 겹침은 다시 내보내지 않음 (데이터 테이블 naru_conflicts의 key, 감지할 때 기억)\n- movable 있음 → Notify Naru (naru-exec notify_conflict → 나루 DM) → 나루가 재조정 제안·버튼\n- movable 없음 → Alert Conflict (notify-slack, 알림만)\n- 나루 전달 실패 → Alert Delivery Failed (notify-slack)\n- 이 워크플로는 캘린더를 읽기만 한다. 옮기기는 나루가 승인 받은 뒤 move_event로\n\n자세한 내용: docs/conflict-watch.md",
+        "height": 380,
+        "width": 520
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -215,6 +204,224 @@
       ],
       "id": "d3bafe5d-1a06-421e-b152-fa6f9147360e",
       "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 새 겹침마다 보낼 내용을 만든다 (11/24).\n// - 옮길 [나루] 일정이 있으면(movable) → 나루에게 전달 (naru-exec notify_conflict → 나루 DM). 나루가 재조정을 제안한다.\n// - 옮길 일정이 없으면 → 나루를 거치지 않고 n8n이 Slack에 알림만 보낸다.\n// - 나루 전달이 실패하면 → failText를 Slack에 직접 보낸다 ({reason} 자리에 실패 이유).\n// 제목은 외부 데이터다. Slack에 보낼 때는 제어 문자를 지우고 &, <, >를 바꾸고 길이를 자른다.\nconst MAX_TITLE = 80;\nconst WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];\n\nconst clean = s => {\n  const t = String(s ?? '')\n    .replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  const chars = [...t];\n  const cut = chars.length > MAX_TITLE ? `${chars.slice(0, MAX_TITLE - 1).join('')}…` : t;\n  return (cut || '(제목 없음)').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n};\nconst hm = local => local.slice(11, 16);\nconst day = date => `${date.slice(5, 7)}/${date.slice(8, 10)}(${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]})`;\nconst line = (e, tag) => `• ${hm(e.start)}–${hm(e.end)} ${clean(e.title)}${tag ? ` ${tag}` : ''}`;\n\nreturn $input.all().map((item, i) => {\n  const c = item.json;\n  const head = [\n    line(c.changed, '(방금 등록·변경)'),\n    line(c.other),\n    `겹치는 시간 ${hm(c.overlap.start)}–${hm(c.overlap.end)} (${c.overlap.minutes}분)`,\n  ];\n  const pickEvent = e => ({ id: e.id, title: e.title, start: e.start, end: e.end, naru: e.naru === true });\n  const movableEvent = c.movable === 'other' ? c.other : c.movable === 'changed' ? c.changed : null;\n\n  return {\n    json: {\n      key: c.key,\n      route: movableEvent ? 'naru' : 'alert',\n      // naru-exec notify_conflict 입력: 이 키들만 받는다\n      notifyBody: {\n        date: c.date,\n        changed: pickEvent(c.changed),\n        other: pickEvent(c.other),\n        overlap: c.overlap,\n        movable: c.movable,\n      },\n      alertText: [`⚠️ ${day(c.date)} 일정이 겹칩니다`, ...head, '둘 다 [나루] 일정이 아니라 나루가 옮기지 않습니다. 캘린더에서 직접 정해 주세요.'].join('\\n'),\n      failText: movableEvent\n        ? [`⚠️ ${day(c.date)} 일정이 겹치는데 나루에게 전달하지 못했어요 ({reason})`, ...head,\n          `[나루] 일정 \"${clean(movableEvent.title)}\"을 옮기려면 나루에게 말하거나 캘린더에서 직접 옮겨 주세요.`].join('\\n')\n        : null,\n    },\n    pairedItem: { item: i },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1712,
+        544
+      ],
+      "id": "a393261f-ac25-49bc-825a-c55c577cfcde",
+      "name": "Conflict Found"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6f3445e4-9bca-4ab4-82fb-6c78e55d121d",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "naru",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1936,
+        544
+      ],
+      "id": "c54d444b-a11f-4587-8228-25ea1d3674ef",
+      "name": "Has Movable?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/actions/notify_conflict",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.notifyBody) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 45000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        448
+      ],
+      "id": "19dd7d53-43d5-42e0-b598-729a569d8038",
+      "name": "Notify Naru",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "uW6y6Ut6NyBQi7Lf",
+          "name": "naru-exec-bearer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "857cd60c-85d5-4182-8fd8-fc0992ff1077",
+              "leftValue": "={{ $json.statusCode === 200 && $json.body?.status === 'sent' ? 'sent' : 'failed' }}",
+              "rightValue": "sent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2384,
+        448
+      ],
+      "id": "c8d41929-8a72-485f-a18c-a7d94d6ea36c",
+      "name": "Delivered?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2608,
+        352
+      ],
+      "id": "0c8b0b11-0130-4cdc-ac48-4ec283cc5c70",
+      "name": "Naru Notified"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 나루 전달 실패 이유를 붙여 Slack에 직접 보낼 문구를 만든다 (항목마다 실행).\nconst c = $('Conflict Found').item.json;\nconst r = $input.item.json;\nlet reason;\nif (typeof r.statusCode !== 'number') {\n  reason = 'naru-exec 연결 실패';\n} else {\n  const code = typeof r.body?.error?.code === 'string' ? r.body.error.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) : '';\n  reason = `naru-exec ${r.statusCode}${code ? ` ${code}` : ''}`;\n}\nreturn { json: { text: String(c.failText).replace('{reason}', reason) } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2608,
+        544
+      ],
+      "id": "8fc984c3-4752-40e5-be20-188460550882",
+      "name": "Delivery Failed Text"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "<notify-slack 워크플로 id>",
+          "mode": "list",
+          "cachedResultName": "notify-slack"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2832,
+        544
+      ],
+      "id": "15101ef0-e91c-41cb-8395-32e4d60136cb",
+      "name": "Alert Delivery Failed"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "<notify-slack 워크플로 id>",
+          "mode": "list",
+          "cachedResultName": "notify-slack"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.alertText }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2160,
+        736
+      ],
+      "id": "1879c15b-5325-4a54-bf17-270950f9c435",
+      "name": "Alert Conflict"
     }
   ],
   "pinData": {},
@@ -284,6 +491,75 @@
           },
           {
             "node": "Conflict Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conflict Found": {
+      "main": [
+        [
+          {
+            "node": "Has Movable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Movable?": {
+      "main": [
+        [
+          {
+            "node": "Notify Naru",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Naru": {
+      "main": [
+        [
+          {
+            "node": "Delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivered?": {
+      "main": [
+        [
+          {
+            "node": "Naru Notified",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delivery Failed Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery Failed Text": {
+      "main": [
+        [
+          {
+            "node": "Alert Delivery Failed",
             "type": "main",
             "index": 0
           }

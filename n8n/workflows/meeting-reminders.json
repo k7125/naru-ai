@@ -1,0 +1,193 @@
+{
+  "name": "meeting-reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "* * * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "727b8f36-1017-40ec-8c39-fb0a4353bef2",
+      "name": "Every Minute"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1분마다: 지금부터 10분 뒤에 시작하는 1분 구간을 정한다.\n// 지금 시각을 분 단위로 반올림해서, 실행이 몇 초 늦거나 빨라도 구간이 빈틈·겹침 없이 이어진다.\nconst LEAD_MIN = 10;\nconst MINUTE = 60 * 1000;\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst local = ms => new Date(ms + KST_MS).toISOString().slice(0, 16);\nconst iso = ms => `${local(ms)}:00+09:00`;\n\nconst from = Math.round(Date.now() / MINUTE) * MINUTE + LEAD_MIN * MINUTE;\nconst to = from + MINUTE;\nreturn [{ json: { leadMinutes: LEAD_MIN, timeMin: iso(from), timeMax: iso(to) } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "f79cc58d-9caf-4c4c-83ef-d56aaaff3ef3",
+      "name": "Reminder Window"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "나루 데모"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "6e6d4532-d3e4-4831-b327-9e6c043a9787",
+      "name": "Get Upcoming Events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "xPqeCYb7ZllAEdsH",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 구간 안에 시작하는 회의를 골라 Slack 알림 문구 하나를 만든다. 없으면 여기서 끝난다.\n// 시간을 막는 일정만: 취소·종일·한가함·내가 거절한 일정은 알리지 않는다.\n// [나루] 일정(나루가 잡은 작업 시간)은 회의가 아니라서 알리지 않는다. 알리려면 INCLUDE_NARU = true.\nconst INCLUDE_NARU = false;\nconst MAX_TITLE = 80;\nconst MAX_EVENTS = 5;\n\nconst w = $('Reminder Window').first().json;\nconst from = Date.parse(w.timeMin);\nconst to = Date.parse(w.timeMax);\nconst KST_MS = 9 * 60 * 60 * 1000;\nconst hm = ms => new Date(ms + KST_MS).toISOString().slice(11, 16);\n\n// 제목·장소는 외부 데이터다. 제어 문자를 지우고 Slack 특수 문자(&, <, >)를 바꾸고 길이를 자른다.\nconst clean = s => {\n  const t = String(s ?? '')\n    .replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  const chars = [...t];\n  const cut = chars.length > MAX_TITLE ? `${chars.slice(0, MAX_TITLE - 1).join('')}…` : t;\n  return cut.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n};\n\nconst blocks = e =>\n  e && typeof e.id === 'string' &&\n  e.status !== 'cancelled' &&\n  typeof e.start?.dateTime === 'string' && typeof e.end?.dateTime === 'string' &&\n  e.transparency !== 'transparent' &&\n  !(Array.isArray(e.attendees) && e.attendees.some(a => a?.self && a.responseStatus === 'declined'));\n\nconst upcoming = $input.all()\n  .map(item => item.json)\n  .filter(blocks)\n  .filter(e => INCLUDE_NARU || e.extendedProperties?.private?.naru !== '1')\n  .map(e => ({ e, s: Date.parse(e.start.dateTime), t: Date.parse(e.end.dateTime) }))\n  .filter(({ s, t }) => !Number.isNaN(s) && !Number.isNaN(t) && s >= from && s < to)\n  .filter(({ e }, i, all) => all.findIndex(x => x.e.id === e.id) === i) // 같은 일정은 한 번만\n  .sort((a, b) => a.s - b.s);\n\nif (upcoming.length === 0) {\n  return [];\n}\n\nconst one = ({ e, s, t }) => {\n  const title = clean(e.summary) || '(제목 없음)';\n  const place = clean(e.location);\n  return { title, time: `${hm(s)}–${hm(t)}`, place };\n};\nconst items = upcoming.slice(0, MAX_EVENTS).map(one);\n\nlet text;\nif (items.length === 1) {\n  const x = items[0];\n  text = `⏰ ${w.leadMinutes}분 뒤 *${x.title}* (${x.time})가 있습니다.${x.place ? `\\n장소: ${x.place}` : ''}`;\n} else {\n  text = [`⏰ ${w.leadMinutes}분 뒤 회의 ${upcoming.length}개`,\n    ...items.map(x => `• ${x.time} *${x.title}*${x.place ? ` (${x.place})` : ''}`)].join('\\n');\n}\nreturn [{ json: { text, count: upcoming.length } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "4dd7a445-961a-4991-90f1-17b3b7c4d247",
+      "name": "Build Reminder"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "<notify-slack 워크플로 id>",
+          "mode": "list",
+          "cachedResultName": "notify-slack"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "={{ $json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "8ee72606-a818-467e-88c7-432f668eb7e8",
+      "name": "Send Reminder"
+    },
+    {
+      "parameters": {
+        "content": "## meeting-reminders (11/24)\n1분마다 10분 뒤에 시작하는 회의를 찾아 나루 DM에 알린다 (n8n이 직접, 나루를 거치지 않음).\n\n- 나루 데모 캘린더만, 읽기만\n- 취소·종일·한가함·거절한 일정, [나루] 일정은 알리지 않음 (Build Reminder의 INCLUDE_NARU)\n- 성공한 실행은 기록하지 않음 (1분마다라서). 오류는 기록되고 error-alert가 알림\n\n자세한 내용: docs/conflict-watch.md",
+        "height": 300,
+        "width": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        192
+      ],
+      "id": "e1f5a711-be7a-4182-b6b9-b02940a95d7c",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Reminder Window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder Window": {
+      "main": [
+        [
+          {
+            "node": "Get Upcoming Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Upcoming Events": {
+      "main": [
+        [
+          {
+            "node": "Build Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataSuccessExecution": "none"
+  },
+  "tags": []
+}

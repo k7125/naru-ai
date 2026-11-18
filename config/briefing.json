@@ -10,7 +10,8 @@
   },
   "files": [
     { "src": "data/mock/menu/weekly-menu.png", "dest": "briefing/weekly-menu.png" },
-    { "src": "naru/briefing/morning-briefing.md", "dest": "briefing/morning-briefing.md", "template": true }
+    { "src": "naru/briefing/morning-briefing.md", "dest": "briefing/morning-briefing.md", "template": true },
+    { "src": "naru/conflict/reschedule.md", "dest": "conflict/reschedule.md" }
   ],
   "standingInstructions": {
     "src": "naru/standing-instructions.md",

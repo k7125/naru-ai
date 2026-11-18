@@ -200,6 +200,12 @@ test('워크플로: 두 트리거가 1분마다 나루 데모만 보고, 노드�
   assert.deepEqual(next('Get Day Events'), ['Find Conflicts']);
   assert.deepEqual(next('Find Conflicts'), ['Not Notified Yet']);
   assert.deepEqual(next('Not Notified Yet'), ['Remember Conflict', 'Conflict Found']);
+  // 11/24: 옮길 [나루] 일정이 있으면 나루에게, 없으면 Slack 알림만, 전달 실패도 Slack에 직접
+  assert.deepEqual(next('Conflict Found'), ['Has Movable?']);
+  assert.deepEqual(wf.connections['Has Movable?'].main.map((o: any[]) => o.map((c) => c.node)), [['Notify Naru'], ['Alert Conflict']]);
+  assert.deepEqual(next('Notify Naru'), ['Delivered?']);
+  assert.deepEqual(wf.connections['Delivered?'].main.map((o: any[]) => o.map((c) => c.node)), [['Naru Notified'], ['Delivery Failed Text']]);
+  assert.deepEqual(next('Delivery Failed Text'), ['Alert Delivery Failed']);
   // 이미 알린 겹침: 데이터 테이블 naru_conflicts의 key 열로 거르고, 새 겹침은 key를 넣는다
   const nn = byName['Not Notified Yet'];
   const rc = byName['Remember Conflict'];
@@ -214,6 +220,16 @@ test('워크플로: 두 트리거가 1분마다 나루 데모만 보고, 노드�
   assert.equal(rc.parameters.resource ?? 'row', 'row');
   assert.equal(nn.parameters.resource ?? 'row', 'row');
   assert.deepEqual(rc.parameters.columns.value, { key: '={{ $json.key }}' });
-  // 이 워크플로는 읽기만 한다 (일정 변경은 11/24 승인 후)
-  assert.ok(!(wf.nodes as any[]).some((n) => n.type === 'n8n-nodes-base.httpRequest' || (n.type === 'n8n-nodes-base.googleCalendar' && n.parameters.operation !== 'getAll')));
+  // 이 워크플로는 캘린더를 읽기만 한다 (옮기기는 나루가 승인 받은 뒤 move_event로).
+  // HTTP 요청은 naru-exec notify_conflict 하나뿐이다.
+  assert.ok(!(wf.nodes as any[]).some((n) => n.type === 'n8n-nodes-base.googleCalendar' && n.parameters.operation !== 'getAll'));
+  const http = (wf.nodes as any[]).filter((n) => n.type === 'n8n-nodes-base.httpRequest');
+  assert.deepEqual(http.map((n) => [n.name, n.parameters.method, n.parameters.url]), [
+    ['Notify Naru', 'POST', 'http://host.docker.internal:8790/actions/notify_conflict'],
+  ]);
+  assert.equal(http[0].parameters.genericAuthType, 'httpBearerAuth');
+  for (const n of ['Alert Conflict', 'Alert Delivery Failed']) {
+    assert.equal(byName[n].type, 'n8n-nodes-base.executeWorkflow');
+    assert.equal(byName[n].parameters.workflowId.cachedResultName, 'notify-slack');
+  }
 });

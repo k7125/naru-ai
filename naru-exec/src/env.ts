@@ -21,3 +21,10 @@ export function portFromEnv(env: NodeJS.ProcessEnv = process.env): number {
   }
   return port;
 }
+
+/** notify_conflict 설정 파일 경로. 없으면 undefined (notify_conflict만 503, sync_repos는 그대로 동작) */
+export function notifyConfigPathFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const value = env.NARU_EXEC_NOTIFY_CONFIG;
+  if (!value) return undefined;
+  return path.resolve(PACKAGE_DIR, value);
+}
