@@ -359,7 +359,8 @@ test('mcp_naru: move_event 도구와 find_free_slots excludeEventId', async () =
   const mv = byName['move_event'];
   assert.equal(mv.type, '@n8n/n8n-nodes-langchain.toolWorkflow');
   assert.equal(mv.parameters.workflowId.cachedResultName, 'tool-move_event');
-  assert.deepEqual(Object.keys(mv.parameters.workflowInputs.value), ['eventId', 'start', 'end']);
+  // 순서는 n8n UI에서 노드를 만든 방법에 따라 다르다 (create_event 복제 → start, end, eventId)
+  assert.deepEqual(Object.keys(mv.parameters.workflowInputs.value).sort(), ['end', 'eventId', 'start']);
   assert.match(mv.parameters.description, /승인한 뒤에만/);
   assert.deepEqual(wf.connections['move_event'].ai_tool[0][0].node, 'MCP Server Trigger');
   const f = byName['find_free_slots'].parameters;
