@@ -9,7 +9,7 @@
         0,
         0
       ],
-      "id": "3971d159-a378-4c60-b746-8e881cf65b2d",
+      "id": "4eacf0d9-6923-445a-88f9-d938aed6ccb1",
       "name": "Error Trigger"
     },
     {
@@ -22,15 +22,16 @@
         224,
         0
       ],
-      "id": "76ef22e6-5e35-4067-8052-d5cc214e9926",
+      "id": "0568c418-3bdb-4548-adbb-4af824113284",
       "name": "Build Error Alert"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "<notify-slack 워크플로 id>",
+          "value": "VhYtOoZAIvOav0jh",
           "mode": "list",
+          "cachedResultUrl": "/workflow/VhYtOoZAIvOav0jh",
           "cachedResultName": "notify-slack"
         },
         "workflowInputs": {
@@ -62,7 +63,7 @@
         448,
         0
       ],
-      "id": "c02c4139-b6bb-4b1f-b628-377c8f6f5afd",
+      "id": "ab830d3d-d2d2-4c7c-95f0-129b31f2c45b",
       "name": "Send Error Alert"
     },
     {
@@ -77,7 +78,7 @@
         224,
         192
       ],
-      "id": "fbf29b24-9229-4f91-8320-b3cc57f00ca1",
+      "id": "b355c74c-bf5b-49e3-aeb3-b8527bc60c19",
       "name": "Sticky Note"
     }
   ],
@@ -106,10 +107,16 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
+  "versionId": "6b3a23dc-6862-4c82-adcb-13da895ace55",
+  "meta": {
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "odMTQgdXpOgXHRRm",
   "tags": []
 }

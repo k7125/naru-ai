@@ -22,10 +22,10 @@
       "type": "n8n-nodes-base.googleCalendarTrigger",
       "typeVersion": 1,
       "position": [
-        592,
-        368
+        1456,
+        416
       ],
-      "id": "97f4c654-4a95-479a-a45e-8ffbd0564aed",
+      "id": "9be285e2-bd86-4c2b-a544-c5d1daae04d3",
       "name": "Event Created",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -55,10 +55,10 @@
       "type": "n8n-nodes-base.googleCalendarTrigger",
       "typeVersion": 1,
       "position": [
-        592,
-        560
+        1456,
+        608
       ],
-      "id": "2845b69b-a690-4e70-9919-bf0d8d68d292",
+      "id": "c262543f-75fa-45bb-b0dc-85dbe8539be3",
       "name": "Event Updated",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -74,10 +74,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        816,
-        464
+        1680,
+        512
       ],
-      "id": "660227c0-63fe-424d-800f-f3a7e62041ed",
+      "id": "31df6654-3882-4f9c-a881-699342dc6721",
       "name": "Pick Changed Events"
     },
     {
@@ -100,10 +100,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        1040,
-        464
+        1904,
+        512
       ],
-      "id": "aa81e067-24db-4563-8a54-393b986601c5",
+      "id": "fe73a662-c277-4fc3-8869-4d2573b3d578",
       "name": "Get Day Events",
       "alwaysOutputData": true,
       "credentials": {
@@ -120,10 +120,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1264,
-        464
+        2128,
+        512
       ],
-      "id": "ad4ad780-c195-4e37-aa71-304eba53e6f6",
+      "id": "53af1747-3f51-4d41-a45f-3209ee894485",
       "name": "Find Conflicts"
     },
     {
@@ -146,10 +146,10 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1488,
-        464
+        2352,
+        512
       ],
-      "id": "6f92d08b-840e-4fd3-9191-02169388f416",
+      "id": "834817e1-07db-4039-ae13-1de109725c32",
       "name": "Not Notified Yet"
     },
     {
@@ -184,10 +184,10 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1712,
-        336
+        2576,
+        384
       ],
-      "id": "f6f59990-7d31-490e-aab3-438ef49f3a28",
+      "id": "a9f3fa56-32fc-4db5-b623-ce9737a90e6d",
       "name": "Remember Conflict"
     },
     {
@@ -199,10 +199,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        816,
-        640
+        1680,
+        688
       ],
-      "id": "d3bafe5d-1a06-421e-b152-fa6f9147360e",
+      "id": "64eb6899-ec32-4e5f-a501-6e3c751bf714",
       "name": "Sticky Note"
     },
     {
@@ -212,10 +212,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1712,
-        544
+        2576,
+        592
       ],
-      "id": "a393261f-ac25-49bc-825a-c55c577cfcde",
+      "id": "9a304c69-cf2b-492c-bdc4-6a60057e957c",
       "name": "Conflict Found"
     },
     {
@@ -245,10 +245,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1936,
-        544
+        2800,
+        592
       ],
-      "id": "c54d444b-a11f-4587-8228-25ea1d3674ef",
+      "id": "a3200ee9-a9f6-4380-ba4e-ca470763f3e1",
       "name": "Has Movable?"
     },
     {
@@ -273,18 +273,18 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2160,
-        448
+        3024,
+        496
       ],
-      "id": "19dd7d53-43d5-42e0-b598-729a569d8038",
+      "id": "a3eb05eb-9a89-4414-9254-45ee90cd6279",
       "name": "Notify Naru",
-      "onError": "continueRegularOutput",
       "credentials": {
         "httpBearerAuth": {
           "id": "uW6y6Ut6NyBQi7Lf",
           "name": "naru-exec-bearer"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -313,10 +313,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2384,
-        448
+        3248,
+        496
       ],
-      "id": "c8d41929-8a72-485f-a18c-a7d94d6ea36c",
+      "id": "7c8fc835-23eb-49d8-9c2f-6423064dea5c",
       "name": "Delivered?"
     },
     {
@@ -324,32 +324,33 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        2608,
-        352
+        3472,
+        400
       ],
-      "id": "0c8b0b11-0130-4cdc-ac48-4ec283cc5c70",
+      "id": "3817e5c6-0c50-4525-be88-922980c49485",
       "name": "Naru Notified"
     },
     {
       "parameters": {
-        "jsCode": "// 나루 전달 실패 이유를 붙여 Slack에 직접 보낼 문구를 만든다 (항목마다 실행).\nconst c = $('Conflict Found').item.json;\nconst r = $input.item.json;\nlet reason;\nif (typeof r.statusCode !== 'number') {\n  reason = 'naru-exec 연결 실패';\n} else {\n  const code = typeof r.body?.error?.code === 'string' ? r.body.error.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) : '';\n  reason = `naru-exec ${r.statusCode}${code ? ` ${code}` : ''}`;\n}\nreturn { json: { text: String(c.failText).replace('{reason}', reason) } };\n",
-        "mode": "runOnceForEachItem"
+        "mode": "runOnceForEachItem",
+        "jsCode": "// 나루 전달 실패 이유를 붙여 Slack에 직접 보낼 문구를 만든다 (항목마다 실행).\nconst c = $('Conflict Found').item.json;\nconst r = $input.item.json;\nlet reason;\nif (typeof r.statusCode !== 'number') {\n  reason = 'naru-exec 연결 실패';\n} else {\n  const code = typeof r.body?.error?.code === 'string' ? r.body.error.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) : '';\n  reason = `naru-exec ${r.statusCode}${code ? ` ${code}` : ''}`;\n}\nreturn { json: { text: String(c.failText).replace('{reason}', reason) } };\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2608,
-        544
+        3472,
+        592
       ],
-      "id": "8fc984c3-4752-40e5-be20-188460550882",
+      "id": "3a307388-b6f9-41b4-abc4-31356fdb7df9",
       "name": "Delivery Failed Text"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "<notify-slack 워크플로 id>",
+          "value": "VhYtOoZAIvOav0jh",
           "mode": "list",
+          "cachedResultUrl": "/workflow/VhYtOoZAIvOav0jh",
           "cachedResultName": "notify-slack"
         },
         "workflowInputs": {
@@ -378,18 +379,19 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        2832,
-        544
+        3696,
+        592
       ],
-      "id": "15101ef0-e91c-41cb-8395-32e4d60136cb",
+      "id": "845c4517-52a8-4b95-be33-7e453345fed2",
       "name": "Alert Delivery Failed"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "<notify-slack 워크플로 id>",
+          "value": "VhYtOoZAIvOav0jh",
           "mode": "list",
+          "cachedResultUrl": "/workflow/VhYtOoZAIvOav0jh",
           "cachedResultName": "notify-slack"
         },
         "workflowInputs": {
@@ -418,10 +420,10 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        2160,
-        736
+        3024,
+        784
       ],
-      "id": "1879c15b-5325-4a54-bf17-270950f9c435",
+      "id": "68a7ab82-3e77-47aa-a79b-f97e9936c00a",
       "name": "Alert Conflict"
     }
   ],
@@ -571,9 +573,13 @@
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "odMTQgdXpOgXHRRm",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
   },
-  "versionId": "75dffaff-0416-4cf5-b21c-2b9dcb972c44",
+  "versionId": "f26958ba-7177-49be-8a6a-b916d8d497ae",
   "meta": {
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
   },

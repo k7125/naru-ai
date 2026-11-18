@@ -18,7 +18,7 @@
         0,
         0
       ],
-      "id": "727b8f36-1017-40ec-8c39-fb0a4353bef2",
+      "id": "09d35ded-fa34-479d-a155-6ff11c622487",
       "name": "Every Minute"
     },
     {
@@ -31,7 +31,7 @@
         224,
         0
       ],
-      "id": "f79cc58d-9caf-4c4c-83ef-d56aaaff3ef3",
+      "id": "8118fd04-4753-49c8-9c2e-5e48f563ad86",
       "name": "Reminder Window"
     },
     {
@@ -57,7 +57,7 @@
         448,
         0
       ],
-      "id": "6e6d4532-d3e4-4831-b327-9e6c043a9787",
+      "id": "8ef9e15e-1042-4d37-a1e6-b500692a21dc",
       "name": "Get Upcoming Events",
       "alwaysOutputData": true,
       "credentials": {
@@ -77,15 +77,16 @@
         672,
         0
       ],
-      "id": "4dd7a445-961a-4991-90f1-17b3b7c4d247",
+      "id": "266272ea-fea8-4583-a017-bccd05ffca9b",
       "name": "Build Reminder"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "<notify-slack 워크플로 id>",
+          "value": "VhYtOoZAIvOav0jh",
           "mode": "list",
+          "cachedResultUrl": "/workflow/VhYtOoZAIvOav0jh",
           "cachedResultName": "notify-slack"
         },
         "workflowInputs": {
@@ -117,7 +118,7 @@
         896,
         0
       ],
-      "id": "8ee72606-a818-467e-88c7-432f668eb7e8",
+      "id": "a40dd2a5-595b-4b80-80b6-9eba2d5d7cac",
       "name": "Send Reminder"
     },
     {
@@ -132,7 +133,7 @@
         224,
         192
       ],
-      "id": "e1f5a711-be7a-4182-b6b9-b02940a95d7c",
+      "id": "9d40f0e3-9da5-48b4-b63a-bb6c12e9bbbd",
       "name": "Sticky Note"
     }
   ],
@@ -183,11 +184,21 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "saveDataSuccessExecution": "none"
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "odMTQgdXpOgXHRRm",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
   },
+  "versionId": "361d5408-c0d8-4966-b5fe-c1d6dd219cb8",
+  "meta": {
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "b4q8NrGLHP3F7poa",
   "tags": []
 }

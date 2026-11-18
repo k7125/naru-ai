@@ -17,7 +17,7 @@
         0,
         0
       ],
-      "id": "1176c08b-8a01-47ba-bc07-8ed45abda26c",
+      "id": "0efd5487-11b8-417d-a910-7610ba8c8b5d",
       "name": "When Executed by Another Workflow"
     },
     {
@@ -30,7 +30,7 @@
         224,
         0
       ],
-      "id": "a5f12544-fbe8-4c3f-aedf-d74b23ecb294",
+      "id": "79a193bf-d7ae-4e44-ad60-0b9b0c50b0d9",
       "name": "Check Text"
     },
     {
@@ -38,7 +38,7 @@
         "select": "user",
         "user": {
           "__rl": true,
-          "value": "<내 Slack 사용자 ID>",
+          "value": "U0CG6C8LUD7",
           "mode": "id"
         },
         "text": "={{ $json.text }}",
@@ -52,9 +52,15 @@
         448,
         0
       ],
-      "id": "e1d3d439-fef3-4256-bfb2-40d003e80b66",
+      "id": "bebad2dd-ec78-4d2e-8856-af703c3ffd3b",
       "name": "Send to Naru DM",
-      "webhookId": "7c1629c6-8638-455b-aa07-b3766d56d707"
+      "webhookId": "7c1629c6-8638-455b-aa07-b3766d56d707",
+      "credentials": {
+        "slackApi": {
+          "id": "XoZ0SwwuJZIjXIGe",
+          "name": "naru-slack-bot"
+        }
+      }
     },
     {
       "parameters": {
@@ -66,7 +72,7 @@
         672,
         0
       ],
-      "id": "189d4a9d-16ec-4531-abf9-634e1b782328",
+      "id": "82f6ada9-fd90-4674-ab5f-c81362c5788c",
       "name": "Done"
     },
     {
@@ -81,7 +87,7 @@
         224,
         192
       ],
-      "id": "ac780d87-16f2-4a40-9776-c0cae3b618e6",
+      "id": "36466fed-dab5-4553-aa18-f978125bc630",
       "name": "Sticky Note"
     }
   ],
@@ -121,10 +127,17 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
+  "versionId": "295cced0-6e37-4e2e-ae6d-bbd090a51240",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
+  },
+  "nodeGroups": [],
+  "id": "VhYtOoZAIvOav0jh",
   "tags": []
 }
