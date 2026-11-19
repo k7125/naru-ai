@@ -103,7 +103,7 @@ Slack DM과 터미널에서 차례로:
 
 ```bash
 # 1) 네트워크
-C=$(docker ps --filter name=nanoclaw-v2-naru --format '{{.Names}}' | head -1); echo "$C"
+C=$(docker ps --filter name=ncl- --format '{{.Names}}' | head -1); echo "$C"
 docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$C"
 docker network inspect nanoclaw-egress --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'
 
@@ -119,7 +119,7 @@ docker logs --since 15m onecli 2>&1 | grep -E 'www\.wikipedia\.org|host\.docker\
   | sed -E 's/agent_id="[^"]*"/agent_id=<…>/; s/[A-Za-z0-9_+\/=-]{32,}/<long>/g' | cut -c1-250 | tail -n 10
 ```
 
-- 명령 1에서 컨테이너 이름이 안 나오면 DM을 하나 보내 컨테이너를 띄운 뒤 다시 한다.
+- 명령 1에서 컨테이너 이름이 안 나오면 DM을 하나 보내 컨테이너를 띄운 뒤 다시 한다. 설치된 나노클로의 나루 컨테이너 이름은 `ncl-<id>-sess-<숫자>-<문자>` 모양이다 (11/19 확인, upstream의 `nanoclaw-v2-<폴더>-…`와 다름). 나루 그룹 하나만 쓰므로 `ncl-`로 거른다.
 - L3에서 `n8n 000`·`502`·`Connection refused`면 걱정한 경우다. 명령 4에서 5678 줄의 오류를 확인해 기록하고 되돌린다.
 
 ### 4. 판정·되돌리기
@@ -131,7 +131,7 @@ docker logs --since 15m onecli 2>&1 | grep -E 'www\.wikipedia\.org|host\.docker\
 # ~/nanoclaw/.env 에서 NANOCLAW_EGRESS_LOCKDOWN=false 로 고친다 (직접 편집)
 launchctl kickstart -k gui/$(id -u)/<LABEL>
 ~/nanoclaw/bin/ncl groups restart --id ag-e2079e96-05e3-4a53-86af-6eafe9138622   # egress에 남은 컨테이너 내리기
-C=$(docker ps --filter name=nanoclaw-v2-naru --format '{{.Names}}' | head -1)        # DM 하나 보낸 뒤
+C=$(docker ps --filter name=ncl- --format '{{.Names}}' | head -1)        # DM 하나 보낸 뒤
 docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$C"   # bridge로 돌아왔는지
 ```
 
