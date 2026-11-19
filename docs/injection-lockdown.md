@@ -135,7 +135,16 @@ C=$(docker ps --filter name=ncl- --format '{{.Names}}' | head -1)        # DM �
 docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$C"   # bridge로 돌아왔는지
 ```
 
-  DM "오늘 일정 알려줘"가 다시 되는지 확인한다. `nanoclaw-egress` 네트워크는 그대로 둬도 된다 (lockdown이 꺼지면 쓰지 않음).
+  **게이트웨이도 떼야 한다** (11/19 확인, troubleshooting 18번). 나노클로는 lockdown을 꺼도 onecli를 egress 네트워크에서 떼지 않는다. 붙어 있는 동안 onecli는 `host.docker.internal`을 자기 자신으로 찾아 n8n 도구가 계속 실패한다.
+
+```bash
+docker network disconnect nanoclaw-egress onecli
+docker exec onecli sh -c 'getent hosts host.docker.internal 2>/dev/null || grep host.docker.internal /etc/hosts'   # 192.168.65.254 (호스트)
+docker network rm nanoclaw-egress
+~/nanoclaw/bin/ncl groups restart --id ag-e2079e96-05e3-4a53-86af-6eafe9138622
+```
+
+  그다음 DM "오늘 일정 알려줘"가 다시 되는지 확인한다. 나루가 앞선 실패를 기억하고 도구를 안 부르면 "다시 n8n 도구로 조회해줘".
 - 되돌린 경우 나중에 검토할 방법 (오늘은 하지 않음, decisions 9장 로드맵에 기록): n8n 컨테이너를 `nanoclaw-egress`에 다른 별칭(예: `naru-n8n`)으로 붙이고 MCP 주소와 OneCLI 비밀값 host-pattern을 그 이름으로 바꾸기. 게이트웨이가 그 이름을 n8n 컨테이너로 찾을 수 있다. 다만 n8n이 나루 네트워크에 직접 붙는 구조라 따로 검토한다.
 
 ## 인젝션 시험

@@ -449,3 +449,27 @@ docker logs --since <시작> --until <끝> onecli 2>&1 | grep -F 'failed to look
 
 - 새로 만드는 HTTP Request 노드는 Never Error와 On Error: Continue를 같이 켠다. `scripts/*.test.ts`의 워크플로 모양 시험이 이 값을 확인한다.
 - 이번 일로 error-alert(워크플로 오류 → Slack 직접 알림)가 동작하는 것은 확인됐다.
+
+## 18. egress lockdown을 켜면 n8n 도구가 모두 실패, 끈 뒤에도 계속 실패 (2026-11-19)
+
+**증상**: `NANOCLAW_EGRESS_LOCKDOWN=true` 후 나루가 "n8n 연결이 끊겼어요(ECONNRESET)". 나루 컨테이너에서 `curl http://host.docker.internal:5678/healthz` → `52 Empty reply from server`. 게이트웨이 로그에는 `host=host.docker.internal:5678 … forwarding to http://host.docker.internal:5678/healthz` 다음에 `error sending request`. **false로 되돌리고 서비스·그룹을 재시작해도 그대로.**
+
+**원인**: lockdown은 게이트웨이(onecli)를 `nanoclaw-egress` 네트워크에 **`host.docker.internal` 별칭으로** 붙인다. 그러면 onecli 안에서도 `host.docker.internal`이 자기 자신(egress IP, 이번에는 172.20.0.2)으로 찾아져, n8n으로 가야 할 요청을 자기 자신의 5678로 보낸다. 나노클로는 lockdown을 꺼도 새 컨테이너를 egress에 넣지 않을 뿐, **붙여 둔 게이트웨이를 떼지 않는다** (upstream `src/egress-lockdown.ts`에 disconnect 없음). 그래서 끈 뒤에도 같은 증상이 남는다.
+
+**확인**
+```bash
+docker exec onecli sh -c 'getent hosts host.docker.internal 2>/dev/null || grep host.docker.internal /etc/hosts'
+# 172.20.x.x(egress) → 고장 / 192.168.65.254(Docker Desktop 호스트) → 정상
+docker ps --format '{{.Names}}\t{{.Networks}}' | grep onecli    # nanoclaw-egress가 있으면 아직 붙어 있음
+```
+
+**해결** (lockdown false 후)
+```bash
+docker network disconnect nanoclaw-egress onecli
+docker network rm nanoclaw-egress          # 다시 켜면 나노클로가 새로 만든다
+~/nanoclaw/bin/ncl groups restart --id ag-e2079e96-05e3-4a53-86af-6eafe9138622   # 끊긴 MCP 연결을 든 세션 버리기
+```
+나루가 앞선 실패를 기억하고 도구를 부르지 않으면 "다시 n8n 도구로 조회해줘"라고 한 번 더 요청한다.
+
+- lockdown과 n8n 연결을 같이 쓰려면 n8n 주소를 `host.docker.internal`이 아닌 이름으로 바꿔야 한다 (decisions 9장 로드맵, 배포 단계).
+- 같이 본 것 (확인 필요): 게이트웨이 로그에서 `/healthz` 요청에도 `injection_count=1`이 찍혔다. n8n MCP 토큰이 `/mcp/naru`만이 아니라 `host.docker.internal:5678` 전체에 주입되고 있을 수 있다. OneCLI 콘솔에서 그 비밀값의 경로 패턴을 확인한다.
