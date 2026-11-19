@@ -1,0 +1,28 @@
+{
+  "about": "회의 다이어트 시연용 가짜 회의 (11/26). n8n seed-meetings가 실행한 주의 월요일 바로 앞 weeks주에 채운다. week는 그 기준 주에서 몇 주 전인지(-1 = 지난주). 형식은 data/mock/README.md",
+  "weeks": 4,
+  "series": [
+    { "title": "데일리 스탠드업", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:30", "minutes": 15 },
+    { "title": "주간 플랫폼 회의", "days": ["mon"], "start": "16:00", "minutes": 60 },
+    { "title": "결제팀 주간 회의", "days": ["tue"], "start": "10:00", "minutes": 60 },
+    { "title": "코드 리뷰 싱크", "days": ["wed"], "start": "17:00", "minutes": 30 },
+    { "title": "아키텍처 리뷰", "days": ["thu"], "start": "14:00", "minutes": 60 },
+    { "title": "장애 대응 정례 점검", "days": ["fri"], "start": "10:00", "minutes": 30 },
+    { "title": "스프린트 계획", "days": ["wed"], "start": "14:00", "minutes": 90, "weeks": [-4, -2] },
+    { "title": "팀장 1:1", "days": ["thu"], "start": "11:00", "minutes": 30, "weeks": [-4, -2] },
+    { "title": "스프린트 회고", "days": ["fri"], "start": "16:00", "minutes": 60, "weeks": [-3, -1] }
+  ],
+  "oneOffs": [
+    { "week": -4, "day": "tue", "title": "결제 화면 기획 리뷰", "start": "15:00", "minutes": 60 },
+    { "week": -3, "day": "tue", "title": "신규 결제 수단 킥오프", "start": "14:00", "minutes": 60 },
+    { "week": -3, "day": "thu", "title": "PG사 연동 미팅", "start": "16:00", "minutes": 60 },
+    { "week": -2, "day": "mon", "title": "결제 장애 원인 공유", "start": "11:00", "minutes": 60 },
+    { "week": -2, "day": "tue", "title": "QA 일정 조율", "start": "15:00", "minutes": 30 },
+    { "week": -2, "day": "fri", "title": "보안 점검 설명회", "start": "14:00", "minutes": 60 },
+    { "week": -1, "day": "mon", "title": "쿠폰 정책 논의", "start": "14:00", "minutes": 60 },
+    { "week": -1, "day": "tue", "title": "배포 일정 점검", "start": "16:00", "minutes": 30 },
+    { "week": -1, "day": "wed", "title": "데이터 이관 회의", "start": "10:30", "minutes": 60 },
+    { "week": -1, "day": "thu", "title": "신규 결제 수단 중간 점검", "start": "16:00", "minutes": 60 },
+    { "week": -1, "day": "fri", "title": "채용 면접", "start": "13:00", "minutes": 60 }
+  ]
+}

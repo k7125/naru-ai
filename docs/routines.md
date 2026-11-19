@@ -14,12 +14,13 @@
   → 나루: ncl tasks create --name "routine weekly-preview" --recurrence "0 17 * * 5" --prompt "<작업 지시>"
   → 나루: 작업 id, 다음 실행 시각, "지금 한 번 실행해 볼까요?"
 금요일 17:00 (또는 "지금 한 번 실행해줘" → ncl tasks run)
-  → 작업 세션이 작업 지시대로 get_today_events를 다음 주 월~금 날짜마다 불러 정리 → Slack DM
+  → 작업 세션이 작업 지시대로 get_events_range를 다음 주 월~금으로 한 번 불러 정리 → Slack DM
+    (11/20 get_events_range 추가 전에 만든 루틴은 get_today_events를 날짜마다 부른다. 그대로 동작한다)
 ```
 
 - **승인**: 나노클로는 에이전트가 자기 그룹의 `ncl tasks`를 승인 카드 없이 다룰 수 있게 한다 (upstream `cli.instructions.md`). 그래서 "보여 주고 바로 그 질문에 동의한 경우만 만든다"를 상시 지시로 지킨다. 일정 등록(create_event)과 같은 방식이다.
 - **작업 세션은 대화를 모른다**: 예약 작업은 따로 떨어진 세션에서 돈다. 그래서 작업 지시에 기준 날짜 계산법, 쓸 도구, 보낼 곳(`slack-mg-17944`), 형식, 하지 말 것을 모두 적게 한다. 보낼 곳은 sync가 `{{DESTINATION}}` 자리에 config/briefing.json의 값을 넣는다.
-- **루틴이 할 수 있는 것**: 읽기 도구만(get_today_events, find_free_slots, get_mails, get_weather, get_news, 부탁하면 sync_repos). 등록·이동(create_event, move_event)과 루틴 만들기·바꾸기는 작업 세션에서 하지 않는다 (작업 세션 안에는 승인할 사람이 없다).
+- **루틴이 할 수 있는 것**: 읽기 도구만(get_today_events, get_events_range, find_free_slots, get_mails, get_weather, get_news, 부탁하면 sync_repos). 등록·이동(create_event, move_event)과 루틴 만들기·바꾸기는 작업 세션에서 하지 않는다 (작업 세션 안에는 승인할 사람이 없다).
 - **시각**: cron은 그룹 시간대(한국 시간)로 해석된다. 아침 브리핑 `30 8 * * 1-5`가 08:30에 도는 것과 같다. 1시간보다 짧은 간격은 만들지 않는다 (나노클로도 하루 실행 횟수 상한이 있다).
 - **바꾸기**: `ncl tasks update --recurrence`만으로는 다음 실행 시각이 다시 계산되지 않는다 (11/15 확인, morning-briefing.md). 그래서 시각을 바꿀 때는 `--process-after`도 함께 넣게 했다.
 - **이름**: `routine <영문 짧은 이름>` → id가 `routine-weekly-preview-xxxx`처럼 된다. 아침 브리핑(`morning-briefing-*`)과 섞이지 않게 "내 루틴 보여줘"는 `routine-`만 보여 준다.

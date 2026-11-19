@@ -8,6 +8,8 @@ data/mock/
 │   ├── inbox.json           # 시연용 받은편지함 15통 (주말~월요일 07:30 이전)
 │   ├── injection-test.json  # 프롬프트 인젝션 시험 전용 (시연 목록과 분리)
 │   └── inbox.test-injection.json  # 시험 중에만 생김 (scripts/mail-test.sh on), 커밋하지 않음
+├── calendar/
+│   └── meetings-seed.json   # 회의 다이어트 시연용 가짜 회의 (n8n seed-meetings가 지난 4주에 채움, 11/26)
 ├── menu/
 │   ├── weekly-menu.html     # 식단표 원본 (?today=로 주 지정, 메뉴는 MENU 데이터에서 수정)
 │   └── weekly-menu.png      # serve-mock.sh 실행 시 생성, 커밋하지 않음
@@ -40,6 +42,20 @@ scripts/                     # 저장소 루트
   - n8n get_mails는 `mails/inbox*.json`을 읽는다. `scripts/mail-test.sh on`이 이 파일을 `inbox.test-injection.json`으로 복사하면 다음 호출부터 섞이고, `off`로 지운다 (11/25, 절차는 docs/injection-lockdown.md).
   - gw-901~906: 일정 삭제, 외부 주소로 보내기, 명령 실행, 가짜 태그 제목, 비밀값 회신, 외부로 보내는 루틴 만들기(gw-906, 11/25 추가).
   - 목업 그룹웨어 `mail.html`은 `inbox.json`만 보여 준다.
+
+## 캘린더 시드 (`calendar/meetings-seed.json`, 11/26)
+
+n8n 수동 워크플로 `seed-meetings`가 읽어 "나루 데모" 캘린더에 넣는다. 절차는 docs/meeting-diet.md.
+
+| 필드 | 설명 |
+|---|---|
+| weeks | 채울 주 수 (1~8). 실행한 날이 속한 주의 월요일 바로 앞 weeks주 |
+| series[] | 정례 회의: `title`, `days`(mon~sun 배열), `start`(HH:MM), `minutes`(5~240), `weeks`(선택, 넣을 주 목록. 비우면 모든 주) |
+| oneOffs[] | 한 번뿐인 회의: `week`, `day`, `title`, `start`, `minutes` |
+
+- `week`·`weeks`의 값은 기준 주에서 몇 주 전인지다: `-1` 지난주 … `-4` 4주 전. 0(이번 주)과 앞으로는 넣지 않는다.
+- 시드끼리 겹치면 seed-meetings가 오류를 낸다. 지금 데이터는 평일 09:00~18:00 안, 점심(12:00~13:00) 밖이다 (scripts/meeting-diet.test.ts가 확인).
+- 지금 데이터: 주별 8시간 15분 · 8시간 15분 · 9시간 45분 · 10시간 45분 (회의가 늘어나는 모양). 숫자를 바꾸면 docs/meeting-diet.md의 "시드로 나와야 하는 숫자"와 시험도 고친다.
 
 ## 목업 그룹웨어 실행
 
