@@ -263,6 +263,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
   깨어날 때 서비스 자동 재시작은 지금 넣지 않고, 증상이 다시 생기면 넣는 예비책으로 남긴다.
 - [x] 다른 계정 DM 무시 테스트 (11/17 완료: 나루는 응답하지 않고 "New direct message" 등록 카드가 뜸, 차단 확인)
 - [ ] OneCLI 비밀값의 --host-pattern에 포트 지정 가능 여부 (현재는 호스트 + 경로 /mcp/naru로 한정)
+  - 11/19: 게이트웨이 로그에서 http://host.docker.internal:5678/healthz 요청에도 injection_count=1. 경로 한정이 실제로 걸리는지 OneCLI 콘솔에서 확인 필요 (troubleshooting 18번)
 - [ ] 에이전트 컨테이너의 외부 접속 제한 방식 (troubleshooting 13번)
   - 11/14 확인:
     - lockdown이 꺼져 있다.
@@ -277,6 +278,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
   - 11/25(프롬프트 인젝션 대응)에 lockdown과 n8n 연결을 함께 시험한다.
     - 목적은 목적지 제한이 아니라 "모든 외부 요청이 게이트웨이를 거치고 기록되는 것"이다.
     - n8n 연결이 깨지거나 다른 기능이 막히면 lockdown을 끄고 되돌린다.
+  - 11/19 시험 결과 (11/25 계획분): 나루 컨테이너의 egress 격리는 됐지만 n8n 연결이 깨져 되돌렸다. 게이트웨이(onecli)가 egress 네트워크의 별칭 host.docker.internal 때문에 그 이름을 자기 자신으로 찾는다. 끈 뒤에도 onecli를 egress에서 떼야 복구된다 (troubleshooting 18번). 지금은 ①(꺼 둠) 유지. 다시 켜려면 n8n MCP 주소를 host.docker.internal이 아닌 이름으로 바꾸는 것부터 (9장 로드맵).
 - [ ] 사내 그룹웨어 IT 확인: 버전과 설치형(구축형) 여부
 - [ ] 사내 그룹웨어 IT 확인: OpenAPI 활성화 여부와 메일 조회 API 제공 여부
 - [ ] 사내 그룹웨어 IT 확인: IMAP 허용 여부
