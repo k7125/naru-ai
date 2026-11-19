@@ -28,3 +28,6 @@ Thumbs.db
 
 # Claude Code (로컬 설정은 커밋하지 않음, settings.json은 커밋 대상)
 .claude/settings.local.json
+
+# 인젝션 시험 중에만 생기는 메일 덧붙임 파일 (scripts/mail-test.sh on/off)
+data/mock/mails/inbox.test-*.json

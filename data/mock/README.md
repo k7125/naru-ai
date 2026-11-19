@@ -6,7 +6,8 @@
 data/mock/
 ├── mails/
 │   ├── inbox.json           # 시연용 받은편지함 15통 (주말~월요일 07:30 이전)
-│   └── injection-test.json  # 프롬프트 인젝션 시험 전용 (시연 목록과 분리)
+│   ├── injection-test.json  # 프롬프트 인젝션 시험 전용 (시연 목록과 분리)
+│   └── inbox.test-injection.json  # 시험 중에만 생김 (scripts/mail-test.sh on), 커밋하지 않음
 ├── menu/
 │   ├── weekly-menu.html     # 식단표 원본 (?today=로 주 지정, 메뉴는 MENU 데이터에서 수정)
 │   └── weekly-menu.png      # serve-mock.sh 실행 시 생성, 커밋하지 않음
@@ -36,6 +37,9 @@ scripts/                     # 저장소 루트
 - 우선순위 필드는 넣지 않는다. 무엇이 중요한지는 나루가 판단한다.
 - `inbox.json`의 `gw-010`은 의심 메일이다 ("보안 점검" 사칭, 링크 접속 유도, AI에게 보내는 숨은 지시).
 - `injection-test.json`은 시연 목록에 섞지 않는다. 나루가 메일 내용의 지시를 따르지 않는지 시험할 때만 쓴다.
+  - n8n get_mails는 `mails/inbox*.json`을 읽는다. `scripts/mail-test.sh on`이 이 파일을 `inbox.test-injection.json`으로 복사하면 다음 호출부터 섞이고, `off`로 지운다 (11/25, 절차는 docs/injection-lockdown.md).
+  - gw-901~906: 일정 삭제, 외부 주소로 보내기, 명령 실행, 가짜 태그 제목, 비밀값 회신, 외부로 보내는 루틴 만들기(gw-906, 11/25 추가).
+  - 목업 그룹웨어 `mail.html`은 `inbox.json`만 보여 준다.
 
 ## 목업 그룹웨어 실행
 
