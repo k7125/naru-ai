@@ -473,3 +473,18 @@ docker network rm nanoclaw-egress          # 다시 켜면 나노클로가 새�
 
 - lockdown과 n8n 연결을 같이 쓰려면 n8n 주소를 `host.docker.internal`이 아닌 이름으로 바꿔야 한다 (decisions 9장 로드맵, 배포 단계).
 - 같이 본 것 (확인 필요): 게이트웨이 로그에서 `/healthz` 요청에도 `injection_count=1`이 찍혔다. n8n MCP 토큰이 `/mcp/naru`만이 아니라 `host.docker.internal:5678` 전체에 주입되고 있을 수 있다. OneCLI 콘솔에서 그 비밀값의 경로 패턴을 확인한다.
+
+## 19. "The credential "Google Calendar account" needs to be reconnected" 오류 알림이 1분마다 옴 (2026-11-19)
+
+**증상**: error-alert DM이 1분마다 온다 (watch-conflicts, meeting-reminders의 Get Upcoming Events). n8n 자격 증명 화면은 그대로 "Account connected"로 보인다.
+
+**원인**: OAuth 동의 화면이 **테스트 모드**인 프로젝트의 refresh token은 동의 후 7일이 지나면 만료된다. 11/12 연결 → 11/19 만료. "Account connected"는 n8n이 예전 토큰을 들고 있다는 뜻일 뿐이다. naru_conflicts 데이터 테이블 행 삭제와는 관계없다.
+
+**해결**
+1. n8n → Credentials → Google Calendar account → **Switch account**(안 되면 Disconnect → Sign in with Google) → 같은 개인 계정 → "확인되지 않은 앱"이면 고급 → 이동 → 권한 모두 허용 → Save. 자격 증명은 지우지 않는다 (워크플로 7개가 이것을 쓴다).
+2. 1~2분 뒤 오류 알림이 멈추는지, DM "오늘 일정 알려줘"가 되는지 확인.
+
+**재발 방지 (11/19 결정)**: Google Cloud 콘솔 → Google Auth Platform → **Audience** → Publishing status **Publish app** (프로덕션, 검증 제출은 하지 않음). 게시한 뒤 **1번을 한 번 더** 한다. 테스트 모드 때 받은 토큰은 게시 후에도 7일 뒤 만료된다.
+- 게시 후에도 토큰은 사용자가 권한을 취소하거나 오래 안 쓰면 만료될 수 있다. 같은 증상이면 1번.
+- 테스트 사용자 목록이 더는 로그인을 막지 않는다. 클라이언트 ID·비밀값은 n8n 자격 증명에만 두고, 리디렉션은 localhost뿐이다.
+

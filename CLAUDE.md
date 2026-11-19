@@ -44,7 +44,7 @@
 | n8n 실행 | 처음부터 docker compose, 127.0.0.1 전용 바인딩 |
 | 메신저 | **개인 Slack 워크스페이스(naru-dev)** — 개발 단계에서는 회사 Slack 대신 사용 |
 | 구글 캘린더 | 개인 계정 + "나루 데모" 전용 캘린더만 사용 |
-| 구글 인증 | Google Cloud 프로젝트, OAuth 외부·테스트 모드, 테스트 사용자는 내 계정 |
+| 구글 인증 | Google Cloud 프로젝트, OAuth 외부·**프로덕션 게시(검증 없음)** — 테스트 모드는 refresh token 7일 만료라 11/19 변경. 로그인은 내 계정만, 확인되지 않은 앱 경고는 감수 |
 | 저장소 | 개인 GitHub 비공개 저장소 naru-ai |
 | 데이터 | 시연용 가짜 데이터만 (data/mock/) |
 | 비밀값 커밋 방지 | gitleaks pre-commit 훅 |
