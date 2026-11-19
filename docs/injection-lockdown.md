@@ -67,7 +67,7 @@ ls ~/nanoclaw/src/egress-lockdown.ts                                       # 있
 grep -n "Egress lockdown: gateway attached" ~/nanoclaw/src/egress-lockdown.ts
 grep -rn "endpoint: 'host.docker.internal'" ~/nanoclaw/src/gateway-providers/ # OneCLI 별칭
 grep '^NANOCLAW_EGRESS_LOCKDOWN=' ~/nanoclaw/.env                           # 이 줄만 본다 (없거나 false)
-launchctl list | grep -i nanoclaw                                           # 서비스 LABEL 확인
+ls ~/Library/LaunchAgents | grep nanoclaw                                   # 서비스 LABEL = .plist를 뺀 이름 (troubleshooting 맨 앞)
 docker network ls | grep nanoclaw-egress                                    # 없어야 함
 ```
 
@@ -81,7 +81,7 @@ docker network ls | grep nanoclaw-egress                                    # �
 ```bash
 launchctl kickstart -k gui/$(id -u)/<LABEL>
 sleep 5
-grep -E "Egress lockdown|EgressLockdownError" ~/nanoclaw/logs/nanoclaw.log | tail -n 5
+grep -hE "Egress lockdown|EgressLockdownError" ~/nanoclaw/logs/nanoclaw.log ~/nanoclaw/logs/nanoclaw.error.log | tail -n 5
 ```
 
 `Egress lockdown: gateway attached`가 보이면 다음으로. 이 줄은 나루 컨테이너가 처음 뜰 때 나오므로, 안 보이면 Slack DM "나루 안녕"을 보낸 뒤 다시 본다. `EgressLockdownError`면 아래 "판정·되돌리기"로 간다.
