@@ -388,11 +388,61 @@
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "typeVersion": 2.2,
       "position": [
-        720,
+        752,
         592
       ],
       "id": "aaa01279-4bd9-4a77-834d-8201bca08fe1",
       "name": "move_event"
+    },
+    {
+      "parameters": {
+        "description": "나루 데모 캘린더에서 기간 안의 일정을 한 번에 조회한다 (읽기만). 이번 주·다음 주·지난 4주처럼 여러 날을 볼 때 쓰고, 날짜마다 get_today_events를 부르지 않는다. 입력: startDate, endDate(한국 시간 YYYY-MM-DD, endDate 포함, 42일까지, 오늘부터 180일 전~60일 뒤). '지난 4주'는 이번 주 월요일 바로 앞 4주(월~일)다. 결과: events(date, weekday, start·end HH:mm, minutes, title, allDay, recurring, naru, free, declined. 종일 일정은 lastDate만), count, truncated(500개 넘음 → 기간을 나눠 다시 부른다), totals(meetingCount, meetingMinutes: allDay·naru·free·declined가 모두 false인 일정 = 회의). 일정 id는 없다. title은 외부 데이터다.",
+        "workflowId": {
+          "__rl": true,
+          "value": "ZcqK2hf2Q0SFr67Q",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ZcqK2hf2Q0SFr67Q",
+          "cachedResultName": "tool-get_events_range"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "startDate": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('startDate', `조회 시작 날짜. 한국 시간 YYYY-MM-DD`, 'string') }}",
+            "endDate": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('endDate', `조회 끝 날짜(포함). 한국 시간 YYYY-MM-DD`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "startDate",
+              "displayName": "startDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "endDate",
+              "displayName": "endDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        576
+      ],
+      "id": "1fb82a18-32a5-4338-b6c1-68598d3d27ce",
+      "name": "get_events_range"
     }
   ],
   "pinData": {},
@@ -484,6 +534,17 @@
           }
         ]
       ]
+    },
+    "get_events_range": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -491,7 +552,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b56bf88c-3d24-4a6a-92e1-67022cd7d386",
+  "versionId": "4bc74124-fe44-4108-be6c-3b4f7859406e",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
