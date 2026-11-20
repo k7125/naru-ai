@@ -102,10 +102,11 @@ docker image ls --format '{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.CreatedSince}}' 
 예상: `nanoclaw-agent-…:latest` 한 줄. 나루 그룹 전용 이미지(`…:ag-e2079e96-…`)가 있을 수도 있다. 나온 줄마다 백업 태그를 단다.
 
 ```bash
-REPO=<위 출력의 콜론 앞부분>      # 예: nanoclaw-agent-ad32e9f1
-docker tag $REPO:latest $REPO:before-opencode
+REPO=<위 출력의 콜론 앞부분>      # 예: nanoclaw-agent-v2-ad32e9f1
+# zsh에서는 $REPO:latest가 $REPO:l(소문자 변환) + "atest"로 읽힌다 → 반드시 ${REPO}처럼 중괄호로 쓴다
+docker tag ${REPO}:latest ${REPO}:before-opencode
 # 그룹 전용 이미지가 있었으면
-docker tag $REPO:$G $REPO:before-opencode-group
+docker tag ${REPO}:${G} ${REPO}:before-opencode-group
 docker image ls | grep before-opencode     # 1~2줄
 ```
 
@@ -255,8 +256,8 @@ DM "나루 안녕" → 답. "오늘 일정 알려줘" → 도구로 답.
 **이미지 되돌리기** (4단계에서 Claude 나루가 이상할 때만):
 
 ```bash
-docker tag $REPO:before-opencode $REPO:latest
-docker tag $REPO:before-opencode-group $REPO:$G     # 0-4에서 만든 경우만
+docker tag ${REPO}:before-opencode ${REPO}:latest
+docker tag ${REPO}:before-opencode-group ${REPO}:${G}     # 0-4에서 만든 경우만
 $NCL groups restart --id $G
 ```
 
