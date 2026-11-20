@@ -1,5 +1,5 @@
 {
-  "about": "회의 다이어트 시연용 가짜 회의 (11/26). n8n seed-meetings가 실행한 주의 월요일 바로 앞 weeks주에 채운다. week는 그 기준 주에서 몇 주 전인지(-1 = 지난주). 형식은 data/mock/README.md",
+  "about": "회의 다이어트 시연용 가짜 회의 (11/26). n8n seed-meetings가 실행한 주의 월요일 바로 앞 weeks주에 채운다. week는 그 기준 주에서 몇 주 전인지(-1 = 지난주). after는 MODE after(목표 뒤 2주 흉내, 11/27)에서만 쓴다. 형식은 data/mock/README.md",
   "weeks": 4,
   "series": [
     { "title": "데일리 스탠드업", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:30", "minutes": 15 },
@@ -24,5 +24,26 @@
     { "week": -1, "day": "wed", "title": "데이터 이관 회의", "start": "10:30", "minutes": 60 },
     { "week": -1, "day": "thu", "title": "신규 결제 수단 중간 점검", "start": "16:00", "minutes": 60 },
     { "week": -1, "day": "fri", "title": "채용 면접", "start": "13:00", "minutes": 60 }
-  ]
+  ],
+  "after": {
+    "about": "seed-meetings MODE 'after' 전용 (11/27). 목표를 정한 뒤 2주를 흉내 낸다: weeks의 주만 아래 계획으로 바꾸고 나머지 주는 위와 같다. 제안 A(주간 플랫폼 회의·결제팀 주간 회의 격주)·B(아키텍처 리뷰·스프린트 회고 50분)는 따랐고 C(25분)는 안 따랐으며 단발 회의가 줄었다",
+    "weeks": [-2, -1],
+    "series": [
+      { "title": "데일리 스탠드업", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:30", "minutes": 15 },
+      { "title": "주간 플랫폼 회의", "days": ["mon"], "start": "16:00", "minutes": 60, "weeks": [-2] },
+      { "title": "결제팀 주간 회의", "days": ["tue"], "start": "10:00", "minutes": 60, "weeks": [-1] },
+      { "title": "코드 리뷰 싱크", "days": ["wed"], "start": "17:00", "minutes": 30 },
+      { "title": "아키텍처 리뷰", "days": ["thu"], "start": "14:00", "minutes": 50 },
+      { "title": "장애 대응 정례 점검", "days": ["fri"], "start": "10:00", "minutes": 30 },
+      { "title": "스프린트 계획", "days": ["wed"], "start": "14:00", "minutes": 90, "weeks": [-2] },
+      { "title": "팀장 1:1", "days": ["thu"], "start": "11:00", "minutes": 30, "weeks": [-2] },
+      { "title": "스프린트 회고", "days": ["fri"], "start": "16:00", "minutes": 50, "weeks": [-1] }
+    ],
+    "oneOffs": [
+      { "week": -2, "day": "mon", "title": "결제 장애 원인 공유", "start": "11:00", "minutes": 60 },
+      { "week": -2, "day": "tue", "title": "QA 일정 조율", "start": "15:00", "minutes": 30 },
+      { "week": -1, "day": "mon", "title": "쿠폰 정책 논의", "start": "14:00", "minutes": 60 },
+      { "week": -1, "day": "thu", "title": "신규 결제 수단 중간 점검", "start": "16:00", "minutes": 60 }
+    ]
+  }
 }

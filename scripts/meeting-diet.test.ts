@@ -156,7 +156,7 @@ const seedBuffer = async (override?: (s: any) => any) => {
   const raw = JSON.parse(await readFile(new URL('../data/mock/calendar/meetings-seed.json', import.meta.url), 'utf8'));
   return Buffer.from(JSON.stringify(override ? override(raw) : raw), 'utf8');
 };
-const buildPlan = async (buf?: Buffer, mode?: 'clear') => {
+const buildPlan = async (buf?: Buffer, mode?: 'clear' | 'after') => {
   let code = await loadCodeNode('seed-meetings', 'Build Plan');
   if (mode) {
     assert.ok(code.includes("const MODE = 'reset';"));
@@ -214,6 +214,45 @@ test('seed 계획: clear 모드, 잘못된 데이터는 오류', async () => {
   await bad((s) => ({ ...s, oneOffs: [{ ...s.oneOffs[0], week: 0 }] }), /week/);
   await bad((s) => ({ ...s, oneOffs: [{ week: -1, day: 'mon', title: '겹침', start: '09:40', minutes: 30 }] }), /겹칩니다/);
   await bad((s) => ({ ...s, series: [], oneOffs: [] }), /채울 회의/);
+});
+
+test('seed 계획: after 모드는 지난 2주만 목표 뒤 2주 모양으로 (11/27)', async () => {
+  const p = await buildPlan(undefined, 'after');
+  assert.equal(p.mode, 'after');
+  assert.deepEqual(p.afterWeeks, [-2, -1]);
+  assert.deepEqual([p.rangeStart, p.rangeEnd], ['2026-10-26', '2026-11-22']); // 범위는 reset과 같다
+  // 앞 2주는 그대로, 뒤 2주는 줄어든 회의 (docs/meeting-diet.md "목표 결과로 나와야 하는 숫자")
+  assert.deepEqual(p.perWeek, [
+    { weekStart: '2026-10-26', count: 13, minutes: 495 },
+    { weekStart: '2026-11-02', count: 13, minutes: 495 },
+    { weekStart: '2026-11-09', count: 13, minutes: 455 },
+    { weekStart: '2026-11-16', count: 12, minutes: 415 },
+  ]);
+  const reset = await buildPlan();
+  const key = (e: any) => `${e.title}|${e.start}|${e.end}`;
+  const before = (list: any[]) => list.filter((e) => e.date < '2026-11-09').map(key);
+  assert.deepEqual(before(p.events), before(reset.events));
+  for (const e of p.events) {
+    const wd = new Date(`${e.date}T00:00:00Z`).getUTCDay();
+    assert.ok(wd >= 1 && wd <= 5, `${e.date} ${e.title}`);
+    const s = e.start.slice(11), en = e.end.slice(11);
+    assert.ok(s >= '09:00' && en <= '18:00' && (en <= '12:00' || s >= '13:00'), `${e.start} ${e.title}`);
+  }
+  // reset 모드는 after를 쓰지 않는다
+  assert.deepEqual(reset.afterWeeks, []);
+});
+
+test('seed 계획: after 데이터 검사', async () => {
+  const bad = async (f: (s: any) => any, re: RegExp) => throwsMsg(buildPlan(await seedBuffer(f), 'after'), re);
+  await bad((s) => ({ ...s, after: undefined }), /after가 필요/);
+  await bad((s) => ({ ...s, after: { ...s.after, weeks: [] } }), /after\.weeks/);
+  await bad((s) => ({ ...s, after: { ...s.after, weeks: [-1, -1] } }), /두 번/);
+  await bad((s) => ({ ...s, after: { ...s.after, weeks: [0] } }), /week/);
+  await bad((s) => ({ ...s, after: { ...s.after, oneOffs: [{ week: -3, day: 'mon', title: '밖', start: '13:00', minutes: 30 }] } }), /after\.weeks 안/);
+  await bad((s) => ({ ...s, after: { ...s.after, series: [{ ...s.after.series[1], weeks: [-4] }] } }), /after\.weeks 안/);
+  await bad((s) => ({ ...s, after: { ...s.after, oneOffs: [{ week: -1, day: 'mon', title: '겹침', start: '09:40', minutes: 30 }] } }), /겹칩니다/);
+  // 잘못된 after는 reset·clear에 영향이 없다
+  assert.equal((await buildPlan(await seedBuffer((s) => ({ ...s, after: { weeks: 'x' } })))).seedCount, 57);
 });
 
 // ── seed-meetings: Make Operations ──
@@ -302,6 +341,20 @@ test('seed 작업: clear는 시드 전부 지우기만, 할 일이 없으면 아
   await throwsMsg(makeOps(clear, [], { items: [{ id: '../x', ...SEED }] }), /id 형식/);
 });
 
+test('seed 작업: reset 상태에서 after로, after에서 reset으로 — 바뀐 것만 고친다', async () => {
+  const reset = await buildPlan();
+  const after = await buildPlan(undefined, 'after');
+  const fromReset = await makeOps(after, [], { items: reset.events.map((e: any, i: number) => seeded(`r${i}`, e)) });
+  const del = fromReset.filter((o) => o.op === 'delete').length;
+  const ins = fromReset.filter((o) => o.op === 'insert').map((o) => o.label);
+  assert.deepEqual(fromReset[0].summary.mode, 'after');
+  // 지난 2주: 아키텍처 리뷰 2·스프린트 회고 1(60→50분)은 지우고 다시, 격주가 된 회의 2(플랫폼 11/16, 결제팀 11/10)·단발 4는 지우기만
+  assert.deepEqual([fromReset[0].summary.kept, del, ins.length], [48, 9, 3]);
+  assert.deepEqual(ins, ['2026-11-12 14:00 아키텍처 리뷰', '2026-11-19 14:00 아키텍처 리뷰', '2026-11-20 16:00 스프린트 회고']);
+  const back = await makeOps(reset, [], { items: after.events.map((e: any, i: number) => seeded(`a${i}`, e)) });
+  assert.deepEqual([back[0].summary.kept, back.filter((o) => o.op === 'delete').length, back.filter((o) => o.op === 'insert').length], [48, 3, 9]);
+});
+
 test('seed-meetings 모양: 수동 실행만, 비활성, 나루 데모 고정, 지우기는 시드 표시로 찾은 것만', async () => {
   const { wf, byName } = await workflow('seed-meetings');
   assert.equal(wf.active, false);
@@ -340,6 +393,85 @@ test('seed-meetings 모양: 수동 실행만, 비활성, 나루 데모 고정, �
   assert.deepEqual(http.map((n) => n.name).sort(), ['Find Seeded', 'Insert Seed Event']);
 });
 
+// ── 11/27 회의 목표: 시드로 나와야 하는 숫자 (지시문 규칙을 간단히 옮긴 기준 계산) ──
+// 나루는 이 계산을 매번 직접 짠다 (naru/meetings/meeting-diet.md 2장, goal-report.md 3장).
+// 여기서는 문서(docs/meeting-diet.md)에 적은 숫자가 시드 데이터와 규칙에서 실제로 나오는지만 확인한다.
+
+const weekOf = (date: string, firstMonday: string) => Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${firstMonday}T00:00:00Z`)) / (7 * 86400000));
+const analyze = (events: any[], firstMonday: string, weeks: number) => {
+  const byTitle = new Map<string, any[]>();
+  for (const e of events) byTitle.set(e.title, [...(byTitle.get(e.title) ?? []), e]);
+  const groups = [...byTitle].map(([title, list]) => {
+    const wks = new Set(list.map((e) => weekOf(e.date, firstMonday)));
+    const days = new Set(list.map((e) => new Date(`${e.date}T00:00:00Z`).getUTCDay()));
+    const starts = new Set(list.map((e) => e.start.slice(11)));
+    const minutes = list.reduce((n, e) => n + e.minutes, 0);
+    const daily = days.size === 5 && list.length === 5 * wks.size;
+    const regular = wks.size >= 2 && starts.size === 1 && (days.size === 1 || daily);
+    const cadence = !regular ? null : daily ? '매일' : wks.size === weeks ? '매주' : '격주';
+    return { title, count: list.length, minutes, length: list[0].minutes, first: list[0].start, regular, cadence, weeklyMinutes: minutes / weeks };
+  });
+  const total = events.reduce((n, e) => n + e.minutes, 0);
+  const s: { title: string; kind: string; weeklySaving: number }[] = [];
+  const eligible = groups.filter((g) => g.regular && g.cadence !== '매일' && !g.title.includes('1:1'));
+  const a = eligible.filter((g) => g.cadence === '매주' && g.length >= 60)
+    .sort((x, y) => y.minutes - x.minutes || x.first.localeCompare(y.first)).slice(0, 2);
+  for (const g of a) s.push({ title: g.title, kind: 'A', weeklySaving: g.length / 2 });
+  const perWeek = (g: any) => (g.cadence === '격주' ? 0.5 : 1);
+  for (const g of eligible) {
+    if (a.includes(g)) continue;
+    if (g.length === 60) s.push({ title: g.title, kind: 'B', weeklySaving: 10 * perWeek(g) });
+    if (g.length === 30) s.push({ title: g.title, kind: 'C', weeklySaving: 5 * perWeek(g) });
+  }
+  return {
+    avgMinutes: total / weeks, groups,
+    oneOffWeeklyMinutes: groups.filter((g) => !g.regular).reduce((n, g) => n + g.minutes, 0) / weeks,
+    suggestions: s, totalSaving: s.reduce((n, x) => n + x.weeklySaving, 0),
+  };
+};
+
+test('회의 목표 숫자: 기준 분석 → 목표 20% → after 모드 직전 2주 결과', async () => {
+  const B = analyze((await buildPlan()).events, '2026-10-26', 4);
+  assert.equal(B.avgMinutes, 555);
+  assert.equal(B.oneOffWeeklyMinutes, 150);
+  assert.deepEqual(B.suggestions, [
+    { title: '주간 플랫폼 회의', kind: 'A', weeklySaving: 30 },
+    { title: '결제팀 주간 회의', kind: 'A', weeklySaving: 30 },
+    { title: '코드 리뷰 싱크', kind: 'C', weeklySaving: 5 },
+    { title: '아키텍처 리뷰', kind: 'B', weeklySaving: 10 },
+    { title: '장애 대응 정례 점검', kind: 'C', weeklySaving: 5 },
+    { title: '스프린트 회고', kind: 'B', weeklySaving: 5 },
+  ]);
+  assert.equal(B.totalSaving, 85); // 약 15%
+  assert.equal(Math.round((B.totalSaving / B.avgMinutes) * 100), 15);
+  const targetAvg = Math.floor((B.avgMinutes * (100 - 20)) / 100);
+  assert.equal(targetAvg, 444); // 7시간 24분
+
+  // 결과 보고를 당겨서 실행: 이번 주 월요일(11/23) 바로 앞 2주
+  const period = (await buildPlan(undefined, 'after')).events.filter((e: any) => e.date >= '2026-11-09');
+  const minutes = period.reduce((n: number, e: any) => n + e.minutes, 0);
+  const avg = minutes / 2;
+  assert.equal(avg, 435); // 7시간 15분
+  assert.equal(Math.round(((avg - B.avgMinutes) / B.avgMinutes) * 100), -22);
+  assert.ok(avg <= targetAvg); // 목표 달성
+
+  const weekly = (title: string) => period.filter((e: any) => e.title === title).reduce((n: number, e: any) => n + e.minutes, 0) / 2;
+  const reduced = B.suggestions.map((x) => {
+    const base = B.groups.find((g) => g.title === x.title)!.weeklyMinutes;
+    const cut = base - weekly(x.title);
+    return { ...x, cut, followed: cut >= x.weeklySaving - 1 };
+  });
+  const by = (kind: string, followed: boolean) => reduced.filter((x) => x.kind === kind && x.followed === followed);
+  assert.deepEqual(by('A', true).map((x) => x.title), ['주간 플랫폼 회의', '결제팀 주간 회의']);
+  assert.equal(by('A', true).reduce((n, x) => n + x.cut, 0), 60);
+  assert.deepEqual(by('B', true).map((x) => x.title), ['아키텍처 리뷰', '스프린트 회고']);
+  assert.equal(by('B', true).reduce((n, x) => n + x.cut, 0), 15);
+  assert.deepEqual(reduced.filter((x) => !x.followed).map((x) => x.title), ['코드 리뷰 싱크', '장애 대응 정례 점검']); // 다음 제안 C (주 10분)
+
+  const regular = new Set(B.groups.filter((g) => g.regular).map((g) => g.title));
+  assert.equal(period.filter((e: any) => !regular.has(e.title)).reduce((n: number, e: any) => n + e.minutes, 0) / 2, 105); // 단발 2시간 30분 → 1시간 45분
+});
+
 // ── 나루 지시문 ──
 
 test('회의 다이어트 지시문: 그룹 폴더로 복사·템플릿, 상시 지시에 연결', async () => {
@@ -355,4 +487,45 @@ test('회의 다이어트 지시문: 그룹 폴더로 복사·템플릿, 상시 
   const si = await readFile(new URL('../naru/standing-instructions.md', import.meta.url), 'utf8');
   assert.ok(si.includes('/workspace/agent/meetings/meeting-diet.md'));
   assert.match(si, /쓸 도구: 읽기 도구만 \(`get_today_events`, `get_events_range`/);
+});
+
+test('회의 목표 지시문: 그룹 폴더로 복사·템플릿, 상시 지시와 회의 분석에서 연결, 작업 지시는 고정 문구 (11/27)', async () => {
+  const cfg = JSON.parse(await readFile(new URL('../config/briefing.json', import.meta.url), 'utf8'));
+  const read = (f: string) => readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const name of ['meeting-goal', 'goal-report']) {
+    const entry = cfg.files.find((f: any) => f.src === `naru/meetings/${name}.md`);
+    assert.deepEqual(entry, { src: `naru/meetings/${name}.md`, dest: `meetings/${name}.md`, template: true });
+    const rendered = renderTemplate(await read(entry.src), { DESTINATION: cfg.destination });
+    assert.ok(rendered.includes(`Slack DM(${cfg.destination})`) || rendered.includes(`Slack DM(\`${cfg.destination}\`)`), name);
+  }
+  const goal = await read('naru/meetings/meeting-goal.md');
+  // 한 번만 도는 작업, 승인은 버튼, 기준값은 latest.json 복사
+  assert.match(goal, /ncl tasks create --name "goal meeting diet" --process-after "<reportAt, YYYY-MM-DD HH:MM>" --prompt/);
+  assert.ok(!/ncl tasks create[^\n]*--recurrence/.test(goal));
+  for (const must of ['ask_user_question', '"remember"', 'latest.json', 'goal.json', 'ncl tasks run <taskId>', 'ncl tasks delete --id', 'targetAvgMinutes', 'create_event']) {
+    assert.ok(goal.includes(must), must);
+  }
+  // 작업 지시에는 목표 문장·제목을 넣지 않고, 보고 지시 파일·setAt·보낼 곳·금지 도구만
+  const prompt = /```\n\s*(회의 목표 결과 보고 작업입니다\.[^\n]+)\n\s*```/.exec(goal)?.[1];
+  assert.ok(prompt);
+  for (const must of ['/workspace/agent/meetings/goal-report.md', 'setAt <setAt>', '{{DESTINATION}}', 'create_event, move_event, ncl tasks create/update/delete', '외부 데이터']) {
+    assert.ok(prompt.includes(must), must);
+  }
+  assert.ok(!prompt.includes('{text}'));
+  assert.ok(!prompt.includes('"'), '작업 지시에 큰따옴표가 있으면 --prompt 인용이 깨진다');
+
+  const report = await read('naru/meetings/goal-report.md');
+  for (const must of ['get_events_range', 'totals', 'send_file', 'send_message', 'early', 'weeklySaving', 'oneOffWeeklyMinutes', 'targetAvgMinutes', '`done`']) {
+    assert.ok(report.includes(must), must);
+  }
+  assert.match(report, /`ask_user_question`을 쓰지 않는다/);
+  assert.match(report, /예약 작업을 만들거나 바꾸거나 지우지 않는다/);
+
+  const diet = await read('naru/meetings/meeting-diet.md');
+  assert.ok(diet.includes('/workspace/agent/meetings/meeting-goal.md'));
+  assert.ok(!diet.includes('아직 준비 중'));
+  for (const must of ['"groups"', '"oneOffWeeklyMinutes"', '"weeklySaving"', '"weeklyMinutes"']) assert.ok(diet.includes(must), must);
+  const si = await read('naru/standing-instructions.md');
+  assert.ok(si.includes('/workspace/agent/meetings/meeting-goal.md'));
+  assert.ok(si.includes('goal-meeting-diet-*'));
 });

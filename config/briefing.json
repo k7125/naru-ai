@@ -12,7 +12,9 @@
     { "src": "data/mock/menu/weekly-menu.png", "dest": "briefing/weekly-menu.png" },
     { "src": "naru/briefing/morning-briefing.md", "dest": "briefing/morning-briefing.md", "template": true },
     { "src": "naru/conflict/reschedule.md", "dest": "conflict/reschedule.md" },
-    { "src": "naru/meetings/meeting-diet.md", "dest": "meetings/meeting-diet.md", "template": true }
+    { "src": "naru/meetings/meeting-diet.md", "dest": "meetings/meeting-diet.md", "template": true },
+    { "src": "naru/meetings/meeting-goal.md", "dest": "meetings/meeting-goal.md", "template": true },
+    { "src": "naru/meetings/goal-report.md", "dest": "meetings/goal-report.md", "template": true }
   ],
   "standingInstructions": {
     "src": "naru/standing-instructions.md",
