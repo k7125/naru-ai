@@ -6,10 +6,10 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        1888,
-        144
+        2752,
+        160
       ],
-      "id": "6375078b-8b01-4cdb-b31b-444ba2ce8ca3",
+      "id": "3e27c773-0fb1-4957-9172-6cb9fcdc2344",
       "name": "When clicking 'Execute workflow'"
     },
     {
@@ -20,10 +20,10 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        2112,
-        144
+        2976,
+        160
       ],
-      "id": "e2862d03-f2d0-499b-9e40-dfc1dda95e16",
+      "id": "ee5d2a06-85b2-4301-8fd8-7e947a30b064",
       "name": "Read Seed File"
     },
     {
@@ -33,10 +33,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2336,
-        144
+        3200,
+        160
       ],
-      "id": "688728cc-d8e0-476d-95f8-3660db6d1be7",
+      "id": "954172a9-4bd2-487c-a605-898ec4056013",
       "name": "Build Plan"
     },
     {
@@ -59,10 +59,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        2560,
-        144
+        3424,
+        160
       ],
-      "id": "7b40dc10-c306-4126-b4a4-cddc0026d356",
+      "id": "c110c576-9a26-481a-80f3-5e650b9228ae",
       "name": "Get Window Events",
       "alwaysOutputData": true,
       "credentials": {
@@ -105,10 +105,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2784,
-        144
+        3648,
+        160
       ],
-      "id": "ba660ba5-573b-4259-880f-cdeec40e9e43",
+      "id": "2992e74b-a4c1-4274-89b8-3382ef5be453",
       "name": "Find Seeded",
       "executeOnce": true,
       "credentials": {
@@ -125,10 +125,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3008,
-        144
+        3872,
+        160
       ],
-      "id": "989a6143-f198-47e2-8084-e29040f98a4c",
+      "id": "5d95ce2f-2cf4-4059-8519-649e0266568f",
       "name": "Make Operations"
     },
     {
@@ -158,10 +158,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3232,
-        144
+        4096,
+        160
       ],
-      "id": "76d94bea-cd78-473f-aedd-849865bc692e",
+      "id": "c322bf8b-6b69-40ec-997a-db3ce40657ad",
       "name": "Delete?"
     },
     {
@@ -181,10 +181,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        3456,
-        48
+        4320,
+        64
       ],
-      "id": "b7abe6b7-b632-4e95-8ebf-ab2fed44b683",
+      "id": "652351be-9e22-4040-9808-d3d9b20fa84f",
       "name": "Delete Seed Event",
       "retryOnFail": true,
       "maxTries": 3,
@@ -227,10 +227,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3456,
-        240
+        4320,
+        256
       ],
-      "id": "dd8867b0-e420-4435-918d-5627b4335f46",
+      "id": "a8ad1900-89e8-425a-b5e2-1dc2611c706b",
       "name": "Insert Seed Event",
       "retryOnFail": true,
       "maxTries": 3,
@@ -251,10 +251,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1888,
-        336
+        2752,
+        352
       ],
-      "id": "e137b990-9902-4647-9dac-2d5474dbf944",
+      "id": "b650902b-c06f-456e-885d-ec22b92dfa80",
       "name": "Sticky Note"
     }
   ],
@@ -350,7 +350,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "2718f32d-a9a4-46d5-887c-6009155e29fe",
+  "versionId": "92fb82ec-1123-43bf-a0f5-65fb9969d0bb",
   "meta": {
     "instanceId": "66341596f0d306d74d4bf518559dfafbd821444ebccd7d85b9a48a1b9cee89f5"
   },
