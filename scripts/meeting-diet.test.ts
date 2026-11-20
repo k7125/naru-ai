@@ -214,32 +214,45 @@ const makeOps = async (plan: any, windowEvents: Item[], found: any) =>
     'Get Window Events': windowEvents.length ? windowEvents : [it({})],
   })).map((i) => i.json);
 
-test('seed 작업: 시드 표시가 있는 일정만 지우고, 사람이 만든 일정과 겹치는 시드는 건너뜀', async () => {
+// 구글 events.list가 돌려주는 시드 일정 모양 (Find Seeded)
+const seeded = (id: string, e: { title: string; start: string; end: string }) => ({
+  id, summary: e.title, status: 'confirmed',
+  start: { dateTime: `${e.start}:00+09:00` }, end: { dateTime: `${e.end}:00+09:00` }, ...SEED,
+});
+
+test('seed 작업: 있는 시드는 두고 없는 것만 넣음, 계획에 없는·중복 시드만 지움, 사람 일정과 겹치면 건너뜀', async () => {
   const plan = await buildPlan();
+  const first = plan.events[0]; // 2026-10-26 09:30 데일리 스탠드업
   const ops = await makeOps(plan, [
     ev('human1', '겹침테스트', '2026-11-16T16:30', '2026-11-16T17:30'), // 주간 플랫폼 회의(16:00-17:00)와 겹침
     ev('human2', '점심', '2026-11-16T16:00', '2026-11-16T17:00', { transparency: 'transparent' }), // 한가함은 막지 않음
-    ev('oldseed', '데일리 스탠드업', '2026-10-27T09:30', '2026-10-27T09:45', SEED), // 시드끼리는 겹침으로 안 셈
+    ev('seedA', first.title, first.start, first.end, SEED), // 시드끼리는 겹침으로 안 셈
   ], {
     items: [
-      { id: 'oldseed', summary: '데일리 스탠드업', start: { dateTime: '2026-10-27T09:30:00+09:00' }, ...SEED },
-      { id: 'notseed', summary: '사람 일정', start: { dateTime: '2026-10-27T10:00:00+09:00' } }, // 표시 없으면 지우지 않음
+      seeded('seedA', first), // 계획과 같음 → 그대로
+      seeded('dupA', first), // 같은 것이 또 있음 → 지움
+      seeded('stale', { title: '데일리 스탠드업', start: '2026-10-19T09:30', end: '2026-10-19T09:45' }), // 기간 밖 → 지움
+      seeded('moved', { title: '주간 플랫폼 회의', start: '2026-10-26T15:00', end: '2026-10-26T16:00' }), // 시각이 다름 → 지우고 다시 넣음
+      { id: 'notseed', summary: '사람 일정', start: { dateTime: '2026-10-27T10:00:00+09:00' }, end: { dateTime: '2026-10-27T11:00:00+09:00' } },
     ],
   });
   const deletes = ops.filter((o) => o.op === 'delete');
   const inserts = ops.filter((o) => o.op === 'insert');
-  assert.deepEqual(deletes.map((o) => o.eventId), ['oldseed']);
-  assert.equal(inserts.length, plan.seedCount - 1);
+  assert.deepEqual(deletes.map((o) => o.eventId), ['dupA', 'stale', 'moved']);
+  assert.equal(inserts.length, plan.seedCount - 2); // 이미 있는 1개, 겹쳐서 건너뛴 1개
+  assert.ok(!inserts.some((o) => o.label === '2026-10-26 09:30 데일리 스탠드업'));
   assert.ok(!inserts.some((o) => o.label === '2026-11-16 16:00 주간 플랫폼 회의'));
+  assert.ok(inserts.some((o) => o.label === '2026-10-26 16:00 주간 플랫폼 회의'));
   assert.deepEqual(ops[0].summary, {
-    mode: 'reset', range: '2026-10-26 ~ 2026-11-22', deletes: 1, inserts: plan.seedCount - 1,
+    mode: 'reset', range: '2026-10-26 ~ 2026-11-22', kept: 1, deletes: 3, inserts: plan.seedCount - 2,
     skipped: ['2026-11-16 16:00 주간 플랫폼 회의 (이미 있는 일정과 겹침: 겹침테스트)'],
   });
-  assert.deepEqual(inserts[0].body, {
-    summary: '데일리 스탠드업',
+  const body = inserts.find((o) => o.label === '2026-10-26 16:00 주간 플랫폼 회의').body;
+  assert.deepEqual(body, {
+    summary: '주간 플랫폼 회의',
     description: '[시드] 회의 다이어트 시연용 가짜 회의입니다 (n8n seed-meetings, data/mock/calendar/meetings-seed.json).',
-    start: { dateTime: '2026-10-26T09:30:00+09:00', timeZone: 'Asia/Seoul' },
-    end: { dateTime: '2026-10-26T09:45:00+09:00', timeZone: 'Asia/Seoul' },
+    start: { dateTime: '2026-10-26T16:00:00+09:00', timeZone: 'Asia/Seoul' },
+    end: { dateTime: '2026-10-26T17:00:00+09:00', timeZone: 'Asia/Seoul' },
     transparency: 'opaque',
     reminders: { useDefault: false },
     extendedProperties: { private: { naruSeed: 'meetings' } },
@@ -250,11 +263,29 @@ test('seed 작업: 시드 표시가 있는 일정만 지우고, 사람이 만든
   }
 });
 
-test('seed 작업: clear는 지우기만, 할 일이 없으면 아이템 없음, 이상한 id는 거부', async () => {
+test('seed 작업: 중간에 멈춘 뒤 다시 실행하면 남은 것만 넣고, 다 들어가 있으면 할 일 없음', async () => {
+  const plan = await buildPlan();
+  // 403으로 54개째에서 멈춘 상황 (UTC로 돌려줘도 같은 일정으로 본다)
+  const done = plan.events.slice(0, 54).map((e: any, i: number) => {
+    const s = new Date(Date.parse(`${e.start}:00+09:00`)).toISOString();
+    const en = new Date(Date.parse(`${e.end}:00+09:00`)).toISOString();
+    return { id: `s${i}`, summary: e.title, status: 'confirmed', start: { dateTime: s }, end: { dateTime: en }, ...SEED };
+  });
+  const resume = await makeOps(plan, [], { items: done });
+  assert.deepEqual(resume.map((o) => o.op), ['insert', 'insert', 'insert']);
+  assert.deepEqual(resume.map((o) => o.label), plan.events.slice(54).map((e: any) => `${e.start.replace('T', ' ')} ${e.title}`));
+  assert.deepEqual([resume[0].summary.kept, resume[0].summary.deletes], [54, 0]);
+
+  const all = plan.events.map((e: any, i: number) => seeded(`s${i}`, e));
+  assert.deepEqual(await makeOps(plan, [], { items: all }), []);
+});
+
+test('seed 작업: clear는 시드 전부 지우기만, 할 일이 없으면 아이템 없음, 이상한 id는 거부', async () => {
   const clear = await buildPlan(undefined, 'clear');
-  const ops = await makeOps(clear, [], { items: [{ id: 's1', ...SEED }, { id: 's2', ...SEED }] });
+  const reset = await buildPlan();
+  const ops = await makeOps(clear, [], { items: [seeded('s1', reset.events[0]), { id: 's2', ...SEED }] });
   assert.deepEqual(ops.map((o) => [o.op, o.eventId]), [['delete', 's1'], ['delete', 's2']]);
-  assert.deepEqual(ops[0].summary.inserts, 0);
+  assert.deepEqual([ops[0].summary.kept, ops[0].summary.inserts], [0, 0]);
   assert.deepEqual(await makeOps(clear, [], { items: [] }), []);
   assert.deepEqual(await makeOps(clear, [], {}), []);
   await throwsMsg(makeOps(clear, [], { items: [{ id: '../x', ...SEED }] }), /id 형식/);
@@ -280,6 +311,9 @@ test('seed-meetings 모양: 수동 실행만, 비활성, 나루 데모 고정, �
   assert.equal(ins.parameters.method, 'POST');
   assert.equal(ins.parameters.url, calUrl);
   assert.deepEqual(ins.parameters.queryParameters.parameters, [{ name: 'sendUpdates', value: 'none' }]);
+  // 403(일정을 너무 빨리 만듦) 대비: 하나씩 천천히, 실패하면 5초 뒤 다시
+  assert.deepEqual(ins.parameters.options.batching, { batch: { batchSize: 1, batchInterval: 700 } });
+  for (const n of [ins, byName['Delete Seed Event']]) assert.deepEqual([n.retryOnFail, n.maxTries, n.waitBetweenTries], [true, 3, 5000]);
 
   const del = byName['Delete Seed Event'];
   assert.equal(del.parameters.operation, 'delete');

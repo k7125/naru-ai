@@ -487,3 +487,18 @@ docker network rm nanoclaw-egress          # 다시 켜면 나노클로가 새�
 **재발 방지 (11/19 결정)**: 테스트 모드를 유지한다. 다시 로그인한 날로부터 7일 뒤 다시 만료되므로, 시연·촬영 직전에 1번을 미리 한다 (plan 시연 전 체크리스트).
 - 프로덕션 게시(Google Auth Platform → 대상 → 앱 게시)는 브랜딩 페이지에 홈페이지·개인정보처리방침 링크가 없으면 버튼이 막힌다 ("앱을 게시하려면 브랜딩 페이지에서 구성을 완료해야 합니다", 빈 칸에 "잘못된 도메인" 표시). 링크용 공개 페이지가 필요해 보류했다.
 - 앱 로고는 올리지 않는다. 외부·프로덕션 앱은 로고를 올리면 검증 대상이 된다.
+
+## 20. seed-meetings `Insert Seed Event`가 `Forbidden - perhaps check your credentials? [item 54]`로 멈춤 (2026-11-20)
+
+**증상**: 시드 회의 57개를 넣다가 55번째(item 54)에서 403으로 멈춘다. 앞의 54개는 캘린더에 들어가 있다. `Find Seeded`(조회)는 성공했다.
+
+**원인**: 자격 증명 문제가 아니다 (그렇다면 첫 아이템부터 실패한다). 구글 캘린더는 짧은 시간에 일정을 많이 만들면 403(`rateLimitExceeded`·`quotaExceeded`, "Calendar usage limits exceeded")으로 막는다. 처음 워크플로는 1초에 5개씩 넣었다. n8n은 403 본문 대신 "check your credentials"라고만 보여 준다 (노드 오류의 상세에서 `reason`을 볼 수 있다).
+
+**해결 (11/20 seed-meetings 수정)**
+1. `n8n/workflows/seed-meetings.json`을 다시 가져온다 (캔버스를 비운 뒤 Import from File, 노드 4개 자격 증명 다시 지정, 저장만).
+   - `Make Operations`: 다 지우고 다시 넣지 않고 차이만 고친다. 이미 있는 시드는 두고 없는 것만 넣는다.
+   - `Insert Seed Event`: 하나씩 0.7초 간격, Retry On Fail(3번, 5초).
+2. 몇 분 기다린 뒤 Execute → `Make Operations` summary `kept 54, inserts 3`.
+3. 한 번 더 Execute → `Make Operations`에서 출력 없이 끝나면 다 들어간 것.
+
+**참고**: `clear` 모드는 시드를 한꺼번에 지운다. 지우기도 같은 제한에 걸리면(Delete Seed Event 403) 몇 분 뒤 다시 실행하면 남은 것만 지운다.

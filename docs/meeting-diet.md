@@ -69,7 +69,9 @@ Validate Input → Google Calendar (getAll, 나루 데모, 반복 일정 펼침)
 
 - 범위: 실행한 날이 속한 주의 **월요일 바로 앞 4주**(월~일). 오늘과 앞으로의 날짜에는 넣지 않는다 → watch-conflicts(오늘~7일째)·meeting-reminders가 울리지 않는다.
   - 11/26(목)에 돌리면 10/26~11/22, 11/30(월)에 돌리면 11/02~11/29.
-- `Build Plan` 맨 위 `MODE`: `'reset'`(이전 시드를 모두 지우고 다시 채움, 기본) / `'clear'`(지우기만). 몇 번 돌려도 결과가 같다.
+- `Build Plan` 맨 위 `MODE`: `'reset'`(캘린더를 계획과 같게 맞춤, 기본) / `'clear'`(시드 지우기만). 몇 번 돌려도 결과가 같다.
+  - reset은 다 지우고 다시 넣지 않는다. 제목·시작·끝이 같은 시드는 그대로 두고, 없는 것만 넣고, 계획에 없는 시드(기간이 지난 것·중복)만 지운다 (11/20 수정, troubleshooting 20번).
+  - 넣기는 하나씩 0.7초 간격, 실패하면 5초 뒤 두 번까지 다시 한다. 그래도 403으로 멈추면 몇 분 뒤 다시 실행 → 남은 것만 넣는다.
 - 지우는 것은 `naruSeed=meetings` 표시가 있는 일정만. 사람이 만든 일정과 겹치는 시드는 넣지 않고 `Make Operations` 첫 아이템의 `summary.skipped`에 적는다.
 - 시드 일정: 참석자 없음, 알림 없음, 설명에 `[시드]`, `[나루]` 표시 없음(move_event 대상 아님).
 - 데이터 형식은 data/mock/README.md "캘린더 시드".
@@ -116,10 +118,10 @@ scripts/check-mcp-tools.sh
 2. seed-meetings 열기 → **Execute workflow**.
 3. 확인:
    - `Build Plan`: `rangeStart`~`rangeEnd`, `perWeek` minutes 495·495·585·645, `seedCount` 57
-   - `Make Operations` 첫 아이템 `summary`: 처음이면 deletes 0, inserts 57 (skipped가 있으면 그만큼 적다)
-   - `Insert Seed Event` 57개 성공. 구글 캘린더 웹 나루 데모 지난 4주에 회의가 보인다.
+   - `Make Operations` 첫 아이템 `summary`: 처음이면 kept 0, deletes 0, inserts 57 (skipped가 있으면 그만큼 적다)
+   - `Insert Seed Event` 57개 성공 (약 1분). 구글 캘린더 웹 나루 데모 지난 4주에 회의가 보인다.
    - n8n Executions: watch-conflicts가 돌아도 Pick Changed Events에서 끝난다(지난 날짜). Slack 알림이 오지 않는다.
-4. 한 번 더 Execute → deletes 57, inserts 57 (몇 번 돌려도 같은 상태).
+4. 한 번 더 Execute → `Make Operations`에서 출력 없이 끝난다 (이미 계획과 같음). 촬영 전처럼 다른 주에 돌리면 기간 밖 시드는 지우고 새 기간 것만 넣는다.
 
 ### 3. 나루 컨테이너 한글 글꼴
 
@@ -165,6 +167,7 @@ node scripts/briefing.ts sync          # created meetings/meeting-diet.md, updat
 - 차트가 안 온다 → `runs/<오늘>/`에 `chart.png`가 있는지. 없으면 chromium 오류(나루가 알린 이유). `--no-sandbox` 없이 돌렸는지 본다.
 - 한글이 네모 → 3번 글꼴.
 - seed-meetings `Find Seeded` 401·403 → 자격 증명 다시 로그인(troubleshooting 19번), Authentication이 Google Calendar account인지.
+- `Insert Seed Event`가 몇십 개 넣은 뒤 `Forbidden - perhaps check your credentials? [item N]` → 자격 증명 문제가 아니라 일정을 너무 빨리 만들어 막힌 것 (troubleshooting 20번). 몇 분 뒤 다시 Execute.
 
 ### 6. 워크플로 내보내서 커밋
 
