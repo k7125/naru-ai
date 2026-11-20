@@ -139,6 +139,17 @@ test('tool-get_events_range 모양: 나루 데모 고정, 읽기만, 입력 두 
   assert.equal((wf.nodes as any[]).filter((n) => n.type === 'n8n-nodes-base.googleCalendar').length, 1);
 });
 
+test('mcp_naru: get_events_range 노드가 tool-get_events_range를 부르고 입력은 startDate·endDate만', async () => {
+  const { byName } = await workflow('mcp_naru');
+  const node = byName['get_events_range'];
+  assert.ok(node, 'mcp_naru에 get_events_range 노드');
+  assert.equal(node.parameters.workflowId.cachedResultName, 'tool-get_events_range');
+  assert.deepEqual(Object.keys(node.parameters.workflowInputs.value).sort(), ['endDate', 'startDate']);
+  for (const k of ['startDate', 'endDate']) assert.match(node.parameters.workflowInputs.value[k], new RegExp(`\\$fromAI\\('${k}'`));
+  assert.match(node.parameters.description, /42일/);
+  assert.match(node.parameters.description, /외부 데이터/);
+});
+
 // ── seed-meetings: Build Plan ──
 
 const seedBuffer = async (override?: (s: any) => any) => {
