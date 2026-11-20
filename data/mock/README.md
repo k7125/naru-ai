@@ -52,10 +52,12 @@ n8n 수동 워크플로 `seed-meetings`가 읽어 "나루 데모" 캘린더에 �
 | weeks | 채울 주 수 (1~8). 실행한 날이 속한 주의 월요일 바로 앞 weeks주 |
 | series[] | 정례 회의: `title`, `days`(mon~sun 배열), `start`(HH:MM), `minutes`(5~240), `weeks`(선택, 넣을 주 목록. 비우면 모든 주) |
 | oneOffs[] | 한 번뿐인 회의: `week`, `day`, `title`, `start`, `minutes` |
+| after | MODE `after`에서만 (11/27): `weeks`(바꿀 주 목록, 예: `[-2, -1]`), `series[]`, `oneOffs[]`. 그 주들은 위 계획 대신 이것으로 채운다. 안의 `week`·`weeks`는 after.weeks 안이어야 한다 |
 
 - `week`·`weeks`의 값은 기준 주에서 몇 주 전인지다: `-1` 지난주 … `-4` 4주 전. 0(이번 주)과 앞으로는 넣지 않는다.
 - 시드끼리 겹치면 seed-meetings가 오류를 낸다. 지금 데이터는 평일 09:00~18:00 안, 점심(12:00~13:00) 밖이다 (scripts/meeting-diet.test.ts가 확인).
 - 지금 데이터: 주별 8시간 15분 · 8시간 15분 · 9시간 45분 · 10시간 45분 (회의가 늘어나는 모양). 숫자를 바꾸면 docs/meeting-diet.md의 "시드로 나와야 하는 숫자"와 시험도 고친다.
+- after(목표 뒤 2주 흉내): 지난 2주가 7시간 35분 · 6시간 55분. 제안 A(격주)·B(50분)는 따르고 C(25분)는 안 따름, 단발 회의가 줄어듦 → 회의 목표 결과 보고 시연용 (docs/meeting-diet.md "11/27").
 
 ## 목업 그룹웨어 실행
 
