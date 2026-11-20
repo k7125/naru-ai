@@ -219,11 +219,17 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 ## 9. 로드맵 (이번 범위 밖)
 
 ### 모델
-- 회사 Vertex AI의 Gemini로 전환 (나노클로의 OpenCode 프로바이더, Vertex 지원)
-- 인증은 사용자별 서비스 계정, 역할은 roles/aiplatform.user만
-- 서비스 계정 키는 컨테이너가 아니라 호스트의 작은 프록시(나노클로 본체 옆)가 보관
+- 회사 Vertex AI의 Gemini로 전환 (나노클로의 OpenCode 프로바이더)
+- 11/21 진행 결정 (로드맵 1단계, 절차는 docs/gemini-provider.md):
+  - 순서: **개인 Gemini API 키**로 먼저 붙여 동작을 확인한 뒤 회사 키로 바꾼다. 회사 답을 기다리지 않고 집 맥에서도 시험할 수 있다
+  - Claude는 없애지 않고 그룹 설정(`ncl groups config update --provider claude|opencode`)으로 고른다. **시연 기본값은 Claude**
+  - 개인 키는 결제가 연결된 Cloud 프로젝트(naru-ai)에서 만든다. 무료 등급은 입력·응답이 구글 제품 개선에 쓰이고, 결제 계정이 연결된 프로젝트로 접근할 때만 유료 약관이 적용된다
+  - 키는 OpenCode 마법사 입력란으로만 넣어 OneCLI에 둔다 (Anthropic 키와 같은 방식, 컨테이너에는 가짜 값)
+- 11/21 upstream 확인 (v2026.10.0, main 같음): OpenCode 스킬이 Google API 키(Gemini Developer API, generativelanguage.googleapis.com, x-goog-api-key)를 기본 지원한다. Vertex 인증은 마법사가 지원하지 않는다. 대신 `google` + 사용자 지정 base URL이 있다. 프로바이더를 바꿔도 상시 지시(instructions.prepend.md)·기억(memory/)·MCP 서버·그룹 폴더·예약 작업은 이어진다
+- 회사 키: 사내에 Vertex AI API 키를 발급받아 쓰는 사람이 있다 (11/21). 서비스 계정에 묶인 API 키면 키 하나라 OneCLI 볼트로 충분할 수 있다 → 호스트 프록시가 필요 없을 수 있음. `google` + base URL `https://aiplatform.googleapis.com/v1/publishers/google`로 부르는 방법을 사내 PC에서 실험한다 (10장 미결 사항)
+- 위가 안 되면 원래 계획: 사용자별 서비스 계정(역할 roles/aiplatform.user만), 서비스 계정 키는 컨테이너가 아니라 호스트의 작은 프록시(나노클로 본체 옆)가 보관
 - 회사 Vertex에서 Claude 사용이 허용되면 Claude도 선택지로
-- 설치 시 모델 선택 기능 (기본값: Vertex Gemini)
+- 설치 시 모델 선택 기능 (기본값: Vertex Gemini). 설치 마법사(로드맵 2단계)에서 provider 선택과 키 입력을 한 단계로 묶는다
 
 ### 구글 인증 (전사 배포)
 - 지금(개인 계정 + 외부·테스트 모드)은 7일마다 다시 로그인해야 해서 전사 배포 방식으로 쓸 수 없다 (11/19)
@@ -281,6 +287,9 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - [x] 회사 정책: 개인 GitHub 비공개 저장소 사용 가능 여부 (별도 보안 정책 없음 확인)
 - [ ] 회사 Slack 워크스페이스 앱 설치에 관리자 승인이 필요한지 (파일럿 단계에서 확인)
 - [ ] 회사 Vertex AI 서비스 계정 키 발급 가능 여부 (조직 정책으로 막혀 있을 수 있음)
+  - 11/21: 사내에 Vertex AI API 키를 발급받아 쓰는 사람이 있다. 그 동료에게 발급 절차, 서비스 계정 역할, 키 제한(사내망·IP), 개인 자동화·대회용 사용 허용, 사용량 한도를 확인한다
+- [ ] Vertex API 키를 OpenCode `google` 프로바이더 + base URL `https://aiplatform.googleapis.com/v1/publishers/google`(헤더 x-goog-api-key)로 부를 수 있는지 (확인 안 됨, 회사 키를 받으면 사내 PC에서 시험. docs/gemini-provider.md "회사 키로 옮기기")
+- [ ] Gemini로 시연 3장면·인젝션 시험을 통과하는지 (로드맵 1단계 R1-4)
 - [x] 잠자기 후 Slack 재연결 테스트 (11/19 브리핑 작업 전, 절차는 troubleshooting 5번).
   11/13 코드 조사: @slack/socket-mode 2.0.7 기본값(ping 5초·30초, 자동 재연결)이라 끊김 감지는 빨라야 한다.
   원인 후보는 ①깨어난 직후 재연결 실패가 반복되며 대기 시간이 상한 없이 늘어남 ②복구 불가 오류로 재연결을 포기(Unhandled rejection).

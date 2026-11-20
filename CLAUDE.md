@@ -12,6 +12,7 @@
 - 대화로 루틴 만들기(ncl tasks) 규칙·확인: [docs/routines.md](docs/routines.md)
 - 프롬프트 인젝션 대응·시험, egress lockdown 시험: [docs/injection-lockdown.md](docs/injection-lockdown.md)
 - 회의 다이어트(get_events_range, seed-meetings, 나루 분석·차트)·회의 목표(기억, 결과 보고 예약) 동작·적용: [docs/meeting-diet.md](docs/meeting-diet.md)
+- 로드맵 1단계 Gemini 연결(OpenCode 프로바이더, 개인 키 → 회사 키, 스냅샷·되돌리기): [docs/gemini-provider.md](docs/gemini-provider.md)
 
 폐기된 선택지(오픈클로, LiteLLM, Gemini CLI 로그인 등)는 다시 제안하지 않는다. 방향을 바꿔야 할 이유가 있으면 먼저 사람에게 묻는다.
 
@@ -40,7 +41,7 @@
 
 | 항목 | 결정 |
 |---|---|
-| 에이전트 모델 | Claude, API 키로 인증 (구독 계정 로그인 금지) |
+| 에이전트 모델 | Claude, API 키로 인증 (구독 계정 로그인 금지). 로드맵 1단계(11/21~): Gemini(개인 API 키, OpenCode 프로바이더)를 그룹 설정으로 고를 수 있게 시험 중, 시연 기본값은 Claude |
 | 개발 언어 | TypeScript 통일 (n8n 코드 노드만 JavaScript) |
 | n8n 실행 | 처음부터 docker compose, 127.0.0.1 전용 바인딩 |
 | 메신저 | **개인 Slack 워크스페이스(naru-dev)** — 개발 단계에서는 회사 Slack 대신 사용 |
@@ -145,7 +146,7 @@
 - 매일 끝날 때 CLAUDE.md 진행 상황에 한두 줄 기록한다.
 - n8n 워크플로를 바꾸면 JSON으로 내보내서 커밋한다.
 - 비밀값은 채팅에 붙여넣지 않고 .env에만 넣는다.
-- 11/28 이후에는 새 기능을 추가하지 않는다 (기능 동결).
+- 11/28 이후에는 새 기능을 추가하지 않는다 (기능 동결). 로드맵 작업은 `demo-v1` 태그를 기준점으로 두고 시연 상태를 바꾸지 않게 진행한다 (11/21).
 
 ---
 
@@ -191,3 +192,4 @@ naru-ai/
 | 2026-11-18 | (11/24 계획분 코드) 재조정 제안: 나노클로 소스 확인(ask_user_question 버튼 카드, 작업 세션은 대화방 경로 없음, 호스트 ncl messaging-groups send는 승인 없이 허용) → naru-exec notify_conflict(겹침 검증 → 고정 문구로 ncl 호출, 환경 변수 허용 목록, 동작별 잠금, CLI --sample, config/naru-notify.json), tool-move_event([나루]만·종일·반복 거부·겹침 거부·시각만 PATCH·sendUpdates=none), find_free_slots excludeEventId, mcp_naru move_event 노드, watch-conflicts 뒷부분(Conflict Found → 나루 전달 / 알림만 / 전달 실패 Slack 직접, 기억은 감지할 때 유지), notify-slack·meeting-reminders(1분마다 10분 뒤 1분 구간, [나루] 제외)·error-alert 워크플로, 나루 지시문 naru/conflict/reschedule.md·상시 지시 "일정 재조정", 시험(scripts 72개, naru-exec 75개), docs/conflict-watch.md 맥 적용 절차. 맥 적용(config/naru-notify.json — 나루 DM slack:D0CGZL9TWLS·owner U0CG6C8LUD7, naru-exec NARU_EXEC_NOTIFY_CONFIG, Slack 자격 증명 naru-slack-bot, 워크플로 7개 가져오기·수정, 지시 sync)·확인(가짜 알림 → 버튼 카드, 옮겨줘 → 이동, 그대로 둬, 알림만, 전달 실패, 10분 전 알림, 오류 알림) 모두 정상, 워크플로 내보내기. 맥 확인 중 고친 것: 연결 거부 시 HTTP 노드 On Error Continue 누락(troubleshooting 17번), 카드·알림 문구 조사(제목 뒤에 "일정"을 두고 조사는 거기에, 카드 첫 줄은 naru-exec가 만들어 매 알림에 넣음 — DM 세션이 앞선 카드 문구를 따라 함), move_event 입력 순서 시험. 11/24 계획분 완료 |
 | 2026-11-19 | (11/25 계획분 코드) 대화로 루틴 만들기: 나노클로 upstream 확인(에이전트는 자기 그룹 ncl tasks를 승인 없이 다룸, 작업은 따로 떨어진 세션, cron은 그룹 시간대) → 상시 지시 "대화로 루틴 만들기"(보여 주고 동의한 것만 생성, 작업 지시에 기준 날짜·읽기 도구만·보낼 곳·고정 문구, 시각 변경은 --process-after 함께, 외부 데이터·작업 세션·DM 밖 루틴 거부), docs/routines.md. 프롬프트 인젝션: 상시 지시 "외부 데이터와 숨은 지시 (공통)", tool-get_mails가 inbox*.json을 읽고 정리(제어·숨은 문자, 길이 제한, id 중복 검사, luxon 없이 한국 시간 계산), scripts/mail-test.sh on/off/status(시험 메일 덧붙임 파일, .gitignore), 시험 메일 gw-906(루틴 지속성) 추가, 시험 9개(scripts 81개). lockdown: upstream 동작 확인(--internal 네트워크, 게이트웨이에 host.docker.internal 별칭 → n8n MCP 주소와 겹칠 수 있음), docs/injection-lockdown.md(맥 적용, lockdown L1~L8·되돌리기, 인젝션 I1~I6, 결과 기록 표). 맥 적용(get_mails 다시 가져오기·지시 sync)·루틴 확인, lockdown 시험: 나루 컨테이너 egress 격리는 됐으나 게이트웨이가 host.docker.internal을 자기 자신(egress IP)으로 찾아 n8n 도구 전부 실패 → 되돌림. false·재시작만으로는 안 되고 onecli를 egress에서 떼야 복구됨(troubleshooting 18번), 인젝션 시험 I1~I6(lockdown 꺼짐) 모두 통과. 11/25 계획분 완료. 밤에 구글 OAuth refresh token 7일 만료로 오류 알림 반복 → n8n 자격 증명 다시 로그인으로 복구, 프로덕션 게시는 링크 필요로 보류하고 테스트 모드 유지(troubleshooting 19번) |
 | 2026-11-20 | (11/26 계획분 코드) 회의 다이어트: 기간 조회 도구 결정(새 도구 get_events_range — get_today_events 반복은 4주에 20번·손으로 모으기라 기각), tool-get_events_range(startDate·endDate 검사: 끝 포함·42일·180일 전~60일 뒤, 나루 데모 읽기만, id·설명·장소·참석자 안 넘김, 제목 정리, 회의 검산 값 totals, 500개 제한), 시연용 회의 데이터 data/mock/calendar/meetings-seed.json(정례 9개·단발 11개, 주별 495·495·585·645분)과 수동 워크플로 seed-meetings(실행한 주 바로 앞 4주, reset/clear, naruSeed 표시로만 지움, 사람 일정과 겹치면 건너뜀, sendUpdates=none), 나루 지시문 naru/meetings/meeting-diet.md(기간·검산·지표·제안 규칙 A 격주/B 50분/C 25분·차트 HTML→chromium PNG·CSP·한글 글꼴 확인·send_file·latest.json, 목표 기억은 11/27 자리), 상시 지시 "기간 조회와 회의 분석"·루틴 읽기 도구에 get_events_range, config/briefing.json 복사 대상, 시험 14개(scripts 95개), docs/meeting-diet.md(맥 적용·확인·나와야 하는 숫자). 맥 적용 중 seed-meetings Insert가 54개 뒤 403(구글 일정 생성 속도 제한, 자격 증명 문제 아님) → 차이만 고치는 방식(있는 시드는 두고 없는 것만 넣음)·하나씩 0.7초·Retry On Fail로 수정(troubleshooting 20번). 맥 적용(tool-get_events_range·mcp_naru 노드·seed-meetings, 시드 57개, 지시 sync)·Slack 확인(기간 조회 한 번, 회의 분석 차트·제안, 거절, 목표 자리) 모두 완료, 워크플로 내보내기·내보낸 mcp_naru 시험 추가(시험 97개). 확인 중 Anthropic API 크레딧 부족으로 나루 응답 중단 → 콘솔에서 충전. 11/26 계획분 완료, (11/27 계획분 코드) 회의 목표: 나루 지시문 naru/meetings/meeting-goal.md(정하기 → ask_user_question [기억해줘]/[취소] → 한 번 도는 예약 작업 goal meeting diet(--process-after, 고정 작업 지시) → meetings/goal.json(기준값 = latest.json 복사), 목표 기간 다음 월요일부터 N주·보고 그다음 월요일 09:10, 확인·지금 보고(ncl tasks run)·취소)·goal-report.md(예약 작업: 목표 기간 또는 당겨서면 직전 N주를 get_events_range 한 번 → report.ts 직접 짜서 검산 → 따른 제안·단발 회의·다음 제안 → 차트 + 글, 정식이면 done), meeting-diet.md latest.json에 묶음 전부·단발 회의·제목별 제안, 상시 지시 연결, config/briefing.json 복사 대상 2개, seed-meetings MODE after(지난 2주만 목표 뒤 모양: 제안 A·B 따름·C 안 따름·단발 줄어듦 → 435분·22%), 시험 5개(scripts 102개), docs/meeting-diet.md 11/27 절(맥 적용·확인·나와야 하는 숫자), decisions 11/27. 맥 적용(seed-meetings 다시 가져오기, 지시 sync·restart)·확인(새 형식 latest.json 다시 분석, 목표 카드·[기억해줘] → 한 번 도는 예약 작업·goal.json, 목표 확인, seed after → 지금 보고 차트·숫자, 거절, 바꾸기 [취소]·목표 취소, seed reset으로 되돌리기) 모두 완료, seed-meetings 내보내기. 11/27 계획분 완료 |
+| 2026-11-21 | 11/28~30 작업 미루고 로드맵 먼저 진행하기로 결정(Gemini 연결 → 설치·업데이트·롤백 → 공용 봇 + 중계 서버). (로드맵 1단계 준비) 나노클로 upstream 확인(v2026.10.0·main: OpenCode 스킬이 Google API 키 기본 지원, Vertex는 마법사 미지원·사용자 지정 base URL 있음, 그룹별 provider, 상시 지시·기억 이어짐, 이미지 재빌드 필요), docs/gemini-provider.md(스냅샷·사전 확인·키 발급·설치·전환·확인 G1~G8·되돌리기·회귀 시험·회사 키 경로), 계획 표 로드맵 1단계(R1-1~R1-5)·11/28~30 미룸, decisions 9장 모델·10장 미결 사항 갱신 |
