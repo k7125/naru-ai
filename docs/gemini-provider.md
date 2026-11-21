@@ -314,7 +314,7 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 | 0-5 그룹 설정 | 완료 (11/21) | provider null, model null (세션 → 그룹 → 기본 claude 순이라 = Claude 기본 모델). 되돌릴 때 `--provider claude --model ""` |
 | 1 사전 확인 | 통과 (11/21) |  |
 | 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키 |
-| 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 3.x·4.x 모델로 바꾸기로 함 (R1-3 전에 `opencode-models.ts --model`) |
+| 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 **`google/gemini-3.8-flash`로 바꿈** (`opencode-models.ts --model google/gemini-3.8-flash`, 형식은 `google/<모델 id>`). 4.x Pro급은 R1-4에서 비교 |
 | 4 Claude 그대로 | 통과 (11/21) | DM 대화·일정 도구 정상. bun.lock에서 claude-agent-sdk 바뀐 줄(+/-) 없음 (그냥 grep하면 문맥 줄로 보임) |
 | G1~G8 |  |  |
 | 7 되돌리기 |  |  |
