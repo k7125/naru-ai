@@ -185,7 +185,8 @@ $NCL groups restart --id $G
 
 ```bash
 cd ~/nanoclaw
-git diff naru-before-opencode -- container/agent-runner/bun.lock | grep -n "claude-agent-sdk"   # 출력 없으면 그대로
+git diff naru-before-opencode -- container/agent-runner/bun.lock | grep -E '^[+-].*claude-agent-sdk'   # 출력 없으면 그대로
+#   +/- 없이 공백으로 시작하는 줄은 바뀌지 않은 주변 줄(문맥)이다. 그냥 grep하면 OpenCode SDK가 추가된 곳 옆에 문맥으로 보일 수 있다
 ```
 
 이상하면 7단계 "이미지 되돌리기"부터 한다.
