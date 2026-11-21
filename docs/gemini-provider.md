@@ -306,14 +306,14 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
-| 0-1 naru-ai 태그 |  |  |
-| 0-3 나노클로 버전·태그 |  | `git describe` 값, `git status` 변경 파일 |
-| 0-4 이미지 백업 |  | REPO 이름, 그룹 전용 이미지 여부 |
-| 0-5 그룹 설정 |  | provider, model, effort, image_tag |
-| 1 사전 확인 |  |  |
-| 2 키 발급 |  | 프로젝트, 결제 연결, 예산 알림, API 제한 |
-| 3 설치·인증 |  | 고른 모델 id, 걸린 시간 |
-| 4 Claude 그대로 |  | bun.lock claude-agent-sdk 변화 |
+| 0-1 naru-ai 태그 | 완료 (11/21) | `demo-v1` |
+| 0-3 나노클로 버전·태그 | 완료 (11/21) | `naru-before-opencode` 태그 |
+| 0-4 이미지 백업 | 완료 (11/21) | REPO `nanoclaw-agent-v2-ad32e9f1`, `before-opencode` 태그. zsh에서 `$REPO:latest`가 `:l` 수식어로 읽혀 실패 → `${REPO}`로 해결 |
+| 0-5 그룹 설정 | 완료 (11/21) | provider null, model null (세션 → 그룹 → 기본 claude 순이라 = Claude 기본 모델). 되돌릴 때 `--provider claude --model ""` |
+| 1 사전 확인 | 통과 (11/21) |  |
+| 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키 |
+| 3 설치·인증 | 완료 (11/21) | 기본 모델은 Pro 계열 정식 버전으로 시험 (Flash는 R1-4 R6에서 비교) |
+| 4 Claude 그대로 | 통과 (11/21) | DM 대화·일정 도구 정상. bun.lock에서 claude-agent-sdk 바뀐 줄(+/-) 없음 (그냥 grep하면 문맥 줄로 보임) |
 | G1~G8 |  |  |
 | 7 되돌리기 |  |  |
 | R1~R6 |  |  |
