@@ -160,7 +160,7 @@ pnpm exec tsx setup/index.ts --step provider-auth opencode
 2. `Which model backend should OpenCode use?` → **Something else** (OpenAI, Google, Anthropic, OpenRouter, or DeepSeek API key)
 3. `OpenCode provider id` → `google`
 4. `Custom API base URL` → **비워 두고 Enter** (네이티브 주소 = generativelanguage.googleapis.com)
-5. 모델 목록이 나오면 Gemini 모델 중 하나를 고른다. **최신 세대(3.x) 모델**을 고른다. 도구 호출이 많은 일(브리핑, 재조정)이라 상위 등급이 좋지만, 정식(GA) 버전이 없으면 최신 정식 Flash로 시험하고 Pro 미리보기(preview)는 R1-4에서 비교한다. 목록이 안 나오면 직접 입력하라고 나온다 → 4단계의 목록 명령으로 보고 다시 한다.
+5. 모델 목록이 나오면 Gemini 모델 중 하나를 고른다. **최신 세대(3.x·4.x) 모델**을 고른다. 도구 호출이 많은 일(브리핑, 재조정)이라 상위 등급(4.x Pro급)이 좋다. 404·403(접근 제한)·429(용량)가 나면 최신 정식 Flash(11/21 기준 `gemini-3.8-flash`)로 바꿔 시험한다. 미리보기(preview)는 R1-4에서 비교용으로만 쓴다. 11/21 구글 문서: 4.x는 새로 나와 단계적으로 열리는 중(유료 API 사용자 먼저), 3.x Pro는 preview만 있고 정식은 Flash다. 목록이 안 나오면 직접 입력하라고 나온다 → 4단계의 목록 명령으로 보고 다시 한다.
    - **2.5 세대는 고르지 않는다** (11/21 확인): 구글이 2.5 모델을 예전에 쓰던 사용자에게만 열어 두고 새 프로젝트에는 최신 모델을 권한다. 새 키에서는 "no longer available to new users" 404가 날 수 있다는 보고가 있다. Vertex 쪽 2.5는 은퇴 일정이 공지되어 있어 회사 키로 옮길 때도 맞지 않는다
 6. API 키 입력란 → 2단계에서 복사한 키를 붙여 넣는다 (화면에 보이지 않는 것이 정상)
 7. 끝: 키는 OneCLI에 저장되고, `~/nanoclaw/.env`에 `OPENCODE_PROVIDER=google`, `OPENCODE_BASE_URL=native`, `OPENCODE_MODEL=google/<모델>`이 들어간다 (이 파일은 열지 않아도 된다)
@@ -314,7 +314,7 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 | 0-5 그룹 설정 | 완료 (11/21) | provider null, model null (세션 → 그룹 → 기본 claude 순이라 = Claude 기본 모델). 되돌릴 때 `--provider claude --model ""` |
 | 1 사전 확인 | 통과 (11/21) |  |
 | 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키 |
-| 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 3.x 모델로 바꾸기로 함 (R1-3 전에 `opencode-models.ts --model`) |
+| 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 3.x·4.x 모델로 바꾸기로 함 (R1-3 전에 `opencode-models.ts --model`) |
 | 4 Claude 그대로 | 통과 (11/21) | DM 대화·일정 도구 정상. bun.lock에서 claude-agent-sdk 바뀐 줄(+/-) 없음 (그냥 grep하면 문맥 줄로 보임) |
 | G1~G8 |  |  |
 | 7 되돌리기 |  |  |
