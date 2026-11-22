@@ -67,7 +67,7 @@ npm run typecheck # tsc --noEmit
 
 ## 설정 파일
 
-경로는 `NARU_EXEC_REPOS_CONFIG` (상대 경로는 naru-exec 폴더 기준). 시연용: `config/repos.demo.json`
+경로는 `NARU_EXEC_REPOS_CONFIG` (상대 경로는 naru-exec 폴더 기준, `~/`는 홈). 시연용: `config/repos.demo.json`. 회사 맥 같은 다른 PC의 업무 레포 목록은 저장소 밖 `~/.naru/repos.json`에 두고 커밋하지 않는다 (profile `reposConfig`, docs/setup.md)
 
 ```json
 {
@@ -87,6 +87,7 @@ npm run typecheck # tsc --noEmit
 | dir | root 기준 상대 경로 |
 | updateLocal | 갱신해도 되는 로컬 브랜치 (1~10개) |
 | default | `repos` 입력 없이 호출하면 동기화할 레포 (생략 시 false) |
+| commitSubjects | 선택. `false`면 결과에 커밋 제목(`recentCommits`)을 넣지 않고 개수·상태만 (생략 시 true, 11/22) |
 
 시작할 때 검증하고, 하나라도 틀리면 시작하지 않는다.
 - 알 수 없는 키, 잘못된 레포·브랜치 이름

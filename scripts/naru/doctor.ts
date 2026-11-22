@@ -129,6 +129,23 @@ export function judgeSync(stdout: string, code: number, stderr: string): Check {
   return { level: 'ok', label: '지시문 동기화', detail: '저장소와 같음' };
 }
 
+/** naru-exec check-config 결과 → 동기화 레포 줄 (레포 이름만 보여 줌) */
+export function judgeRepos(stdout: string, code: number, stderr: string): Check {
+  const label = '동기화 레포';
+  if (code !== 0) {
+    const msg = (stderr || stdout).trim().split('\n').filter((l) => l.trim()).slice(0, 4).join(' / ');
+    return { level: 'fail', label, detail: `설정 오류: ${msg.slice(0, 300) || `code ${code}`}`, hint: 'cd naru-exec && npm run check-config' };
+  }
+  try {
+    const j = JSON.parse(stdout) as { repos?: { name: string; default?: boolean; commitSubjects?: boolean }[] };
+    const r = j.repos ?? [];
+    const hidden = r.filter((x) => x.commitSubjects === false).length;
+    return { level: 'ok', label, detail: `${r.length}개 (${r.map((x) => x.name).join(', ').slice(0, 120)})${hidden ? `, 커밋 제목 숨김 ${hidden}개` : ''}` };
+  } catch {
+    return { level: 'warn', label, detail: 'check-config 출력을 못 읽음' };
+  }
+}
+
 export function judgeGoogle(reloginAt: string | undefined, now: Date): Check {
   const label = '구글 재로그인';
   const hint = 'n8n → Credentials → Google Calendar account → Switch account 후: node scripts/naru.ts mark google-relogin';
@@ -272,6 +289,10 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   }
   const pr = await probe(DEFAULT_PORT);
   checks.push(pr.kind === 'auth_required' ? { level: 'ok', label: 'naru-exec 응답', detail: '401 (정상)' } : { level: 'fail', label: 'naru-exec 응답', detail: describeProbe(pr) });
+  {
+    const cc = await run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(repoRoot, 'naru-exec'), timeoutMs: 60_000 });
+    checks.push(judgeRepos(cc.stdout, cc.code, cc.stderr));
+  }
 
   // 4. 나노클로
   const list = await run('launchctl', ['list']);

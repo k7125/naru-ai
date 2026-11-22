@@ -67,6 +67,7 @@ describe('설정 검증', () => {
     await rejects(repoConfig('demo', { branch: 'main' }), /알 수 없는 키 branch/);
     await rejects({ root: fx.root, repos: { demo: { dir: 'demo', updateLocal: ['--force'] } } }, /허용되지 않는 브랜치/);
     await rejects({ root: fx.root, repos: { 'Bad Name': { dir: 'demo', updateLocal: ['main'] } } }, /레포 이름/);
+    await rejects({ root: fx.root, repos: { demo: { dir: 'demo', updateLocal: ['main'], commitSubjects: 'no' } } }, /commitSubjects는 true\/false/);
   });
 
   it('브랜치 이름 규칙', () => {

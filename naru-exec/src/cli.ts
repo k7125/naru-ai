@@ -92,6 +92,7 @@ async function main(): Promise<number> {
       dir: r.dir,
       updateLocal: r.updateLocal,
       default: r.default,
+      commitSubjects: r.commitSubjects,
     }));
     console.log(JSON.stringify({ ok: true, repos }, null, 2));
     return 0;

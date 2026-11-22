@@ -135,11 +135,13 @@ export async function loadConfig(file: string, opts: LoadConfigOptions): Promise
         continue;
       }
       for (const key of Object.keys(value)) {
-        if (!['dir', 'updateLocal', 'default'].includes(key)) problems.push(`${p}: 알 수 없는 키 ${key}`);
+        if (!['dir', 'updateLocal', 'default', 'commitSubjects'].includes(key)) problems.push(`${p}: 알 수 없는 키 ${key}`);
       }
       const { dir, updateLocal } = value;
       const isDefault = value.default ?? false;
       if (typeof isDefault !== 'boolean') problems.push(`${p}.default는 true/false`);
+      const commitSubjects = value.commitSubjects ?? true;
+      if (typeof commitSubjects !== 'boolean') problems.push(`${p}.commitSubjects는 true/false`);
       if (!Array.isArray(updateLocal) || updateLocal.length === 0 || updateLocal.length > MAX_BRANCHES) {
         problems.push(`${p}.updateLocal은 브랜치 이름 1~${MAX_BRANCHES}개 배열`);
         continue;
@@ -187,7 +189,7 @@ export async function loadConfig(file: string, opts: LoadConfigOptions): Promise
       for (const other of repos.values()) {
         if (other.realDir === realDir) problems.push(`${p}: ${other.name}와 같은 폴더`);
       }
-      repos.set(name, { name, dir, realDir, updateLocal: branches, default: isDefault === true });
+      repos.set(name, { name, dir, realDir, updateLocal: branches, default: isDefault === true, commitSubjects: commitSubjects !== false });
     }
   }
 

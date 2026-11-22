@@ -59,6 +59,8 @@ export interface RepoConfig {
   realDir: string;
   updateLocal: string[];
   default: boolean;
+  /** false면 결과에 커밋 제목(recentCommits)을 넣지 않는다 (개수·상태만). 기본 true */
+  commitSubjects: boolean;
 }
 
 export interface Config {

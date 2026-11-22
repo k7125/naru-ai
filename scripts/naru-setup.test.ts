@@ -179,3 +179,39 @@ test('profile: provider·geminiModel 형식 검사, expectedProvider', async () 
   assert.equal(expectedProvider({}), 'claude');
   assert.equal(expectedProvider({ provider: 'gemini' }), 'opencode');
 });
+
+test('envValue: 키 하나만 읽음', async () => {
+  const { envValue } = await import('./naru/setup.ts');
+  assert.equal(envValue('NARU_EXEC_TOKEN=x\nNARU_EXEC_REPOS_CONFIG="~/.naru/repos.json"\n', 'NARU_EXEC_REPOS_CONFIG'), '~/.naru/repos.json');
+  assert.equal(envValue('A=1\n', 'B'), undefined);
+});
+
+test('naru-exec-env: profile.reposConfig 가 있으면 이미 있는 값도 바꾸고 토큰은 그대로', async () => {
+  const { steps } = await import('./naru/setup.ts');
+  const home = await tempHome();
+  const repo = await mkdtemp(path.join(os.tmpdir(), 'naru-setup-repo-'));
+  await mkdir(path.join(repo, 'naru-exec'), { recursive: true });
+  const env = 'NARU_EXEC_TOKEN=keep-token\nNARU_EXEC_PORT=8790\nNARU_EXEC_REPOS_CONFIG=../config/repos.demo.json\nNARU_EXEC_NOTIFY_CONFIG=/x/n.json\n';
+  await writeFile(path.join(repo, 'naru-exec/.env'), env);
+  const step = steps().find((s) => s.id === 'naru-exec-env')!;
+  const { run, calls } = recorder(); // launchctl print 실패 = 서비스 없음 → 재시작 안 함
+  const c = { repoRoot: repo, run, home, profile: { name: 'company-mac' } as Record<string, string>, state: {}, nanoclawDir: '', ncl: '' };
+  assert.equal((await step.check(c as never)).done, true); // reposConfig 없으면 시연 목록 그대로 OK
+  c.profile.reposConfig = '~/.naru/repos.json';
+  const before = await step.check(c as never);
+  assert.equal(before.done, false);
+  assert.match(before.detail ?? '', /profile 은 ~\/\.naru\/repos\.json/);
+  const done = await step.apply!(c as never);
+  assert.ok(!done.join('\n').includes('keep-token'));
+  assert.equal(await readFile(path.join(repo, 'naru-exec/.env'), 'utf8'), env.replace('../config/repos.demo.json', '~/.naru/repos.json'));
+  assert.equal((await step.check(c as never)).done, true);
+  assert.ok(!calls.some((x) => x.includes('service restart')));
+});
+
+test('profile reposConfig 형식 검사', async () => {
+  const { validateProfile } = await import('./naru/profile.ts');
+  assert.equal(validateProfile({ reposConfig: '~/.naru/repos.json' }).reposConfig, '~/.naru/repos.json');
+  assert.equal(validateProfile({ reposConfig: '/Users/me/work/repos.json' }).reposConfig, '/Users/me/work/repos.json');
+  assert.throws(() => validateProfile({ reposConfig: 'repos.json' }));
+  assert.throws(() => validateProfile({ reposConfig: '~/.naru/repos.yaml' }));
+});

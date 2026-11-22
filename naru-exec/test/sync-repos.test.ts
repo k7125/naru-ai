@@ -113,6 +113,19 @@ describe('sync_repos 시나리오', () => {
     assert.throws(() => fx.git(fx.work, 'rev-parse', '--verify', '--quiet', 'refs/heads/stg'));
   });
 
+  it('commitSubjects: false 면 커밋 제목 없이 개수·상태만', async () => {
+    fx.pushCommits('dev', 4, 'feat: 쿠폰');
+    const config = await fx.load({
+      root: fx.root,
+      repos: { demo: { dir: 'demo', updateLocal: ['main', 'stg', 'dev'], default: true, commitSubjects: false } },
+    });
+    const dev = branchOf((await sync(config)).branches, 'dev');
+    assert.equal(dev.status, 'updated');
+    assert.equal(dev.newCommits, 4);
+    assert.equal(dev.recentCommits, undefined);
+    assert.ok(!('recentCommits' in dev));
+  });
+
   it('원격 브랜치 없음', async () => {
     const config = await fx.load({
       root: fx.root,

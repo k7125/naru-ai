@@ -30,6 +30,7 @@
 | `name` | — | 이 PC 이름 (예: company-mac). **있으면 새 PC** → setup이 돈다. 집 맥은 비워 둔다 (setup이 멈춤) |
 | `provider` | — (없으면 claude) | 이 PC 나루 모델 `claude` / `gemini`. doctor가 그룹 provider와 비교, `model use`가 맞춰 씀 |
 | `geminiModel` | — | provider가 gemini일 때 `google/<모델 id>` (본·보조 모델 둘 다 이 값) |
+| `reposConfig` | — (없으면 config/repos.demo.json) | 이 PC 동기화 레포 목록 (저장소 밖, 예: `~/.naru/repos.json`) → naru-exec/.env `NARU_EXEC_REPOS_CONFIG` |
 
 ```bash
 node scripts/naru.ts profile                     # 지금 쓰는 값과 출처(profile / 저장소 값)
@@ -124,14 +125,14 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 10 | naru-group | 자동 | `ncl groups list`에 folder naru | 하나면 profile `agentGroupId` |
 | 11 | slack-dm | 자동 | DM 대화방 있음·strict | Slack DM 후보가 하나면 profile `slackDmPlatformId`·`destination`(ncl destinations). strict가 아니면 경고만 |
 | 12 | model | 자동 | 그룹 provider = profile, 그룹 모델 비움 | `model use` (스냅샷 없이) |
-| 13 | naru-exec-env | 자동 | naru-exec/.env 토큰·설정 경로 | 빈 값만: 무작위 토큰, 8790, `../config/repos.demo.json`, `~/.naru/naru-notify.json` |
+| 13 | naru-exec-env | 자동 | naru-exec/.env 토큰·설정 경로, `reposConfig`가 있으면 레포 목록 경로가 같은지 | 빈 값만: 무작위 토큰, 8790, 레포 목록(`reposConfig` 또는 `../config/repos.demo.json`), `~/.naru/naru-notify.json`. `reposConfig`가 있으면 레포 목록 경로는 바꾸고 naru-exec 재시작 |
 | 14 | notify-config | 자동 | `~/.naru/naru-notify.json` = 저장소 설정 + profile | 이 PC DM·나노클로 위치로 씀 |
 | 15 | naru-exec-service | 자동 | LaunchAgent, 401 | `service install` (있으면 restart) |
 | 16 | n8n-credentials | 사람 | `export:credentials` 목록에 4개 이름·종류, 겹침 없음 (값은 안 봄) | n8n 화면에서 이름 그대로 |
 | 17 | n8n-datatable | 사람(기록) | `setup done n8n-datatable` | `naru_conflicts`, 열 `key` |
 | 18 | workflows | 자동 | 저장소 워크플로가 모두 있고 active인 것은 게시됨 (`list:workflow`) | profile 값으로 바꿔 가져오기 → active만 게시 → n8n 재시작 |
 | 19 | mcp | 사람(기록) | 그룹 설정에 `…/mcp/naru` + `setup done mcp` | OneCLI 비밀값·연결 → add-mcp-server → restart |
-| 20 | demo-repos | 사람 | `~/naru-demo-repos/sync/*` | `scripts/demo-repos-setup.sh k7125` |
+| 20 | repos | 사람 | naru-exec `check-config` 통과 (목록·clone·origin) | 시연: `scripts/demo-repos-setup.sh k7125` / 업무: 아래 "동기화 레포" |
 | 21 | briefing | 자동 | `briefing.ts sync --dry-run` 같음, 예약 작업 있음 | sync → install-task → 그룹 재시작 |
 | 22 | google-relogin | 자동 | `~/.naru/state.json` | `mark google-relogin` |
 | 끝 | doctor --mcp | 자동 | | 마지막에 Slack에서 할 확인 안내 |
@@ -142,6 +143,39 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 - gemini: OpenCode가 설치돼 있어야 한다 (`~/nanoclaw/src/providers/index.ts`에 opencode). 없으면 `pnpm exec tsx setup/index.ts --step provider-auth opencode`를 알려 주고 멈춤. `OPENCODE_PROVIDER=google`인지 보고, `~/nanoclaw/.env`의 **`OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL` 두 줄만** 같은 모델로 바꾼다 → 나노클로 서비스 재시작 → 그룹 `--provider opencode --model ""` → 그룹 재시작
 - 끝나면 profile `provider`(·`geminiModel`)를 맞춘다. doctor "나루 모델" 줄이 이 값과 비교한다 (집 맥은 profile이 없으니 claude가 정상, 지금과 같음)
 - 새 PC profile에 `agentGroupId`가 없으면 멈춘다 (config/briefing.json의 집 맥 그룹을 건드리지 않게)
+
+### 동기화 레포: 시연 레포 → 업무 레포 (11/22)
+
+회사 맥에서는 시연용 GitHub 레포 대신 실제 업무 레포(Bitbucket)를 동기화할 수 있다. 동작 규칙(fast-forward만, 작업 중 변경·갈라짐은 건드리지 않음, checkout·reset·force 안 씀)은 그대로다.
+
+- **밖으로 나가는 것**: 레포 이름, 브랜치 이름, 새 커밋의 제목(최대 3개), 개수·상태. 코드·diff·작성자는 나가지 않는다. 받는 곳은 나루 모델(Claude API, Gemini면 Google)과 이 PC Slack 워크스페이스. 11/22 판단: 레포·브랜치·커밋 제목은 보안상 문제없음 (적용 전에 회사 정책 확인)
+- 커밋 제목도 빼고 싶은 레포는 `"commitSubjects": false` → 개수·상태만
+- 목록 파일은 **저장소 밖**(`~/.naru/repos.json`)에 두고 커밋하지 않는다 (회사 레포 이름·경로). snapshot에도 들어가지 않으니 따로 보관한다
+- Bitbucket 인증은 이 맥의 git 설정 그대로 (SSH 키 또는 키체인). naru-exec는 프롬프트를 끄므로 비밀번호를 묻는 방식은 안 된다 → `auth_failed`
+
+```bash
+mkdir -p ~/.naru && chmod 700 ~/.naru
+cat > ~/.naru/repos.json <<'JSON'
+{
+  "root": "~/work",
+  "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },
+  "repos": {
+    "my-api":   { "dir": "my-api",   "updateLocal": ["main", "develop"], "default": true },
+    "my-admin": { "dir": "my-admin", "updateLocal": ["develop"],          "default": true }
+  }
+}
+JSON
+#   이름(키)은 소문자·숫자·._- — 나루에게 "my-api 동기화해줘"처럼 부르는 이름. dir은 root 안 clone 폴더
+ssh -T git@bitbucket.org                 # SSH면 처음 한 번 (사내 Bitbucket 서버면 그 주소). 호스트 키 확인
+node scripts/naru.ts profile set reposConfig ~/.naru/repos.json
+node scripts/naru.ts setup               # 13번(레포 목록 경로 바꿈·naru-exec 재시작) → 20번(check-config)
+cd naru-exec && npm run check-config     # 레포 이름 목록
+npm run sync                             # 실제 fetch + ff. auth_failed면 SSH 키·권한, network_unreachable면 사내망·VPN
+cd .. && node scripts/naru.ts doctor     # "동기화 레포 N개 (…)" ✅
+```
+
+- 목록을 고친 뒤에는 `node scripts/naru.ts service restart` (naru-exec는 시작할 때 목록을 읽는다)
+- 시연 레포로 돌아가기: `profile unset reposConfig` 후 naru-exec/.env의 `NARU_EXEC_REPOS_CONFIG`를 `../config/repos.demo.json`으로 (setup은 profile에 값이 없으면 이미 있는 값을 바꾸지 않는다)
 
 ### 집 맥에서 확인 (S-2)
 
@@ -185,4 +219,5 @@ node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같
 | S-1 집 맥 (profile 없음 = 그대로) | 완료 (11/22) | update로 받음, profile 없음·sync unchanged·doctor --mcp ✅·preflight 필수 주소 ✅ (프록시 환경 변수 없음 = 바로 나감) |
 | 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
 | S-2 코드 | 완료 (11/22) | `setup`(22단계)·`model use`·profile provider/geminiModel·doctor 비교, 시험 12개(scripts 169개) |
+| 동기화 레포 선택 코드 | 완료 (11/22) | profile `reposConfig`, setup 13·20번, naru-exec `commitSubjects`·`~/` 경로, doctor "동기화 레포" 줄. 시험 scripts 173개, naru-exec 77개 |
 | S-2 집 맥 (setup 멈춤·status·model show·doctor) | 완료 (11/22) | status: 운영에 필요한 줄(n8n·naru-exec·자격 증명 4개·워크플로 15개/게시 14개·브리핑·나노클로 같은 커밋) ✅, 새 PC용 profile 줄(name·캘린더·앱·그룹·DM·모델·알림 설정·데이터 테이블·MCP 기록)은 ⬜ = 정상. model show: profile·그룹 claude, OpenCode 본 3.8-flash/보조 3.7-flash ⚠️(R1-3 흔적, 그룹이 claude라 영향 없음). doctor --mcp 모두 ✅ |

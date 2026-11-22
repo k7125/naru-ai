@@ -134,6 +134,7 @@ async function syncOne(config: Config, repo: RepoConfig, git: Runner): Promise<R
           operation,
           isCurrent: branch === current,
           isDirty: async () => (dirty ??= await isDirty(git)),
+          commitSubjects: repo.commitSubjects !== false,
         }),
       );
     }
@@ -156,6 +157,8 @@ interface BranchContext {
   operation: string | undefined;
   isCurrent: boolean;
   isDirty: () => Promise<boolean>;
+  /** false면 커밋 제목을 읽지도 넣지도 않는다 */
+  commitSubjects: boolean;
 }
 
 async function syncBranch(git: Runner, branch: string, ctx: BranchContext): Promise<BranchResult> {
@@ -173,12 +176,10 @@ async function syncBranch(git: Runner, branch: string, ctx: BranchContext): Prom
     const info = ahead > 0 ? { localAhead: ahead } : {};
     if (behind === 0) return { branch, status: 'up_to_date', ...info };
 
-    const log = await must(git.local(['log', '--format=%s', `-n${RECENT_LIMIT}`, `${localSha}..${remoteSha}`]));
-    const pending = {
-      newCommits: behind,
-      ...info,
-      recentCommits: log.split('\n').filter((s) => s.trim() !== '').map(cleanSubject),
-    };
+    const subjects = ctx.commitSubjects
+      ? { recentCommits: (await must(git.local(['log', '--format=%s', `-n${RECENT_LIMIT}`, `${localSha}..${remoteSha}`]))).split('\n').filter((s) => s.trim() !== '').map(cleanSubject) }
+      : {};
+    const pending = { newCommits: behind, ...info, ...subjects };
 
     // 2~3. 갱신하지 않는 경우
     if (ctx.operation) {

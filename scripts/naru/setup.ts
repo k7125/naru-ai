@@ -22,6 +22,7 @@ import { type Runner, defaultRun, doctor, parseNcl, summarize, waitN8nHealthy } 
 import { preflight } from './preflight.ts';
 import { type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
 import { importAndPublish } from './rollback.ts';
+import { setEnvLines } from './model.ts';
 import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
 
 const N8N = 'naru-n8n';
@@ -46,6 +47,17 @@ export function envKeys(text: string): Map<string, boolean> {
   }
   return out;
 }
+
+/** 비밀이 아닌 키 하나의 값만 읽는다 (설정 경로 비교용) */
+export function envValue(text: string, key: string): string | undefined {
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=(.*)$/);
+    if (m && m[1] === key) return m[2]!.trim().replace(/^['"]|['"]$/g, '');
+  }
+  return undefined;
+}
+
+export const DEMO_REPOS = '../config/repos.demo.json';
 
 /** 빈 키만 채운다. 이미 값이 있으면 그대로 둔다 */
 export function fillEnv(text: string, fill: Record<string, string>): { text: string; filled: string[] } {
@@ -361,23 +373,39 @@ export function steps(): Step[] {
       async check(c) {
         const f = path.join(c.repoRoot, 'naru-exec/.env');
         if (!existsSync(f)) return no('없음');
-        const k = envKeys(await readFile(f, 'utf8'));
+        const text = await readFile(f, 'utf8');
+        const k = envKeys(text);
         const empty = ['NARU_EXEC_TOKEN', 'NARU_EXEC_REPOS_CONFIG', 'NARU_EXEC_NOTIFY_CONFIG'].filter((x) => !k.get(x));
-        return empty.length ? no(`비어 있음: ${empty.join(', ')}`) : ok('값 있음 (보지 않음)');
+        if (empty.length) return no(`비어 있음: ${empty.join(', ')}`);
+        const repos = envValue(text, 'NARU_EXEC_REPOS_CONFIG');
+        if (c.profile.reposConfig && repos !== c.profile.reposConfig) return no(`레포 목록이 ${repos} — profile 은 ${c.profile.reposConfig}`);
+        return ok(`토큰 있음 (보지 않음), 레포 목록 ${repos}`);
       },
-      plan: (c) => [`naru-exec/.env 를 만들거나 빈 값만 채움: NARU_EXEC_TOKEN(무작위 32바이트 hex), NARU_EXEC_PORT=8790, NARU_EXEC_REPOS_CONFIG=../config/repos.demo.json, NARU_EXEC_NOTIFY_CONFIG=${path.join(c.home, '.naru/naru-notify.json')} (권한 600)`],
+      plan: (c) => [`naru-exec/.env 를 만들거나 빈 값만 채움: NARU_EXEC_TOKEN(무작위 32바이트 hex), NARU_EXEC_PORT=8790, NARU_EXEC_REPOS_CONFIG=${c.profile.reposConfig ?? DEMO_REPOS}, NARU_EXEC_NOTIFY_CONFIG=${path.join(c.home, '.naru/naru-notify.json')} (권한 600)`,
+        ...(c.profile.reposConfig ? [`profile.reposConfig 가 있으므로 NARU_EXEC_REPOS_CONFIG 는 이미 값이 있어도 ${c.profile.reposConfig} 로 바꾼다 → naru-exec 가 등록돼 있으면 재시작`] : [])],
       async apply(c) {
         const f = path.join(c.repoRoot, 'naru-exec/.env');
         const text = existsSync(f) ? await readFile(f, 'utf8') : '';
         const r = fillEnv(text, {
           NARU_EXEC_TOKEN: randomBytes(32).toString('hex'),
           NARU_EXEC_PORT: String(DEFAULT_PORT),
-          NARU_EXEC_REPOS_CONFIG: '../config/repos.demo.json',
+          NARU_EXEC_REPOS_CONFIG: c.profile.reposConfig ?? DEMO_REPOS,
           NARU_EXEC_NOTIFY_CONFIG: path.join(c.home, '.naru/naru-notify.json'),
         });
-        await writeFile(`${f}.tmp`, r.text, { mode: 0o600 });
+        let out = r.text;
+        const changed = [...r.filled];
+        if (c.profile.reposConfig && envValue(out, 'NARU_EXEC_REPOS_CONFIG') !== c.profile.reposConfig) {
+          out = setEnvLines(out, { NARU_EXEC_REPOS_CONFIG: c.profile.reposConfig }).text;
+          changed.push('NARU_EXEC_REPOS_CONFIG');
+        }
+        await writeFile(`${f}.tmp`, out, { mode: 0o600 });
         await rename(`${f}.tmp`, f);
-        return [`채움: ${r.filled.join(', ') || '없음'} (값은 출력하지 않음)`];
+        const done = [`채움·바꿈: ${[...new Set(changed)].join(', ') || '없음'} (토큰 값은 출력하지 않음)`];
+        if (changed.length && (await c.run('launchctl', ['print', execPaths().target])).code === 0) {
+          const rs = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/naru.ts'), 'service', 'restart'], { cwd: c.repoRoot, timeoutMs: 60_000 });
+          done.push(rs.code === 0 ? 'naru-exec 재시작 (새 설정 적용)' : `⚠️ naru-exec 재시작 실패: ${(rs.stdout + rs.stderr).trim().split('\n').pop()}`);
+        }
+        return done;
       },
     },
     {
@@ -508,16 +536,30 @@ export function steps(): Step[] {
       ],
     },
     {
-      id: 'demo-repos', title: '시연용 레포 (~/naru-demo-repos/sync)', kind: 'manual',
+      id: 'repos', title: '동기화 레포 (naru-exec 목록 — 시연 레포 또는 profile.reposConfig)', kind: 'manual',
       async check(c) {
-        const cfg = JSON.parse(await readFile(path.join(c.repoRoot, 'config/repos.demo.json'), 'utf8')) as { root: string; repos: Record<string, { dir: string }> };
-        const root = expandHome(cfg.root, c.home);
-        const miss = Object.values(cfg.repos).filter((r) => !existsSync(path.join(root, r.dir, '.git'))).map((r) => r.dir);
-        return miss.length ? no(`없음: ${miss.join(', ')}`) : ok(`${Object.keys(cfg.repos).length}개`);
+        const cc = await c.run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(c.repoRoot, 'naru-exec'), timeoutMs: 60_000 });
+        if (cc.code !== 0) return no(`naru-exec check-config 실패: ${(cc.stderr || cc.stdout).trim().split('\n').filter((l) => l.trim()).slice(0, 3).join(' / ').slice(0, 300)}`);
+        try {
+          const names = ((JSON.parse(cc.stdout) as { repos?: { name: string }[] }).repos ?? []).map((r) => r.name);
+          return ok(`${names.length}개 (${names.join(', ').slice(0, 100)}) — ${c.profile.reposConfig ?? 'config/repos.demo.json'}`);
+        } catch { return no('check-config 출력을 못 읽음'); }
       },
-      guide: (c) => [
+      guide: (c) => c.profile.reposConfig ? [
+        `업무 레포 목록 ${c.profile.reposConfig} (저장소 밖, 커밋하지 않음). 형식은 config/repos.demo.json 과 같다:`,
+        '  { "root": "~/work", "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },',
+        '    "repos": { "my-api": { "dir": "my-api", "updateLocal": ["main", "develop"], "default": true } } }',
+        '  • 이름(키)은 소문자·숫자·._- (나루에게 부르는 이름), dir 은 root 안 clone 폴더, updateLocal 은 ff 할 로컬 브랜치 (release/1.2 같은 / 도 됨)',
+        '  • 커밋 제목을 Slack·모델에 보내지 않으려면 그 레포에 "commitSubjects": false (개수·상태만)',
+        '1. 레포를 root 아래에 clone 해 둔다 (이미 있으면 그 폴더를 root/dir 로). Bitbucket 인증은 이 맥의 SSH 키·키체인 그대로',
+        '   SSH 면 처음 한 번: ssh -T git@bitbucket.org   (사내 서버면 그 주소. 안 하면 Host key verification failed)',
+        `2. 확인: cd ${path.join(c.repoRoot, 'naru-exec')} && npm run check-config      # 레포 이름 목록이 나오면 됨`,
+        '3. 인증까지 보려면: npm run sync      # fetch 후 updateLocal 브랜치만 ff (작업 중 변경·갈라짐은 건드리지 않음). auth_failed 면 SSH 키·권한',
+        '4. 목록을 바꾼 뒤에는: node scripts/naru.ts service restart',
+      ] : [
         '이 PC에서 개인 GitHub 비공개 레포에 접근할 수 있게 한 뒤 (gh auth login 또는 SSH 키):',
         `  ${path.join(c.repoRoot, 'scripts/demo-repos-setup.sh')} k7125`,
+        '업무 레포로 바꾸려면: node scripts/naru.ts profile set reposConfig ~/.naru/repos.json → setup (docs/setup.md "동기화 레포")',
       ],
     },
     {
