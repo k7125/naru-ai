@@ -313,6 +313,8 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 6. 시연 상태 확인: DM "오늘 일정 알려줘", "레포 동기화해줘", `node scripts/naru.ts doctor --mcp`
 7. 스냅샷 정리 (선택): `node scripts/naru.ts snapshot list` 뒤 필요 없는 폴더를 지운다
 
+> 리허설용 커밋: 이 줄만 더한 문서 커밋이다. 1번의 `git reset --hard HEAD~1`로 물리는 대상.
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
