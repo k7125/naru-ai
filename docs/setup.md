@@ -12,6 +12,7 @@
 | Slack | PC마다 **나루 앱을 따로** (naru-dev에 "나루-회사맥" 같은 앱을 매니페스트로 하나 더) | 같은 앱(Socket Mode)을 PC 두 대가 동시에 쓰면 Slack이 이벤트를 두 연결에 나눠 보내 DM이 아무 PC로나 간다. 계획의 "파일럿: 사용자별 Slack 앱"과도 같은 방식 |
 | 캘린더 | PC마다 **데모 캘린더를 따로** (같은 개인 계정에 "나루 데모 2") | 같은 캘린더를 두 대가 보면 충돌 알림·10분 전 알림이 두 번씩 온다 |
 | Windows | 집 Windows PC에 **WSL2 + Docker Desktop**으로 | 나노클로 upstream이 Windows는 WSL2로 지원한다 (README: "macOS or Linux (Windows via WSL2)"). 나노클로·n8n·naru-exec 모두 WSL2 리눅스 안에서 돈다 → 우리 관리 명령은 리눅스(systemd) 지원이 필요 |
+| 모델 | setup이 **Claude / Gemini를 고르게** 한다. 고른 값은 profile(`provider`)에 남기고 doctor가 그것과 비교한다. 설치 뒤 바꾸기는 `naru.ts model use claude\|gemini`(스냅샷 → 그룹 provider·`OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL` 함께 → 재시작). 회사 맥은 먼저 Claude로 setup을 검증하고, 회사 Gemini 키를 받으면 거기서 R1-3을 잇는다 | 로드맵 "설치 시 모델 선택". Gemini는 11/22 시험이 개인 키 무료 등급으로 첫 대화에서 멈춰 아직 검증 전 |
 | 나노클로 버전 | 집 맥과 **같은 커밋** (`config/versions.json`의 태그, 지금 `v2026.11.0-beta.1-11-g9cceb160` = 커밋 `9cceb160`) | 버전 고정 원칙 |
 
 ## PC마다 다른 값 → `~/.naru/profile.json`
@@ -97,5 +98,5 @@ docker --version 2>/dev/null || echo "Docker 없음"
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
-| S-1 집 맥 (profile 없음 = 그대로) |  |  |
-| 회사 맥 사전 확인 |  |  |
+| S-1 집 맥 (profile 없음 = 그대로) | 완료 (11/22) | update로 받음, profile 없음·sync unchanged·doctor --mcp ✅·preflight 필수 주소 ✅ (프록시 환경 변수 없음 = 바로 나감) |
+| 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
