@@ -128,15 +128,16 @@
 - 절차·설계: [docs/maintenance.md](maintenance.md)
 - 범위: 지금 맥만 (새 PC 설치 `setup`, Windows는 다음). 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다
 - 12/1(화)부터 미뤄 둔 11/28~30 작업(3장면 연속 테스트·기능 동결, 시연 대본, 백업 영상)으로 돌아간다 (11/22 결정)
+- **11/22: R2-1~R2-6 모두 하루에 당겨서 완료** → 2단계 끝. 11/23부터는 로드맵 3단계(공용 봇 + 중계 서버)
 
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
 | 11/23 (월) | R2-1: naru-exec 상시 서비스 — `naru.ts service install/status/restart/uninstall`(LaunchAgent com.naru-ai.naru-exec, 죽으면 재시작, 로그 ~/Library/Logs/naru-ai) → 터미널 npm start에서 옮기기, 동기화·충돌 알림 확인, kill 뒤 다시 뜨는지 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료, 재부팅 뒤 자동 시작은 다음 재부팅 때 확인) |
-| 11/24 (화) | R2-2: doctor(읽기만) — 버전 고정 목록 config/versions.json(Node, n8n 이미지, 나노클로 태그, OpenCode)과 대조, 서비스 3개(나노클로·n8n·naru-exec), n8n MCP 도구 목록, 나루 그룹 provider = claude, 예약 작업, 지시문 동기화 여부, 구글 자격 증명 재로그인 경과일 | Claude Code + 직접 |  |
-| 11/25 (수) | R2-3: snapshot — ~/naru-backups/<시각>/ 에 저장소·나노클로 태그, 이미지 백업 태그, n8n 워크플로 내보내기(n8n 2.47 CLI 먼저 확인), n8n 볼륨 백업, 나루 그룹 폴더, 그룹 설정·예약 작업 목록 | Claude Code + 직접 |  |
-| 11/26 (목) | R2-4: rollback — 스냅샷에서 고른 것만 되돌리기(저장소, 워크플로, 그룹 폴더, 이미지 태그, 그룹 설정) → doctor | Claude Code + 직접 |  |
-| 11/27 (금) | R2-5: update — 자동 snapshot → `git pull --ff-only` → 바뀐 파일 종류별 적용(지시문 sync·restart, n8n 설정·이미지, naru-exec 재시작, 워크플로 가져오기·게시) → doctor, 실패하면 rollback 안내 | Claude Code + 직접 |  |
-| 11/28 (토) | R2-6: 리허설(snapshot → 일부러 바꾼 update → doctor → rollback → doctor), 시연 상태 확인(DM, 일정, 브리핑 수동 실행, 충돌 알림), README·문서 정리 | 직접 + Claude Code |  |
+| 11/24 (화) | R2-2: doctor(읽기만) — 버전 고정 목록 config/versions.json(Node, n8n 이미지, 나노클로 태그, OpenCode)과 대조, 서비스 3개(나노클로·n8n·naru-exec), n8n MCP 도구 목록, 나루 그룹 provider = claude, 예약 작업, 지시문 동기화 여부, 구글 자격 증명 재로그인 경과일 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
+| 11/25 (수) | R2-3: snapshot — ~/naru-backups/<시각>/ 에 저장소·나노클로 태그, 이미지 백업 태그, n8n 워크플로 내보내기(n8n 2.47 CLI 먼저 확인), n8n 볼륨 백업, 나루 그룹 폴더, 그룹 설정·예약 작업 목록 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
+| 11/26 (목) | R2-4: rollback — 스냅샷에서 고른 것만 되돌리기(저장소, 워크플로, 그룹 폴더, 이미지 태그, 그룹 설정) → doctor | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
+| 11/27 (금) | R2-5: update — 자동 snapshot → `git pull --ff-only` → 바뀐 파일 종류별 적용(지시문 sync·restart, n8n 설정·이미지, naru-exec 재시작, 워크플로 가져오기·게시) → doctor, 실패하면 rollback 안내 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
+| 11/28 (토) | R2-6: 리허설(snapshot → 일부러 바꾼 update → doctor → rollback → doctor), 시연 상태 확인(DM, 일정, 브리핑 수동 실행, 충돌 알림), README·문서 정리 | 직접 + Claude Code | ✅ (11/22에 당겨서 완료) |
 | 11/29~30 | 여유: 밀린 것, 회사 Gemini 키를 받으면 R1-3 다시 | 직접 |  |
 
 ---

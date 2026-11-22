@@ -320,8 +320,8 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 | 항목 | 결과 | 메모 |
 |---|---|---|
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
-| R2-2 doctor | 진행 중 (11/22) | 나노클로 버전 고정값 `v2026.11.0-beta.1-11-g9cceb160` 기록 (정식 릴리스가 아닌 beta.1 뒤 커밋 11개 — 배포 단계에서 릴리스 태그로) |
+| R2-2 doctor | 완료 (11/22) | 나노클로 버전 고정값 `v2026.11.0-beta.1-11-g9cceb160` 기록 (정식 릴리스가 아닌 beta.1 뒤 커밋 11개 — 배포 단계에서 릴리스 태그로) / 구글 재로그인은 `mark google-relogin --at` 으로 11/19 기록. update·rollback 뒤 doctor --mcp 전부 ✅ |
 | R2-3 snapshot | 완료 (11/22) | `20261122-173713-first`: 워크플로 17개(저장소 15 + n8n에만 있는 확인용), 전체 데이터(암호화), 나노클로 바뀐 파일 14개 → nanoclaw.diff, 예약 작업 2개, ⚠️ 없음 |
-| R2-4 rollback | 진행 중 (11/22) | `--only provider,workflows`: 17개 가져옴, 14개 중 13개 다시 게시 — **watch-conflicts(PUslAxRW0W5HCY4D) 게시 실패** → 손으로 `publish:workflow --id=…` 하니 성공("A running n8n applies this change shortly" = 이 n8n은 게시 서비스가 켜져 있어 CLI 게시도 재시작 없이 적용). 그 순간만의 실패로 보고 실패하면 5초 뒤 한 번 더 시도하게 고침. 직후 doctor의 n8n 응답 ❌은 재시작 직후라 — 재시작 뒤 /healthz 를 90초까지 기다리게 고침, 게시 실패 때 n8n 메시지도 보여 주게 고침 |
-| R2-5 update |  |  |
-| R2-6 리허설 |  |  |
+| R2-4 rollback | 완료 (11/22) | `--only provider,workflows`: 17개 가져옴, 14개 중 13개 다시 게시 — **watch-conflicts(PUslAxRW0W5HCY4D) 게시 실패** → 손으로 `publish:workflow --id=…` 하니 성공("A running n8n applies this change shortly" = 이 n8n은 게시 서비스가 켜져 있어 CLI 게시도 재시작 없이 적용). 그 순간만의 실패로 보고 실패하면 5초 뒤 한 번 더 시도하게 고침. 직후 doctor의 n8n 응답 ❌은 재시작 직후라 — 재시작 뒤 /healthz 를 90초까지 기다리게 고침, 게시 실패 때 n8n 메시지도 보여 주게 고침 |
+| R2-5 update | 완료 (11/22) | IntelliJ로 먼저 pull 해서 `git reset --hard ba4f4ff`로 두 칸 물린 뒤 update: 관리 명령·문서만 들어옴 → before-update 스냅샷 → ff → doctor --mcp ✅. 주의: IDE pull은 지시문 sync·워크플로 가져오기를 하지 않으니 앞으로는 update로 받는다 |
+| R2-6 리허설 | 완료 (11/22) | update → `rollback latest --only repo`(before-update로, sync·naru-exec 재시작·compose up·그룹 재시작) → `update --yes`로 다시 최신. watch-conflicts Published, DM 일정·레포 동기화, 겹치는 회의 → 버튼 카드 모두 정상 |
