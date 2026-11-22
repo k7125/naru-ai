@@ -131,7 +131,7 @@
 
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
-| 11/23 (월) | R2-1: naru-exec 상시 서비스 — `naru.ts service install/status/restart/uninstall`(LaunchAgent com.naru-ai.naru-exec, 죽으면 재시작, 로그 ~/Library/Logs/naru-ai) → 터미널 npm start에서 옮기기, 동기화·충돌 알림 확인, kill 뒤 다시 뜨는지 | Claude Code + 직접 |  |
+| 11/23 (월) | R2-1: naru-exec 상시 서비스 — `naru.ts service install/status/restart/uninstall`(LaunchAgent com.naru-ai.naru-exec, 죽으면 재시작, 로그 ~/Library/Logs/naru-ai) → 터미널 npm start에서 옮기기, 동기화·충돌 알림 확인, kill 뒤 다시 뜨는지 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료, 재부팅 뒤 자동 시작은 다음 재부팅 때 확인) |
 | 11/24 (화) | R2-2: doctor(읽기만) — 버전 고정 목록 config/versions.json(Node, n8n 이미지, 나노클로 태그, OpenCode)과 대조, 서비스 3개(나노클로·n8n·naru-exec), n8n MCP 도구 목록, 나루 그룹 provider = claude, 예약 작업, 지시문 동기화 여부, 구글 자격 증명 재로그인 경과일 | Claude Code + 직접 |  |
 | 11/25 (수) | R2-3: snapshot — ~/naru-backups/<시각>/ 에 저장소·나노클로 태그, 이미지 백업 태그, n8n 워크플로 내보내기(n8n 2.47 CLI 먼저 확인), n8n 볼륨 백업, 나루 그룹 폴더, 그룹 설정·예약 작업 목록 | Claude Code + 직접 |  |
 | 11/26 (목) | R2-4: rollback — 스냅샷에서 고른 것만 되돌리기(저장소, 워크플로, 그룹 폴더, 이미지 태그, 그룹 설정) → doctor | Claude Code + 직접 |  |
@@ -200,6 +200,7 @@
 - [ ] seed-meetings를 촬영 주에 MODE `reset`으로 한 번 실행 (기준 4주 맞춤, after였으면 되돌림)
 - [ ] 전원 연결, 잠자기 방지, 덮개 열림 확인
 - [ ] 깨우기 예약(pmset) 확인
+- [ ] 재부팅 뒤 naru-exec 자동 시작 (`node scripts/naru.ts service status` → running, 응답 401)
 - [ ] Node 22 최신 보안 패치 확인
 
 ---
