@@ -1,0 +1,123 @@
+# 내 맥 관리: 상시 서비스·점검·스냅샷·되돌리기·업데이트 (로드맵 2단계)
+
+지금 맥에 깔린 나루를 **명령 몇 개로 점검하고, 바꾸기 전 상태를 남기고, 문제가 생기면 되돌리고, 저장소의 새 버전을 안전하게 적용**할 수 있게 한다. 새 PC 설치(`setup`)와 Windows는 이 단계 다음이다.
+
+- 결정: 범위는 내 맥 관리부터, 기간 11/23~11/30, 12/1부터 미뤄 둔 11/28~30 작업(연속 테스트·대본·영상)으로 돌아간다 (11/22)
+- 계획 표: docs/naru-ai-plan.md "로드맵 2단계"
+- 결정 이유: docs/naru-ai-decisions.md 9장 "배포"
+
+## 원칙
+
+- **시연 동작은 바꾸지 않는다.** 나루 지시문, n8n 워크플로, naru-exec 코드는 건드리지 않는다. 이 단계에서 만드는 것은 그 바깥의 관리 명령이다.
+- **비밀값을 읽거나 출력하지 않는다.** `.env`(루트, `naru-exec/.env`, `~/nanoclaw/.env`)는 열지 않는다. 필요하면 "서비스가 뜨는가"로 간접 확인한다.
+- **제품과 내 데이터를 나눈다.** 업데이트는 제품만 바꾸고, 내 데이터는 스냅샷·되돌리기 대상이다.
+- **되돌릴 수 있는 것만 자동으로 한다.** 지우기·덮어쓰기 전에는 스냅샷을 먼저 만든다.
+- 명령은 `node scripts/naru.ts <명령>` 하나로 모은다. 의존성 없이 Node 22가 `.ts`를 바로 실행한다 (briefing.ts와 같은 방식).
+
+## 무엇이 어디 있나
+
+| 구성 요소 | 위치 | 실행 방식 (지금) | 제품 / 내 데이터 |
+|---|---|---|---|
+| naru-ai 저장소 | `~/naru-ai` | — | 제품 (지시문, 워크플로 JSON, naru-exec, 설정 파일, 스크립트) |
+| 비밀값 | `~/naru-ai/.env`, `~/naru-ai/naru-exec/.env`, `~/nanoclaw/.env`, OneCLI 볼트 | — | 내 데이터 (스냅샷에도 넣지 않음, 비밀번호 관리자에 따로 백업) |
+| n8n | docker 컨테이너 `naru-n8n`, 볼륨 `n8n_data` | `docker compose up -d`, `restart: unless-stopped` | 워크플로는 제품, 자격 증명·데이터 테이블(naru_conflicts)은 내 데이터 |
+| naru-exec | `~/naru-ai/naru-exec` | **터미널에서 `npm start` (직접)** → R2-1에서 LaunchAgent로 | 제품 |
+| 나노클로 | `~/nanoclaw` | LaunchAgent `com.nanoclaw-v2-ad32e9f1` | upstream 그대로 (버전 고정 대상) |
+| 나루 그룹 폴더 | `~/nanoclaw/groups/naru` | — | 지시문 복사본은 제품(briefing.ts sync), `memory/`·`meetings/`·`instructions.prepend.md` 표시 구간 밖은 내 데이터 |
+| 그룹 설정·예약 작업 | 나노클로 DB (`ncl groups config`, `ncl tasks`) | — | 내 데이터 |
+| 에이전트 이미지 | docker `nanoclaw-agent-v2-ad32e9f1:latest` (+ `before-opencode` 백업) | 나노클로가 빌드 | 제품 (버전 고정 대상) |
+| 시연용 레포 | `~/naru-demo-repos` | — | 내 데이터 (시연 데이터) |
+
+## 명령 (계획)
+
+| 명령 | 하는 일 | 언제 |
+|---|---|---|
+| `service install\|status\|restart\|uninstall` | naru-exec를 LaunchAgent(`com.naru-ai.naru-exec`)로 등록·관리. 로그인하면 자동 시작, 죽으면 다시 시작 | R2-1 |
+| `doctor` | 읽기만 하는 점검. 버전 고정 목록(`config/versions.json`)과 실제 버전 대조, 서비스 3개 상태, n8n MCP 도구 목록, 나루 그룹 provider = claude, 예약 작업, 지시문 동기화 여부, 구글 자격 증명 재로그인 경과일 | R2-2 |
+| `snapshot [이름]` | `~/naru-backups/<시각>-<이름>/`(저장소 밖, 권한 700)에 남김: 저장소 커밋·태그, 나노클로 태그, 이미지 백업 태그, n8n 워크플로 내보내기, n8n 볼륨 백업, 나루 그룹 폴더, 그룹 설정, 예약 작업 목록 | R2-3 |
+| `rollback <스냅샷> [--only …]` | 스냅샷에서 고른 것만 되돌림 → 끝나면 doctor | R2-4 |
+| `update` | 자동 snapshot → `git pull --ff-only` → 바뀐 파일 종류별로 적용(아래 표) → doctor. 실패하면 rollback 명령을 알려 줌 | R2-5 |
+
+**update가 바뀐 파일에 따라 하는 일**
+
+| 바뀐 곳 | 적용 |
+|---|---|
+| `naru/`, `config/briefing.json` | `briefing.ts sync` → `ncl groups restart` |
+| `config/briefing-sources.json` | `docker compose restart n8n` |
+| `docker-compose.yml` (이미지 버전) | `docker compose pull && docker compose up -d` |
+| `naru-exec/` | `service restart` |
+| `n8n/workflows/*.json` | n8n CLI로 가져오기·게시 (R2-3에서 n8n 2.47 CLI의 export·import·게시 방법을 먼저 확인. 안 되면 바뀐 파일 목록만 보여 주고 사람이 가져옴) |
+| `config/repos.demo.json`, `config/naru-notify.json` | `service restart` (naru-exec가 시작할 때 읽음) |
+| `docs/`, `scripts/*.test.ts` 등 | 아무것도 안 함 |
+
+## R2-1: naru-exec 상시 서비스
+
+지금은 터미널에서 `npm start`로 띄워 두고 있어서, 터미널을 닫거나 맥을 재시작하면 소스 동기화·충돌 알림이 멈춘다. LaunchAgent로 등록해 로그인하면 자동으로 뜨고, 죽으면 다시 뜨게 한다.
+
+**만드는 plist** (`~/Library/LaunchAgents/com.naru-ai.naru-exec.plist`, `service install`이 만든다)
+
+- 실행: `<node 절대 경로> --env-file=<저장소>/naru-exec/.env <저장소>/naru-exec/src/server.ts` (= `npm start`와 같다. npm을 거치지 않아 종료 신호가 바로 간다)
+  - node 경로는 install을 실행한 node(`process.execPath`, nvm이면 `~/.nvm/versions/node/v22.x/bin/node`)로 고정한다. Node를 올리면 `service install`을 다시 한다 (doctor가 알려 줄 예정)
+- `PATH`: node 폴더 + `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` (launchd 기본 PATH에는 node가 없다. notify_conflict가 부르는 ncl이 node를 찾는다)
+- `RunAtLoad`, `KeepAlive`(죽으면 다시 시작), `ThrottleInterval` 30초 (설정 오류로 바로 죽을 때 계속 재시작하지 않게)
+- 로그: `~/Library/Logs/naru-ai/naru-exec.log`(표준 출력, 한 줄 JSON), `naru-exec.err.log`(오류). naru-exec는 토큰·URL·일정 제목을 로그에 남기지 않는다
+- 비밀값은 plist에 넣지 않는다. 토큰은 지금처럼 `naru-exec/.env`에서 읽는다
+
+**확인 방법 (`service status`)**: launchd 상태(state, pid, 마지막 종료 코드)와, 토큰 없이 `POST /actions/sync_repos`를 보내 **401**이 오는지(= 떠서 인증을 확인하고 있음)를 본다. 토큰을 읽지 않으므로 비밀값을 건드리지 않는다.
+
+**install 전에 확인하는 것**
+
+- `naru-exec/.env`가 있는지 (내용은 읽지 않음)
+- 포트(기본 8790)에 이미 무언가 떠 있으면(= 터미널의 `npm start`) 멈추고 "먼저 Ctrl+C로 끄라"고 알린다. `NARU_EXEC_PORT`를 바꿔 썼으면 `--port`로 알려 준다
+- node 버전이 22.18 이상인지
+
+### 맥에서 적용 (R2-1)
+
+결과는 아래 "결과 기록"에 남긴다.
+
+1. 준비
+   ```bash
+   cd ~/naru-ai && git pull
+   node --version                                  # v22.18 이상
+   node scripts/naru.ts service status
+   #   → launchd: 등록 안 됨
+   #   → 응답: 401 (터미널의 npm start가 떠 있음)  또는  연결 안 됨
+   ```
+2. 터미널에서 돌던 `npm start`가 있으면 그 창에서 **Ctrl+C**로 끈다
+3. 등록
+   ```bash
+   node scripts/naru.ts service install --dry-run   # 만들 plist를 화면에만 보여 줌 (경로 확인)
+   node scripts/naru.ts service install --dry-run | sed 1,2d > /tmp/naru-exec.plist && plutil -lint /tmp/naru-exec.plist
+   #   → /tmp/naru-exec.plist: OK
+   node scripts/naru.ts service install
+   #   → plist 작성: ~/Library/LaunchAgents/com.naru-ai.naru-exec.plist
+   #   → launchctl bootstrap … 완료
+   #   → 응답: 401 (정상)
+   ```
+4. 상태와 로그
+   ```bash
+   node scripts/naru.ts service status
+   #   → launchd: running (pid …)
+   #   → 응답: 401 (정상)
+   tail -n 3 ~/Library/Logs/naru-ai/naru-exec.log      # "naru-exec 시작" 줄, notify_conflict: on
+   ```
+5. 기능 확인
+   - Slack DM "레포 동기화해줘" → sync_repos 결과로 답 (auth_failed·network_unreachable 없이)
+   - `cd ~/naru-ai/naru-exec && npm run notify -- --sample` → 나루 DM에 가짜 충돌 버튼 카드 → [그대로 둬]
+     (CLI는 서버를 거치지 않으므로, 서버 경로 확인은 아래)
+   - 나루 데모 캘린더에 겹치는 회의를 하나 만들어 1분 안에 버튼 카드가 오는지 (docs/conflict-watch.md 확인 절차 1번) → [그대로 둬] → 만든 회의 지우기
+6. 죽어도 다시 뜨는지
+   ```bash
+   kill $(launchctl print gui/$(id -u)/com.naru-ai.naru-exec | awk '/pid =/{print $3}')
+   sleep 35
+   node scripts/naru.ts service status            # 새 pid로 running
+   ```
+7. 재부팅(또는 로그아웃·로그인) 뒤 `service status`가 running인지 — 할 수 있을 때
+
+**되돌리기**: `node scripts/naru.ts service uninstall` → 예전처럼 터미널에서 `npm start`.
+
+## 결과 기록
+
+| 항목 | 결과 | 메모 |
+|---|---|---|
+| R2-1 service |  |  |

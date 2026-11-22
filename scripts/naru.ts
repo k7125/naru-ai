@@ -1,0 +1,33 @@
+// naru.ts — 내 맥의 나루 관리 명령 (로드맵 2단계, docs/maintenance.md). Node 22가 .ts를 바로 실행, 의존성 없음
+//
+// 사용 (저장소 어디서나):
+//   node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
+//       naru-exec 를 LaunchAgent(com.naru-ai.naru-exec)로 등록·관리 (R2-1)
+//
+// 다음에 붙일 명령: doctor (R2-2), snapshot (R2-3), rollback (R2-4), update (R2-5)
+// 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { UsageError, serviceMain } from './naru/service.ts';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const USAGE = '사용법: node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]';
+
+export async function main(argv: string[]): Promise<void> {
+  const [cmd, ...rest] = argv;
+  switch (cmd) {
+    case 'service': return serviceMain(REPO_ROOT, rest);
+    default: throw new UsageError(USAGE);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(
+    () => process.exit(process.exitCode ?? 0),
+    (e) => {
+      console.error(e instanceof UsageError ? `오류: ${e.message}` : e);
+      process.exit(e instanceof UsageError ? 1 : 2);
+    },
+  );
+}

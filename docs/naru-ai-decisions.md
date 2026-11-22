@@ -265,6 +265,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - 저장소 하나로 배포: 나노클로 포크, n8n 워크플로 JSON, naru-exec, Slack 매니페스트, 설치 스크립트
 - 제품과 내 데이터 분리: 업데이트는 config, 비밀값, 나루 기억, n8n 인증 정보를 건드리지 않는다
 - naru setup / update / doctor / rollback
+- 11/22 결정 (로드맵 2단계): **지금 맥 관리부터** 한다 — naru-exec 상시 서비스(LaunchAgent), doctor, snapshot, rollback, update를 `node scripts/naru.ts` 하나로. 새 PC 설치(setup)·Windows는 그다음. 기간 11/23~11/30, 12/1부터 11/28~30 작업으로 복귀. 관리 명령은 .env를 열지 않고 비밀값을 출력하지 않는다 (docs/maintenance.md)
 - 나노클로·n8n·모델 버전을 함께 고정, 보안 패치는 빠르게, 나머지는 필요할 때만
 - 기능은 선택형 모듈로 (예: calendar-write)
 - 컨테이너 런타임은 PC마다 처음 한 번 필요 → IT 일괄 설치
