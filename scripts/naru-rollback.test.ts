@@ -126,7 +126,7 @@ test('rollback: 확인에 yes 가 아니면 그만둠', async () => withHome(asy
 test('rollback: 기본 부분 — 먼저 스냅샷, reset, sync, provider, import → 게시된 것만 publish → n8n·그룹 재시작', async () => withHome(async (home) => {
   await prepare(home, '20261122-100000-first');
   const calls: string[] = [];
-  const r = await rollback(REPO, { target: 'latest', parts: DEFAULT_PARTS, dryRun: false, yes: true, now: new Date(2026, 10, 22, 14, 0, 0) }, fakeRun(calls));
+  const r = await rollback(REPO, { target: 'latest', parts: DEFAULT_PARTS, dryRun: false, yes: true, skipWait: true, now: new Date(2026, 10, 22, 14, 0, 0) }, fakeRun(calls));
   const idx = (s: string) => calls.findIndex((c) => c.includes(s));
   assert.ok(idx('tag naru-snap-20261122-140000-before-rollback') >= 0, '먼저 before-rollback 스냅샷');
   assert.ok(idx('tag naru-snap-20261122-140000-before-rollback') < idx('reset --hard naru-snap-20261122-100000-first'));
@@ -142,3 +142,9 @@ test('rollback: 기본 부분 — 먼저 스냅샷, reset, sync, provider, impor
   assert.ok(!calls.some((c) => /\.env/.test(c)));
   assert.ok(r.done.some((d) => d.includes('1/1개 다시 게시')));
 }));
+
+test('lastLines: 구분선·빈 줄 빼고 마지막 줄들', async () => {
+  const { lastLines } = await import('./naru/rollback.ts');
+  const out = 'Publishing workflow with ID: x\n\n====================================\nError publishing workflow. See log messages for details.\nThe workflow has issues\n';
+  assert.equal(lastLines(out, 2), 'Error publishing workflow. See log messages for details. / The workflow has issues');
+});

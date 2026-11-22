@@ -209,6 +209,16 @@ export async function markMain(args: string[]) {
 
 // ---------- 점검 실행 ----------
 
+/** n8n 이 다시 뜰 때까지 /healthz 를 기다린다 (재시작 직후용) */
+export async function waitN8nHealthy(seconds = 90, sleepMs = 2000): Promise<boolean> {
+  const until = Date.now() + seconds * 1000;
+  while (Date.now() < until) {
+    if ((await getJson('http://127.0.0.1:5678/healthz', 2000)) === 200) return true;
+    await new Promise((r) => setTimeout(r, sleepMs));
+  }
+  return false;
+}
+
 function getJson(url: string, timeoutMs = 3000): Promise<number> {
   return new Promise((resolve) => {
     const req = http.get(url, { timeout: timeoutMs }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });

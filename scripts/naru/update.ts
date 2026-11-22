@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { validateConfig } from '../briefing.ts';
-import { type Runner, defaultRun, doctor, summarize } from './doctor.ts';
+import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
 import { importAndPublish } from './rollback.ts';
 import { snapshot } from './snapshot.ts';
 import { UsageError } from './service.ts';
@@ -74,7 +74,7 @@ export function rollbackParts(c: Changes): string {
   return parts.join(',');
 }
 
-export interface UpdateOptions { dryRun: boolean; yes: boolean; now?: Date; confirm?: (q: string) => Promise<boolean> }
+export interface UpdateOptions { dryRun: boolean; yes: boolean; now?: Date; confirm?: (q: string) => Promise<boolean>; skipWait?: boolean }
 
 export async function update(repoRoot: string, opts: UpdateOptions, run: Runner = defaultRun): Promise<{ done: string[]; notes: string[]; snapshotId?: string; changes?: Changes }> {
   const git = (args: string[], timeoutMs?: number) => run('git', ['-C', repoRoot, ...args], { timeoutMs });
@@ -118,6 +118,7 @@ export async function update(repoRoot: string, opts: UpdateOptions, run: Runner 
     if (p.code !== 0) notes.push(`docker compose pull 실패: ${(p.stderr || '').trim().split('\n').pop()}`);
     const u = await run('docker', ['compose', 'up', '-d'], { cwd: repoRoot, timeoutMs: 300_000 });
     if (u.code === 0) done.push('docker compose up -d'); else notes.push(`docker compose up -d 실패: ${(u.stderr || '').trim().split('\n').pop()}`);
+    if (u.code === 0 && !opts.skipWait && !(await waitN8nHealthy())) notes.push('n8n 이 90초 안에 응답하지 않음 — docker logs naru-n8n --tail 50');
   }
   if (changes.n8nConfig) restartN8n = true;
   if (changes.workflows.length) {
@@ -133,7 +134,7 @@ export async function update(repoRoot: string, opts: UpdateOptions, run: Runner 
       }
       const r = await importAndPublish(run, tmp, pub, `naru-up-${snap.manifest.id}`);
       done.push(`워크플로 ${changes.workflows.length}개 가져옴, ${pub.length - r.failed.length}/${pub.length}개 게시`);
-      if (r.failed.length) notes.push(`게시 실패한 워크플로 id: ${r.failed.join(', ')} — n8n 화면에서 Publish`);
+      if (r.failed.length) notes.push(`게시 실패한 워크플로 — n8n 화면에서 Publish (화면에서 하면 재시작 없이 적용):\n      ${r.reasons.join('\n      ')}`);
     } catch (e) {
       notes.push(`워크플로 가져오기 실패: ${(e as Error).message}`);
     } finally {
@@ -152,6 +153,7 @@ export async function update(repoRoot: string, opts: UpdateOptions, run: Runner 
   if (restartN8n) {
     const r = await run('docker', ['compose', 'restart', 'n8n'], { cwd: repoRoot, timeoutMs: 180_000 });
     if (r.code === 0) done.push('n8n 재시작'); else notes.push('n8n 재시작 실패 — docker compose restart n8n');
+    if (r.code === 0 && !opts.skipWait) { if (await waitN8nHealthy()) done.push('n8n 응답 확인'); else notes.push('n8n 이 90초 안에 응답하지 않음 — docker logs naru-n8n --tail 50'); }
   }
   if (restartGroup) {
     const r = await run(ncl, ['groups', 'restart', '--id', cfg.agentGroupId]);

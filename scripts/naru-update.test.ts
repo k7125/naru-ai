@@ -102,7 +102,7 @@ test('update: dry-run 은 계획만', async () => {
 test('update: 스냅샷 → ff merge → 워크플로(active만 게시)·지시문·naru-exec·n8n·그룹 재시작', async () => withHome(async () => {
   const calls: string[] = [];
   const diff = ['M\tn8n/workflows/mcp_naru.json', 'M\tn8n/workflows/seed-meetings.json', 'M\tnaru/standing-instructions.md', 'M\tnaru-exec/src/notify.ts', 'M\tconfig/briefing-sources.json'].join('\n');
-  const r = await update(REPO, { ...base, now: new Date(2026, 10, 22, 19, 0, 0) }, fakeRun(calls, { diff }));
+  const r = await update(REPO, { ...base, skipWait: true, now: new Date(2026, 10, 22, 19, 0, 0) }, fakeRun(calls, { diff }));
   const idx = (s: string) => calls.findIndex((c) => c.includes(s));
   assert.equal(r.snapshotId, '20261122-190000-before-update');
   assert.ok(idx('tag naru-snap-20261122-190000-before-update') >= 0 && idx('tag naru-snap-20261122-190000-before-update') < idx('merge --ff-only origin/main'));

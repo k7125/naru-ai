@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { validateConfig } from '../briefing.ts';
-import { type Runner, defaultRun, doctor, summarize } from './doctor.ts';
+import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
 import { type Manifest, backupRoot, listSnapshots, snapshot } from './snapshot.ts';
 import { UsageError } from './service.ts';
 
@@ -56,6 +56,11 @@ export function pickSnapshot(all: Manifest[], want: string): Manifest {
 /** export:workflow 결과에서 게시돼 있던 워크플로 id */
 export function publishedIds(workflows: { id?: string; active?: boolean; activeVersionId?: string | null }[]): string[] {
   return workflows.filter((w) => w.id && (w.active === true || (w.activeVersionId ?? null) !== null)).map((w) => w.id!);
+}
+
+/** n8n 출력에서 의미 있는 마지막 줄 몇 개 (로그 머리말 제거) */
+export function lastLines(out: string, n = 3): string {
+  return out.split('\n').map((l) => l.trim()).filter((l) => l && !/^=+$/.test(l)).slice(-n).join(' / ').slice(0, 400);
 }
 
 /** publish:workflow 는 실패해도 오류를 로그로만 남길 수 있어 출력도 본다 */
@@ -99,24 +104,28 @@ async function readWorkflows(dir: string): Promise<{ id?: string; active?: boole
 }
 
 /** 호스트 폴더의 워크플로 JSON 을 n8n 에 가져오고(같은 id 는 덮어씀, 모두 게시 해제됨) publishIds 만 다시 게시. 적용하려면 n8n 재시작 필요 */
-export async function importAndPublish(run: Runner, hostDir: string, publishIds: string[], tmpName: string): Promise<{ failed: string[] }> {
+export async function importAndPublish(run: Runner, hostDir: string, publishIds: string[], tmpName: string): Promise<{ failed: string[]; reasons: string[] }> {
   const tmpIn = `/tmp/${tmpName}`;
   await must(run, 'docker', ['cp', hostDir, `${N8N}:${tmpIn}`], 'docker cp (워크플로)');
   try {
     await run('docker', ['exec', '-u', 'root', N8N, 'chmod', '-R', 'a+rX', tmpIn]);
     await must(run, 'docker', ['exec', N8N, 'n8n', 'import:workflow', '--separate', `--input=${tmpIn}`], 'n8n import:workflow', { timeoutMs: 300_000 });
     const failed: string[] = [];
+    const reasons: string[] = [];
     for (const id of publishIds) {
       const r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
-      if (publishFailed(r.code, r.stdout + r.stderr)) failed.push(id);
+      if (publishFailed(r.code, r.stdout + r.stderr)) {
+        failed.push(id);
+        reasons.push(`${id}: ${lastLines(r.stdout + r.stderr)}`);
+      }
     }
-    return { failed };
+    return { failed, reasons };
   } finally {
     await run('docker', ['exec', '-u', 'root', N8N, 'rm', '-rf', tmpIn]);
   }
 }
 
-export interface RollbackOptions { target: string; parts: Part[]; dryRun: boolean; yes: boolean; now?: Date; confirm?: (q: string) => Promise<boolean> }
+export interface RollbackOptions { target: string; parts: Part[]; dryRun: boolean; yes: boolean; now?: Date; confirm?: (q: string) => Promise<boolean>; skipWait?: boolean }
 
 export async function rollback(repoRoot: string, opts: RollbackOptions, run: Runner = defaultRun): Promise<{ done: string[]; notes: string[] }> {
   const m = pickSnapshot(await listSnapshots(), opts.target);
@@ -180,7 +189,7 @@ export async function rollback(repoRoot: string, opts: RollbackOptions, run: Run
     else {
       const r = await importAndPublish(run, path.join(snapDir, 'n8n', 'workflows'), pub, `naru-rb-${before.manifest.id}`);
       done.push(`workflows: ${wfs.length}개 가져옴`, `workflows: ${pub.length - r.failed.length}/${pub.length}개 다시 게시`);
-      if (r.failed.length) notes.push(`게시 실패한 워크플로 id: ${r.failed.join(', ')} — n8n 화면에서 Publish`);
+      if (r.failed.length) notes.push(`게시 실패한 워크플로 — n8n 화면에서 Publish (화면에서 하면 재시작 없이 적용):\n      ${r.reasons.join('\n      ')}`);
       restartN8n = true;
     }
   }
@@ -193,6 +202,7 @@ export async function rollback(repoRoot: string, opts: RollbackOptions, run: Run
       await must(run, 'docker', ['compose', 'start', 'n8n'], 'docker compose start n8n', { cwd: repoRoot, timeoutMs: 120_000 });
       if (imp.code !== 0) throw new UsageError(`n8n import:entities 실패 — n8n은 다시 켰음. 직전 상태로 돌아가려면: rollback ${before.manifest.id} --only n8n-data\n${(imp.stderr || imp.stdout).trim().split('\n').slice(-3).join('\n')}`);
       done.push('n8n-data: 전체 데이터 가져옴');
+      if (!opts.skipWait && !(await waitN8nHealthy())) notes.push('n8n 이 90초 안에 응답하지 않음 — docker logs naru-n8n --tail 50');
       restartN8n = false; // 방금 시작함
     }
   }
@@ -230,6 +240,7 @@ export async function rollback(repoRoot: string, opts: RollbackOptions, run: Run
   if (restartN8n) {
     const r = await run('docker', ['compose', 'restart', 'n8n'], { cwd: repoRoot, timeoutMs: 180_000 });
     if (r.code === 0) done.push('n8n 재시작 (게시 적용)'); else notes.push('n8n 재시작 실패 — docker compose restart n8n');
+    if (r.code === 0 && !opts.skipWait) { if (await waitN8nHealthy()) done.push('n8n 응답 확인'); else notes.push('n8n 이 90초 안에 응답하지 않음 — docker logs naru-n8n --tail 50'); }
   }
   if (restartGroup) {
     const r = await run(ncl, ['groups', 'restart', '--id', cfg.agentGroupId]);
@@ -264,7 +275,7 @@ export async function rollbackMain(repoRoot: string, args: string[]) {
   console.log(`\n한 일:\n${done.map((d) => `  ✅ ${d}`).join('\n')}`);
   if (notes.length) console.log(`\n확인할 것:\n${notes.map((n) => `  ⚠️  ${n}`).join('\n')}`);
   console.log('\n--- doctor ---');
-  const s = summarize(await doctor(repoRoot, { mcp: false }));
+  const s = summarize(await doctor(repoRoot, { mcp: true }));
   console.log(s.text);
   if (s.failed || notes.length) process.exitCode = 1;
 }
