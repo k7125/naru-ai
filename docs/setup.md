@@ -185,4 +185,4 @@ node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같
 | S-1 집 맥 (profile 없음 = 그대로) | 완료 (11/22) | update로 받음, profile 없음·sync unchanged·doctor --mcp ✅·preflight 필수 주소 ✅ (프록시 환경 변수 없음 = 바로 나감) |
 | 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
 | S-2 코드 | 완료 (11/22) | `setup`(22단계)·`model use`·profile provider/geminiModel·doctor 비교, 시험 12개(scripts 169개) |
-| S-2 집 맥 (setup 멈춤·status·model show·doctor) | | |
+| S-2 집 맥 (setup 멈춤·status·model show·doctor) | 완료 (11/22) | status: 운영에 필요한 줄(n8n·naru-exec·자격 증명 4개·워크플로 15개/게시 14개·브리핑·나노클로 같은 커밋) ✅, 새 PC용 profile 줄(name·캘린더·앱·그룹·DM·모델·알림 설정·데이터 테이블·MCP 기록)은 ⬜ = 정상. model show: profile·그룹 claude, OpenCode 본 3.8-flash/보조 3.7-flash ⚠️(R1-3 흔적, 그룹이 claude라 영향 없음). doctor --mcp 모두 ✅ |
