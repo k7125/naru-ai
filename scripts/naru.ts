@@ -4,7 +4,7 @@
 //   node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
 //       naru-exec 를 LaunchAgent(com.naru-ai.naru-exec)로 등록·관리 (R2-1)
 //   node scripts/naru.ts doctor [--mcp]          읽기만 하는 점검 (R2-2)
-//   node scripts/naru.ts mark google-relogin     n8n 구글 자격 증명 다시 로그인한 날 기록 (doctor가 7일 만료 경고)
+//   node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]  n8n 구글 자격 증명 다시 로그인한 날 기록 (doctor가 7일 만료 경고)
 //
 //   node scripts/naru.ts snapshot [이름] [--no-n8n-data] | snapshot list
 //       ~/naru-backups/<시각>[-이름]/ 에 저장소·나노클로·이미지·n8n·나루 그룹 상태를 남긴다 (R2-3)
@@ -27,7 +27,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const USAGE = `사용법:
   node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
   node scripts/naru.ts doctor [--mcp]
-  node scripts/naru.ts mark google-relogin
+  node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]
   node scripts/naru.ts snapshot [이름] [--no-n8n-data] | snapshot list
   node scripts/naru.ts rollback <스냅샷 id | latest> [--only 부분,…] [--dry-run] [--yes]
   node scripts/naru.ts update [--dry-run] [--yes]`;

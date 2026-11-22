@@ -122,3 +122,14 @@ test('padWide: 한글은 2칸으로 센다', async () => {
   assert.equal(padWide('나루', 8), '나루    ');
   assert.equal(padWide('n8n 포트', 8), 'n8n 포트 ');
 });
+
+test('parseAt: 한국 시간 지난 날짜만', async () => {
+  const { parseAt } = await import('./naru/doctor.ts');
+  const now = new Date('2026-11-22T08:00:00Z');
+  assert.equal(parseAt(undefined, now), now.toISOString());
+  assert.equal(parseAt('2026-11-19', now), '2026-11-18T15:00:00.000Z');
+  assert.equal(parseAt('2026-11-19 22:30', now), '2026-11-19T13:30:00.000Z');
+  assert.throws(() => parseAt('2026-11-30', now), /앞으로의 날짜/);
+  assert.throws(() => parseAt('11/19', now), /형식/);
+  assert.throws(() => parseAt('2026-13-40', now));
+});

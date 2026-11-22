@@ -130,14 +130,14 @@
 | naru-exec 서비스·응답 | LaunchAgent running, 토큰 없는 POST → 401 | `service install` / `service restart` |
 | naru-exec node | plist의 node 경로가 있는지 | Node를 바꿨으면 `service install` 다시 |
 | 나노클로 서비스 | `launchctl list`의 com.nanoclaw* running | `launchctl kickstart -k …` |
-| 나노클로 버전 | `git describe` = config/versions.json `nanoclaw.tag`, 바뀐 파일 수 | 처음엔 고정값이 비어 있어 ⚠️ → 나온 값을 적는다 |
+| 나노클로 버전 | `git describe --tags --match 'v*'` = config/versions.json `nanoclaw.tag`, 바뀐 파일 수 | 처음엔 고정값이 비어 있어 ⚠️ → 나온 값을 적는다. `v*` 태그만 본다 (snapshot이 다는 `naru-snap-*`, 11/21의 `naru-before-opencode`는 버전이 아님) |
 | OpenCode | 설치돼 있으면 SDK 버전 (정보) | |
 | 나루 모델 | 그룹 provider가 claude(또는 기본값), 그룹 모델이 비었는지 | opencode거나 모델이 남았으면 ⚠️ (gemini-provider.md 7단계) |
 | 아침 브리핑·예약 작업 | `morning-briefing-*` 하나, 회의 목표 작업 유무, 그 밖의 루틴 수 | 없으면 `briefing.ts install-task` |
 | 지시문 동기화 | `briefing.ts sync --dry-run`에서 바뀌는 파일이 없는지 | `briefing.ts sync` + `groups restart` |
 | 인젝션 시험 메일 | `data/mock/mails/inbox.test-*.json`이 없는지 | `scripts/mail-test.sh off` |
 | 회의 목표 | 그룹 폴더 `meetings/goal.json` 유무 (정보, 시연 전엔 없어야 함) | |
-| 구글 재로그인 | `~/.naru/state.json`에 적은 날로부터 며칠 (5일 ⚠️, 7일 ❌) | 다시 로그인 후 `node scripts/naru.ts mark google-relogin` |
+| 구글 재로그인 | `~/.naru/state.json`에 적은 날로부터 며칠 (5일 ⚠️, 7일 ❌) | 다시 로그인 후 `node scripts/naru.ts mark google-relogin` (지난 날짜는 `--at YYYY-MM-DD`, 한국 시간) |
 | n8n MCP 도구 (`--mcp`) | `check-mcp-tools.sh`의 tools/list = 저장소 mcp_naru.json 도구 노드 이름 | 노드 이름·Publish 확인. 이 스크립트만 .env에서 N8N_MCP_TOKEN 한 줄을 읽는다 |
 | 로그 크기 | naru-exec 로그가 20MB를 넘는지 | |
 
@@ -282,14 +282,14 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 1. 받고, 한 칸 뒤로
    ```bash
    cd ~/naru-ai && git pull
-   git log --oneline -2          # 맨 위가 "docs: R2-5 리허설용 …" 커밋
-   git reset --hard HEAD~1       # 그 커밋 하나만 물림 (origin 에는 그대로 있음)
+   git log --oneline -2          # 맨 위 커밋 하나를 물렸다가 update 로 다시 받는다
+   git reset --hard HEAD~1       # 맨 위 커밋 하나만 물림 (origin 에는 그대로 있음)
    ```
 2. 계획만
    ```bash
    node scripts/naru.ts update --dry-run
-   #   들어올 커밋: … docs: R2-5 리허설용 …
-   #   할 일: • 그 밖에 1개 (문서·시험 등) — 할 일 없음
+   #   들어올 커밋: (맨 위 커밋 하나)
+   #   할 일: • 관리 명령(scripts/naru*) … / 그 밖에 … (문서·시험 등) — 할 일 없음
    ```
 3. 적용
    ```bash

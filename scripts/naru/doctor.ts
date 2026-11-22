@@ -2,8 +2,8 @@
 //
 // node scripts/naru.ts doctor [--mcp]
 //   --mcp: scripts/check-mcp-tools.sh 로 n8n MCP 도구 목록까지 본다 (그 스크립트가 .env 에서 N8N_MCP_TOKEN 한 줄만 읽음)
-// node scripts/naru.ts mark google-relogin
-//   n8n 구글 자격 증명을 다시 로그인한 날을 ~/.naru/state.json 에 적는다 (테스트 모드 7일 만료 경고용)
+// node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]
+//   n8n 구글 자격 증명을 다시 로그인한 날(기본: 지금, --at 은 한국 시간 지난 날짜)을 ~/.naru/state.json 에 적는다 (테스트 모드 7일 만료 경고용)
 //
 // 원칙: 아무것도 바꾸지 않는다 (mark 제외). .env 를 열지 않는다. 비밀값을 출력하지 않는다.
 
@@ -181,11 +181,25 @@ async function readState(): Promise<Record<string, string>> {
   try { return JSON.parse(await readFile(stateFile(), 'utf8')) as Record<string, string>; } catch { return {}; }
 }
 
+/** --at YYYY-MM-DD[ HH:MM] (한국 시간) → ISO. 없으면 지금 */
+export function parseAt(v: string | undefined, now = new Date()): string {
+  if (v === undefined) return now.toISOString();
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/);
+  if (!m) throw new UsageError(`--at 형식: YYYY-MM-DD 또는 "YYYY-MM-DD HH:MM" (한국 시간): ${v}`);
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4] ?? '00'}:${m[5] ?? '00'}:00+09:00`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) === 'Invalid') throw new UsageError(`날짜가 잘못됐습니다: ${v}`);
+  if (d.getTime() > now.getTime()) throw new UsageError(`앞으로의 날짜는 넣을 수 없습니다: ${v}`);
+  return d.toISOString();
+}
+
 export async function markMain(args: string[]) {
-  const [what] = args;
-  if (what !== 'google-relogin') throw new UsageError('사용법: node scripts/naru.ts mark google-relogin');
+  const [what, ...rest] = args;
+  if (what !== 'google-relogin' || (rest.length && (rest[0] !== '--at' || rest.length !== 2))) {
+    throw new UsageError('사용법: node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]');
+  }
   const s = await readState();
-  s.googleReloginAt = new Date().toISOString();
+  s.googleReloginAt = parseAt(rest[1]);
   await mkdir(path.dirname(stateFile()), { recursive: true, mode: 0o700 });
   const tmp = `${stateFile()}.tmp-${process.pid}`;
   await writeFile(tmp, `${JSON.stringify(s, null, 2)}\n`, { mode: 0o600 });
@@ -253,7 +267,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     const c = judgeLaunchd('나노클로 서비스', p.stdout, p.code, `launchctl kickstart -k gui/$(id -u)/${ncLabel}`);
     checks.push({ ...c, detail: `${c.detail} — ${ncLabel}` });
   }
-  const desc = await run('git', ['-C', nanoclawDir, 'describe', '--tags', '--always']);
+  const desc = await run('git', ['-C', nanoclawDir, 'describe', '--tags', '--always', '--match', 'v*']);
   const dirty = await run('git', ['-C', nanoclawDir, 'status', '--porcelain']);
   checks.push(judgeNanoclawVersion(desc.stdout, desc.code, versions.nanoclaw.tag, dirty.stdout.split('\n').filter(Boolean).length));
   try {

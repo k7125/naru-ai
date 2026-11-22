@@ -122,7 +122,7 @@ export async function snapshot(repoRoot: string, opts: { name?: string; n8nData:
   await must(run, 'git', ['-C', repoRoot, 'tag', tag, naCommit], 'naru-ai 태그');
 
   // 2. 나노클로 소스
-  const ncDescribe = (await must(run, 'git', ['-C', nanoclawDir, 'describe', '--tags', '--always'], '나노클로 describe')).trim();
+  const ncDescribe = (await must(run, 'git', ['-C', nanoclawDir, 'describe', '--tags', '--always', '--match', 'v*'], '나노클로 describe')).trim();
   const ncCommit = (await must(run, 'git', ['-C', nanoclawDir, 'rev-parse', 'HEAD'], '나노클로 rev-parse')).trim();
   const ncDirty = porcelainFiles((await run('git', ['-C', nanoclawDir, 'status', '--porcelain'])).stdout);
   let ncDiff = false;
