@@ -230,6 +230,8 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 ```
 
 - push 전에 `git ls-files | grep -iE '(^|/)\.env|keys\.json|secret'`으로 비밀값 파일이 추적되고 있지 않은지 한 번 본다 (출력 없어야 정상. 코드 파일 이름에 secret이 들어간 것은 괜찮음)
+- push가 `Repository not found`면 저장소를 아직 안 만들었거나 토큰이 그 저장소에 접근 못 함. `refusing to allow a Personal Access Token … without workflow scope`면 토큰에 workflow 권한이 없음 → `brew install gh && gh auth login -h github.com -p https -w -s workflow && gh auth setup-git` (또는 토큰에 workflow 추가). 새 저장소는 Settings → Actions → Disable actions (upstream CI가 돌지 않게)
+- 회사 맥에서도 비공개 저장소를 받으려면 GitHub 인증이 필요하다 (`gh auth login` 후 `gh auth setup-git`, naru-ai clone과 같은 인증)
 - upstream 쪽은 그대로(`origin` = nanocoai). 나중에 나노클로를 올릴 때는 집 맥에서 upstream을 받아 시험한 뒤 `naru`로 push하고 versions.json 고정값을 바꾼다
 - 회사 맥에서 마법사가 그 위에 `setup: apply …` 커밋을 더 만들어도 된다: setup은 고정 커밋이 이력에 있으면 통과한다 (doctor 버전 줄은 "로컬 커밋 더 있음"으로 ⚠️일 수 있음)
 
@@ -275,4 +277,5 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
 | S-2 코드 | 완료 (11/22) | `setup`(22단계)·`model use`·profile provider/geminiModel·doctor 비교, 시험 12개(scripts 169개) |
 | 동기화 레포 선택 코드 | 완료 (11/22) | profile `reposConfig`, setup 13·20번, naru-exec `commitSubjects`·`~/` 경로, doctor "동기화 레포" 줄. 시험 scripts 173개, naru-exec 77개 |
+| 나노클로 개인 비공개 저장소 | 완료 (11/23) | 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 2개(apply add-onecli·add-opencode)라 upstream에 없음 → `k7125/naru-nanoclaw`(비공개, 빈 저장소)에 main·태그 v2026.11.0-beta.1 push. 막힌 것: 저장소 없음 → Repository not found, 토큰에 workflow 권한 없음 → `.github/workflows` 때문에 거절 (gh 설치·`-s workflow` 로그인 또는 토큰 권한 추가로 해결) |
 | S-2 집 맥 (setup 멈춤·status·model show·doctor) | 완료 (11/22) | status: 운영에 필요한 줄(n8n·naru-exec·자격 증명 4개·워크플로 15개/게시 14개·브리핑·나노클로 같은 커밋) ✅, 새 PC용 profile 줄(name·캘린더·앱·그룹·DM·모델·알림 설정·데이터 테이블·MCP 기록)은 ⬜ = 정상. model show: profile·그룹 claude, OpenCode 본 3.8-flash/보조 3.7-flash ⚠️(R1-3 흔적, 그룹이 claude라 영향 없음). doctor --mcp 모두 ✅ |

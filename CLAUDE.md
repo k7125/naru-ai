@@ -174,7 +174,7 @@ naru-ai/
 └── slack/             # Slack 앱 매니페스트
 ```
 
-나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream 그대로). 직접 수정이 생기면 개인 비공개 저장소로 push하고 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
+나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream + 설치 마법사가 만든 로컬 커밋 setup: apply add-onecli·add-opencode). 고정 커밋은 개인 비공개 저장소 k7125/naru-nanoclaw(원격 이름 naru, 11/23)에 push해 두고 다른 PC는 거기서 clone. 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
 
 시연용 레포 위치: 저장소 밖 ~/naru-demo-repos (sync/ 동기화 대상, push/ 가짜 커밋 push용). 개인 GitHub 비공개 레포 3개(payment-api, order-service, common-lib), 가짜 코드만
 
