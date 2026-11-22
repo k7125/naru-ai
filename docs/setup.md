@@ -239,12 +239,20 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 
 0. 준비 (한 번, 어디서나): Homebrew, Node 22(nvm), Docker Desktop(Apple Silicon), 도구
    ```bash
-   brew install git jq gitleaks pnpm
+   brew install git jq gitleaks pnpm gh
    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash   # 새 터미널
    nvm install 22 && node -v                      # v22.18 이상
    # Docker Desktop 설치 → 실행 → Settings > Resources 메모리 4GB 이상
    ```
-1. 저장소: `git clone https://github.com/k7125/naru-ai.git ~/naru-ai && cd ~/naru-ai` (개인 GitHub 접근: `gh auth login` 또는 SSH 키). **이후 `node scripts/…`는 모두 `~/naru-ai`에서**
+0-1. 개인 GitHub 로그인 (한 번, 어디서나): naru-ai·naru-nanoclaw·시연 레포가 모두 비공개라 clone 전에 필요하다
+   ```bash
+   gh auth login -h github.com -p https -w        # 브라우저에 8자리 코드 입력 → Authorize (k7125 계정)
+   gh auth setup-git                              # git clone/fetch 가 gh 로그인을 쓰게
+   gh auth status                                 # Logged in to github.com account k7125
+   ```
+   - 회사 맥이라 git에 회사 계정 자격 증명이 이미 있으면 그걸 먼저 쓸 수 있다. clone이 `Repository not found`면 `gh auth setup-git`을 다시 하고, 키체인 접근 앱에서 `github.com` 항목을 지운 뒤 다시 시도
+   - 이 맥에서 naru-nanoclaw로 push할 일이 생기면 `gh auth refresh -h github.com -s workflow` (`.github/workflows` 때문에 workflow 권한 필요). clone만이면 필요 없음
+1. 저장소: `git clone https://github.com/k7125/naru-ai.git ~/naru-ai && cd ~/naru-ai`. **이후 `node scripts/…`는 모두 `~/naru-ai`에서**
 2. `node scripts/naru.ts preflight` → 필수 ❌ 없게
 3. profile
    ```bash
@@ -261,6 +269,13 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
    ```
    시연 레포를 쓸 거면 건너뛴다 (20번에서 `scripts/demo-repos-setup.sh k7125`)
 4. `node scripts/naru.ts setup`을 되풀이: 사람 단계가 나오면 안내대로 하고 다시 `setup`. 22단계가 모두 ✅면 끝에 doctor --mcp
+   - 9번(나노클로)에서 멈추면 — 개인 비공개 저장소에서 같은 커밋으로 받고 마법사 실행:
+     ```bash
+     git clone https://github.com/k7125/naru-nanoclaw.git ~/nanoclaw
+     git -C ~/nanoclaw checkout -b naru 9cceb160
+     cd ~/nanoclaw && bash nanoclaw.sh               # 런타임 Docker, Anthropic 키, Slack(이 PC 앱 토큰 2개), 에이전트 "나루"·폴더 naru
+     cd ~/naru-ai && node scripts/naru.ts setup
+     ```
    - 업무 레포면 20번이 `check-config`로 목록을 확인한다. 인증까지 보려면 `cd naru-exec && npm run sync` (fetch + ff만) → `cd ..`
 5. Slack(이 PC 나루 앱 DM)에서 확인: "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "레포 동기화해줘"(업무 레포면 그 이름들, `dirty`·`diverged`는 건너뛰었다고 나와야 함) → "지금 아침 루틴 실행" → 나루 데모 2에 `[나루]` 일정과 겹치는 회의 만들기 → 1분 안에 버튼 카드
 6. 회사 Gemini 키를 받으면: `cd ~/nanoclaw && pnpm exec tsx setup/index.ts --step provider-auth opencode` → `cd ~/naru-ai && node scripts/naru.ts model use gemini --model google/<모델 id>` → R1-3 G1~G8 (docs/gemini-provider.md)
