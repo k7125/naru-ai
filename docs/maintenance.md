@@ -210,6 +210,59 @@ git -C ~/naru-ai tag -l 'naru-snap-*'; git -C ~/nanoclaw tag -l 'naru-snap-*'
 
 n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 알려 준다. 나머지는 남는다.
 
+## R2-4: rollback
+
+`node scripts/naru.ts rollback <스냅샷 id | latest> [--only 부분,…] [--dry-run] [--yes]`
+
+- `latest` = 가장 최근 스냅샷 (rollback이 자동으로 만든 `*-before-rollback`은 뺀다)
+- **되돌리기 전에 항상 지금 상태를 `*-before-rollback` 스냅샷으로 남긴다** → 되돌리기를 되돌릴 수 있다
+- `yes`를 입력해야 진행한다 (`--yes`로 건너뜀). 끝나면 doctor를 돌린다
+
+| 부분 | 기본 | 하는 일 |
+|---|---|---|
+| repo | ✅ | naru-ai 추적 파일에 변경이 있으면 **시작 전에 멈춤** → `git reset --hard <스냅샷 태그>` → `briefing.ts sync` → naru-exec `service restart` → `docker compose up -d` (compose 이미지가 바뀌었으면 옛 이미지로) |
+| provider | ✅ | 그룹 provider·model을 스냅샷 값으로 (`ncl groups config update`) |
+| workflows | ✅ | 스냅샷 워크플로 JSON을 컨테이너로 복사 → `n8n import:workflow --separate` (n8n 2.47은 가져온 것을 **모두 게시 해제**) → 스냅샷에서 게시돼 있던 것만 `publish:workflow --id` → `docker compose restart n8n` (일반 모드는 재시작해야 게시가 적용됨) |
+| group | 골라야 함 | 그룹 폴더를 스냅샷 것으로. 지금 폴더는 before-rollback 스냅샷 안 `group-naru.replaced/`로 옮김 (기억·회의 목표까지 되돌아가므로 신중히) |
+| image | 골라야 함 | 에이전트 이미지 태그를 스냅샷 때 것으로 |
+| n8n-data | 골라야 함 | n8n 멈춤 → `docker compose run … import:entities --truncateTables=true` → 시작. 자격 증명·데이터 테이블·워크플로 전부 스냅샷 것 (workflows 대신) |
+| nanoclaw | 골라야 함 | 실행하지 않고 할 명령만 보여 줌 (나노클로는 다시 빌드·재시작이 필요해서) |
+
+그룹 재시작(`ncl groups restart`)은 마지막에 한 번만 한다.
+
+### 맥에서 확인 (R2-4)
+
+시연 상태를 깨지 않게, **방금 만든 스냅샷(지금과 같은 상태)으로 되돌려** 경로만 시험한다.
+
+1. 계획만 보기
+   ```bash
+   cd ~/naru-ai && git pull
+   node scripts/naru.ts rollback latest --dry-run
+   #   되돌릴 스냅샷: 2026…-first
+   #   • repo / provider / workflows  (워크플로 N개 가져오기 → 게시돼 있던 M개 다시 게시)
+   #   (dry-run: 아무것도 바꾸지 않음)
+   ```
+   - git pull로 저장소가 스냅샷보다 앞서 있으므로 repo 줄의 커밋이 지금과 다르다. 그래서 2번에서는 **repo를 빼고** 시험한다
+2. provider·workflows만 실제로
+   ```bash
+   node scripts/naru.ts rollback latest --only provider,workflows
+   #   … yes 입력
+   #   지금 상태를 남김: ~/naru-backups/…-before-rollback
+   #   ✅ provider: claude
+   #   ✅ workflows: N개 가져옴
+   #   ✅ workflows: M/M개 다시 게시
+   #   ✅ n8n 재시작 (게시 적용)
+   #   ✅ 나루 그룹 재시작
+   #   --- doctor ---  (✅ 대부분)
+   ```
+   n8n 재시작으로 30초쯤 n8n이 멈춘다
+3. 확인
+   - `node scripts/naru.ts doctor --mcp` → n8n MCP 도구 ✅
+   - n8n 화면(Workflows)에서 게시돼 있던 것(mcp_naru, tool-*, watch-conflicts, meeting-reminders, notify-slack, error-alert)이 그대로 Published인지, seed-meetings는 그대로 게시 안 됨인지
+   - DM "오늘 일정 알려줘" → 도구로 답
+   - 겹치는 회의 하나 → 1분 안에 버튼 카드 → [그대로 둬] → 회의 지우기 (watch-conflicts가 다시 게시됐는지)
+4. repo는 R2-6 리허설에서 update와 함께 시험한다
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
@@ -217,3 +270,4 @@ n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
 | R2-2 doctor |  |  |
 | R2-3 snapshot |  |  |
+| R2-4 rollback |  |  |
