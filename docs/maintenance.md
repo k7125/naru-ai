@@ -160,9 +160,60 @@ node scripts/naru.ts doctor --mcp
 #   ✅ n8n MCP 도구     9개 (저장소 mcp_naru.json 과 같음)
 ```
 
+## R2-3: snapshot
+
+`node scripts/naru.ts snapshot [이름] [--no-n8n-data]` → `~/naru-backups/<YYYYMMDD-HHMMSS>[-이름]/` (폴더 권한 700). `snapshot list`로 목록.
+
+| 남기는 것 | 방법 | 되돌릴 때 (R2-4) |
+|---|---|---|
+| naru-ai 커밋 | git 태그 `naru-snap-<id>` (로컬만, push 안 함) + 커밋 안 된 변경은 `naru-ai.diff` | 태그로 checkout·reset |
+| 나노클로 소스 | git 태그 `naru-snap-<id>` + 바뀐 파일은 `nanoclaw.diff` | 태그 + diff |
+| 에이전트 이미지 | `nanoclaw-agent-…:naru-snap-<id>` 태그 (용량 거의 안 씀) | 태그를 :latest로 |
+| n8n 워크플로 | 컨테이너 안에서 `n8n export:workflow --backup` → `n8n/workflows/*.json` | `import:workflow` + `publish:workflow` |
+| n8n 전체 데이터 | `n8n export:entities` → `n8n/entities/` (자격 증명·데이터 테이블 포함, **n8n 암호화 키로 암호화**돼 있어 같은 .env 키로만 풀림) | `import:entities` (n8n 멈추고) |
+| 나루 그룹 폴더 | `group-naru.tar.gz` (기억, 회의 목표, 지시문 복사본) | 풀기 |
+| 그룹 설정·예약 작업 | `group-config.json`, `tasks.json` | provider·model 되돌리기, 작업은 비교만 |
+
+- n8n 2.47.3 소스로 확인 (11/22): `export:workflow --backup`(= --all --pretty --separate), `export:entities --outputDir`(실행 기록은 기본 제외, 데이터 테이블 행 포함), `import:workflow`, `publish:workflow --id`(--all은 더 이상 안 됨). n8n을 켜 둔 채로 export한다
+- **넣지 않는 것**: `.env` 파일들, OneCLI 볼트, n8n 볼륨 원본. 비밀값은 비밀번호 관리자에 따로
+- 오래된 스냅샷은 폴더째 지우면 된다. git 태그(`git tag -l 'naru-snap-*'`)·이미지 태그는 남으니 필요하면 지운다
+- 문제가 있어도 남길 수 있는 것은 남기고 끝에 ⚠️로 알린다 (종료 코드 1)
+
+### 맥에서 확인 (R2-3)
+
+```bash
+cd ~/naru-ai && git pull
+node scripts/naru.ts snapshot first
+```
+
+예상 (1~2분):
+```
+스냅샷 20261122-HHMMSS-first  (…)
+  naru-ai     xxxxxxx (main) 태그 naru-snap-20261122-HHMMSS-first
+  나노클로    v2026.x.x 태그 naru-snap-…, 바뀐 파일 N개 → nanoclaw.diff
+  이미지      nanoclaw-agent-v2-ad32e9f1:latest → :naru-snap-…
+  n8n         docker.n8n.io/n8nio/n8n:2.47.3, 워크플로 16개 안팎, 전체 데이터 있음(암호화)
+  나루 그룹   폴더 있음, 설정 있음, 예약 작업 N개
+
+위치: /Users/…/naru-backups/20261122-HHMMSS-first
+```
+
+확인:
+```bash
+node scripts/naru.ts snapshot list
+ls -la ~/naru-backups/*-first/ ~/naru-backups/*-first/n8n/
+ls ~/naru-backups/*-first/n8n/workflows | head            # 워크플로 JSON 파일들
+du -sh ~/naru-backups/*-first                              # 크기
+docker image ls | grep naru-snap                            # 이미지 태그 1줄 이상
+git -C ~/naru-ai tag -l 'naru-snap-*'; git -C ~/nanoclaw tag -l 'naru-snap-*'
+```
+
+n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 알려 준다. 나머지는 남는다.
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
 | R2-2 doctor |  |  |
+| R2-3 snapshot |  |  |
