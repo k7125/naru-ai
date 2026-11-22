@@ -116,8 +116,53 @@
 
 **되돌리기**: `node scripts/naru.ts service uninstall` → 예전처럼 터미널에서 `npm start`.
 
+## R2-2: doctor (읽기만 하는 점검)
+
+`node scripts/naru.ts doctor [--mcp]` — 아무것도 바꾸지 않는다. ❌가 하나라도 있으면 종료 코드 1.
+
+| 항목 | 보는 것 | ❌/⚠️ 일 때 |
+|---|---|---|
+| Node | 지금 셸의 node ≥ 22.18 | nvm으로 22 |
+| Docker | `docker info` | Docker Desktop 켜기 (로그인 시 자동 시작) |
+| n8n 컨테이너 | `naru-n8n` running, 이미지 = docker-compose.yml의 image | `docker compose up -d` / 이미지가 다르면 pull·up |
+| n8n 포트 | 5678이 127.0.0.1에만 열림 | 0.0.0.0이면 ❌ (보안 원칙) |
+| n8n 응답 | `GET /healthz` 200 | |
+| naru-exec 서비스·응답 | LaunchAgent running, 토큰 없는 POST → 401 | `service install` / `service restart` |
+| naru-exec node | plist의 node 경로가 있는지 | Node를 바꿨으면 `service install` 다시 |
+| 나노클로 서비스 | `launchctl list`의 com.nanoclaw* running | `launchctl kickstart -k …` |
+| 나노클로 버전 | `git describe` = config/versions.json `nanoclaw.tag`, 바뀐 파일 수 | 처음엔 고정값이 비어 있어 ⚠️ → 나온 값을 적는다 |
+| OpenCode | 설치돼 있으면 SDK 버전 (정보) | |
+| 나루 모델 | 그룹 provider가 claude(또는 기본값), 그룹 모델이 비었는지 | opencode거나 모델이 남았으면 ⚠️ (gemini-provider.md 7단계) |
+| 아침 브리핑·예약 작업 | `morning-briefing-*` 하나, 회의 목표 작업 유무, 그 밖의 루틴 수 | 없으면 `briefing.ts install-task` |
+| 지시문 동기화 | `briefing.ts sync --dry-run`에서 바뀌는 파일이 없는지 | `briefing.ts sync` + `groups restart` |
+| 인젝션 시험 메일 | `data/mock/mails/inbox.test-*.json`이 없는지 | `scripts/mail-test.sh off` |
+| 회의 목표 | 그룹 폴더 `meetings/goal.json` 유무 (정보, 시연 전엔 없어야 함) | |
+| 구글 재로그인 | `~/.naru/state.json`에 적은 날로부터 며칠 (5일 ⚠️, 7일 ❌) | 다시 로그인 후 `node scripts/naru.ts mark google-relogin` |
+| n8n MCP 도구 (`--mcp`) | `check-mcp-tools.sh`의 tools/list = 저장소 mcp_naru.json 도구 노드 이름 | 노드 이름·Publish 확인. 이 스크립트만 .env에서 N8N_MCP_TOKEN 한 줄을 읽는다 |
+| 로그 크기 | naru-exec 로그가 20MB를 넘는지 | |
+
+### 맥에서 확인 (R2-2)
+
+```bash
+cd ~/naru-ai && git pull
+node scripts/naru.ts doctor
+```
+
+예상: 대부분 ✅. 처음에는 아래 두 개가 ⚠️로 나오는 것이 정상이다.
+
+- **나노클로 버전 — 고정값 없음** → 화면에 나온 값을 알려 주면 `config/versions.json`에 적는다
+- **구글 재로그인 — 기록 없음** → 마지막으로 다시 로그인한 날을 알려 주거나, 지금 다시 로그인한 뒤 `node scripts/naru.ts mark google-relogin`
+
+그다음 MCP 도구까지:
+
+```bash
+node scripts/naru.ts doctor --mcp
+#   ✅ n8n MCP 도구     9개 (저장소 mcp_naru.json 과 같음)
+```
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
+| R2-2 doctor |  |  |

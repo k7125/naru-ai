@@ -3,21 +3,29 @@
 // 사용 (저장소 어디서나):
 //   node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
 //       naru-exec 를 LaunchAgent(com.naru-ai.naru-exec)로 등록·관리 (R2-1)
+//   node scripts/naru.ts doctor [--mcp]          읽기만 하는 점검 (R2-2)
+//   node scripts/naru.ts mark google-relogin     n8n 구글 자격 증명 다시 로그인한 날 기록 (doctor가 7일 만료 경고)
 //
-// 다음에 붙일 명령: doctor (R2-2), snapshot (R2-3), rollback (R2-4), update (R2-5)
+// 다음에 붙일 명령: snapshot (R2-3), rollback (R2-4), update (R2-5)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { doctorMain, markMain } from './naru/doctor.ts';
 import { UsageError, serviceMain } from './naru/service.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = '사용법: node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]';
+const USAGE = `사용법:
+  node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
+  node scripts/naru.ts doctor [--mcp]
+  node scripts/naru.ts mark google-relogin`;
 
 export async function main(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
   switch (cmd) {
     case 'service': return serviceMain(REPO_ROOT, rest);
+    case 'doctor': return doctorMain(REPO_ROOT, rest);
+    case 'mark': return markMain(rest);
     default: throw new UsageError(USAGE);
   }
 }
