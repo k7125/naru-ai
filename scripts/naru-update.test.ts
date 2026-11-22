@@ -6,6 +6,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { classify, planUpdate, rollbackParts, update } from './naru/update.ts';
 
+// 명령이 찍는 안내문이 node --test 의 자식 프로세스 통신(stdout)과 섞이면 가끔 'Unable to deserialize cloned data' 로 파일째 실패한다 → 시험 중에는 끈다
+console.log = () => {};
+
 const REPO = path.resolve(import.meta.dirname, '..');
 const SYNC = ['data/mock/menu/weekly-menu.png', 'naru/briefing/morning-briefing.md', 'naru/standing-instructions.md'];
 

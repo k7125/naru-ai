@@ -18,7 +18,7 @@ import { readdir, readFile, rename } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { validateConfig } from '../briefing.ts';
+import { loadBriefingConfig } from '../briefing.ts';
 import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
 import { type Manifest, backupRoot, listSnapshots, snapshot } from './snapshot.ts';
 import { UsageError } from './service.ts';
@@ -135,7 +135,7 @@ export interface RollbackOptions { target: string; parts: Part[]; dryRun: boolea
 export async function rollback(repoRoot: string, opts: RollbackOptions, run: Runner = defaultRun): Promise<{ done: string[]; notes: string[] }> {
   const m = pickSnapshot(await listSnapshots(), opts.target);
   const snapDir = path.join(backupRoot(), m.id);
-  const cfg = validateConfig(JSON.parse(await readFile(path.join(repoRoot, 'config/briefing.json'), 'utf8')));
+  const cfg = await loadBriefingConfig(repoRoot);
   const ncl = path.join(expandHome(cfg.nanoclawDir), 'bin/ncl');
   const groupDir = expandHome(cfg.groupDir);
 

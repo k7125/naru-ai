@@ -13,6 +13,7 @@
 //
 // 공통: --config <경로> (기본 config/briefing.json)
 // 경로 규칙: src 는 저장소 안, dest 는 groupDir 안만 허용. 경로는 설정 파일에서만 온다.
+// PC별 값: ~/.naru/profile.json 의 nanoclawDir·agentGroupId·destination 이 있으면 덮는다 (없으면 그대로, docs/setup.md)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,6 +22,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyProfile, readProfileSync } from './naru/profile.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCK_BEGIN = '<!-- naru-ai:begin (scripts/briefing.ts sync가 관리, 이 구간은 직접 고치지 않음) -->';
@@ -92,7 +94,17 @@ async function loadConfig(file: string): Promise<BriefingConfig> {
   try { text = await readFile(file, 'utf8'); } catch { throw new UsageError(`설정 파일을 읽을 수 없습니다: ${file}`); }
   let raw: unknown;
   try { raw = JSON.parse(text); } catch (e) { throw new UsageError(`설정 JSON 오류 (${file}): ${(e as Error).message}`); }
-  return validateConfig(raw);
+  const cfg = validateConfig(raw);
+  try {
+    return applyProfile(cfg, readProfileSync()); // PC별 값 (~/.naru/profile.json, 없으면 그대로 = 집 맥)
+  } catch (e) {
+    throw new UsageError((e as Error).message);
+  }
+}
+
+/** config/briefing.json + 이 PC의 profile (관리 명령 scripts/naru/* 가 같이 쓴다) */
+export async function loadBriefingConfig(repoRoot = REPO_ROOT): Promise<BriefingConfig> {
+  return loadConfig(path.join(repoRoot, 'config/briefing.json'));
 }
 
 export function renderTemplate(text: string, vars: Record<string, string>): string {

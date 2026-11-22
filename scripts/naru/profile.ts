@@ -1,0 +1,143 @@
+// PC별 값 (로드맵 2-B S-1, docs/setup.md)
+//
+// ~/.naru/profile.json 에 이 PC에서만 다른 값을 둔다. 없거나 비운 키는 저장소 값(= 집 맥, 시연 기준)을 쓴다.
+// 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
+//
+// node scripts/naru.ts profile show
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId)
+// node scripts/naru.ts profile unset <키>
+//
+// 비밀값은 넣지 않는다 (id·경로만).
+
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { UsageError } from './service.ts';
+
+/** 저장소(집 맥) 값. 워크플로 JSON 과 config 파일에 들어 있는 것과 같아야 한다 (시험이 확인) */
+export const REPO_VALUES = {
+  calendarId: '5b94d20b156293b47012fc73c34e4cc2d96123cff0b8db65b3ba1a1f52b6eed0@group.calendar.google.com',
+  slackOwnerId: 'U0CG6C8LUD7',
+  slackDmPlatformId: 'slack:D0CGZL9TWLS',
+} as const;
+
+export interface Profile {
+  name?: string;
+  calendarId?: string;
+  nanoclawDir?: string;
+  agentGroupId?: string;
+  destination?: string;
+  slackDmPlatformId?: string;
+  slackOwnerId?: string;
+}
+
+export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
+  name: { re: /^[a-z0-9][a-z0-9-]{0,31}$/, hint: '영문 소문자·숫자·- (예: company-mac)' },
+  calendarId: { re: /^[A-Za-z0-9._-]{1,200}@group\.calendar\.google\.com$/, hint: '구글 캘린더 설정 → 캘린더 통합 → 캘린더 ID (…@group.calendar.google.com)' },
+  nanoclawDir: { re: /^~?\/[^\0\n]{1,300}$/, hint: '절대 경로 또는 ~/… (예: ~/nanoclaw)' },
+  agentGroupId: { re: /^ag-[0-9a-f-]{8,64}$/, hint: 'ncl groups list 의 id (ag-…)' },
+  destination: { re: /^[A-Za-z0-9_.-]{1,64}$/, hint: '나루 DM 대화방 이름 (예: slack-mg-12345)' },
+  slackDmPlatformId: { re: /^slack:[DCG][A-Z0-9]{6,20}$/, hint: '나루 앱과의 DM 채널 (slack:D…)' },
+  slackOwnerId: { re: /^U[A-Z0-9]{6,20}$/, hint: '내 Slack 사용자 ID (U…)' },
+};
+
+export const profileFile = () => path.join(os.homedir(), '.naru', 'profile.json');
+
+export function validateProfile(raw: unknown): Profile {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new UsageError('profile.json 은 객체여야 합니다');
+  const out: Profile = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(k in KEYS)) throw new UsageError(`profile.json: 모르는 키 ${k} (가능: ${Object.keys(KEYS).join(', ')})`);
+    if (v === null || v === undefined || v === '') continue;
+    if (typeof v !== 'string' || !KEYS[k as keyof Profile].re.test(v)) throw new UsageError(`profile.json: ${k} 값이 잘못됐습니다 — ${KEYS[k as keyof Profile].hint}`);
+    out[k as keyof Profile] = v;
+  }
+  return out;
+}
+
+/** 없으면 빈 profile (= 저장소 값) */
+export function readProfileSync(file = profileFile()): Profile {
+  if (!existsSync(file)) return {};
+  let raw: unknown;
+  try { raw = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new UsageError(`${file} JSON 오류: ${(e as Error).message}`); }
+  return validateProfile(raw);
+}
+
+async function writeProfile(p: Profile, file = profileFile()) {
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.tmp-${process.pid}`;
+  await writeFile(tmp, `${JSON.stringify(p, null, 2)}\n`, { mode: 0o600 });
+  await rename(tmp, file);
+}
+
+export interface BriefingLike { nanoclawDir: string; groupDir: string; agentGroupId: string; destination: string }
+
+/** briefing.json 값 위에 profile 을 덮는다. groupDir 은 나노클로 위치가 바뀌면 같이 따라간다 */
+export function applyProfile<T extends BriefingLike>(cfg: T, p: Profile): T {
+  const out = { ...cfg };
+  if (p.nanoclawDir) {
+    const rel = path.posix.relative(cfg.nanoclawDir, cfg.groupDir);
+    out.nanoclawDir = p.nanoclawDir;
+    out.groupDir = rel && !rel.startsWith('..') ? path.posix.join(p.nanoclawDir, rel) : cfg.groupDir;
+  }
+  if (p.agentGroupId) out.agentGroupId = p.agentGroupId;
+  if (p.destination) out.destination = p.destination;
+  return out;
+}
+
+/** 저장소 워크플로 JSON 텍스트를 이 PC 값으로 (캘린더 id, Slack 사용자 id). 바꾼 곳 수도 돌려준다 */
+export function renderWorkflow(text: string, p: Profile): { text: string; replaced: number } {
+  let replaced = 0;
+  const swap = (from: string, to: string | undefined) => {
+    if (!to || to === from) return;
+    const parts = text.split(from);
+    replaced += parts.length - 1;
+    text = parts.join(to);
+  };
+  swap(REPO_VALUES.calendarId, p.calendarId);
+  swap(encodeURIComponent(REPO_VALUES.calendarId), p.calendarId && encodeURIComponent(p.calendarId));
+  swap(REPO_VALUES.slackOwnerId, p.slackOwnerId);
+  return { text, replaced };
+}
+
+/** naru-exec notify_conflict 설정: 저장소 config/naru-notify.json 위에 profile */
+export function renderNotifyConfig(repoNotify: Record<string, unknown>, p: Profile): Record<string, unknown> {
+  const out = { ...repoNotify };
+  if (p.nanoclawDir) out.ncl = path.posix.join(p.nanoclawDir, 'bin/ncl');
+  if (p.slackDmPlatformId) out.platformId = p.slackDmPlatformId;
+  if (p.slackOwnerId) out.senderId = p.slackOwnerId;
+  return out;
+}
+
+export async function profileMain(repoRoot: string, args: string[]) {
+  const [sub, key, value] = args;
+  const file = profileFile();
+  if (sub === 'show' || sub === undefined) {
+    const p = readProfileSync();
+    const briefing = JSON.parse(await readFile(path.join(repoRoot, 'config/briefing.json'), 'utf8')) as BriefingLike;
+    const eff = applyProfile(briefing, p);
+    const row = (k: string, v: string, mine: boolean) => console.log(`${k.padEnd(18)} ${v}${mine ? '   (profile)' : '   (저장소 값)'}`);
+    console.log(`파일: ${file}${existsSync(file) ? '' : ' — 없음 (전부 저장소 값 = 집 맥)'}\n`);
+    row('name', p.name ?? '-', !!p.name);
+    row('calendarId', p.calendarId ?? REPO_VALUES.calendarId, !!p.calendarId);
+    row('nanoclawDir', eff.nanoclawDir, !!p.nanoclawDir);
+    row('agentGroupId', eff.agentGroupId, !!p.agentGroupId);
+    row('destination', eff.destination, !!p.destination);
+    row('slackDmPlatformId', p.slackDmPlatformId ?? REPO_VALUES.slackDmPlatformId, !!p.slackDmPlatformId);
+    row('slackOwnerId', p.slackOwnerId ?? REPO_VALUES.slackOwnerId, !!p.slackOwnerId);
+    return;
+  }
+  if (sub === 'set' || sub === 'unset') {
+    if (!key || !(key in KEYS)) throw new UsageError(`키: ${Object.keys(KEYS).join(', ')}`);
+    const p = readProfileSync();
+    if (sub === 'set') {
+      if (value === undefined) throw new UsageError(`값이 필요합니다 — ${KEYS[key as keyof Profile].hint}`);
+      Object.assign(p, validateProfile({ [key]: value }));
+    } else delete p[key as keyof Profile];
+    await writeProfile(p);
+    console.log(`${sub === 'set' ? '저장' : '지움'}: ${key} → ${file}`);
+    return;
+  }
+  throw new UsageError('사용법: node scripts/naru.ts profile [show] | set <키> <값> | unset <키>');
+}

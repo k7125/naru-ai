@@ -12,9 +12,10 @@ import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { validateConfig } from '../briefing.ts';
+import { loadBriefingConfig } from '../briefing.ts';
 import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
 import { importAndPublish } from './rollback.ts';
+import { readProfileSync, renderWorkflow } from './profile.ts';
 import { snapshot } from './snapshot.ts';
 import { UsageError } from './service.ts';
 
@@ -90,7 +91,7 @@ export async function update(repoRoot: string, opts: UpdateOptions, run: Runner 
   const anc = await git(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']);
   if (anc.code !== 0) throw new UsageError('로컬 main 에 origin 에 없는 커밋이 있어 앞으로만 갈 수 없습니다. 먼저 push 하거나 정리하세요 (update 는 merge·rebase 하지 않음)');
 
-  const cfg = validateConfig(JSON.parse(await readFile(path.join(repoRoot, 'config/briefing.json'), 'utf8')));
+  const cfg = await loadBriefingConfig(repoRoot);
   const syncSources = [...cfg.files.map((x) => x.src), ...(cfg.standingInstructions ? [cfg.standingInstructions.src] : [])];
   const changes = classify((await git(['diff', '--name-status', '-M', 'HEAD', 'origin/main'])).stdout, syncSources);
   const commits = (await git(['log', '--oneline', '--no-decorate', 'HEAD..origin/main'])).stdout;
@@ -122,13 +123,16 @@ export async function update(repoRoot: string, opts: UpdateOptions, run: Runner 
   }
   if (changes.n8nConfig) restartN8n = true;
   if (changes.workflows.length) {
-    const { mkdtemp, copyFile, rm } = await import('node:fs/promises');
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'naru-wf-'));
     const pub: string[] = [];
     try {
+      const profile = readProfileSync();
       for (const f of changes.workflows) {
-        await copyFile(path.join(repoRoot, f), path.join(tmp, path.basename(f)));
-        const j = JSON.parse(await readFile(path.join(repoRoot, f), 'utf8')) as { id?: string; active?: boolean };
+        // 저장소 워크플로는 집 맥 값 → 이 PC의 캘린더·Slack id 로 바꿔서 가져온다 (profile 없으면 그대로)
+        const rendered = renderWorkflow(await readFile(path.join(repoRoot, f), 'utf8'), profile).text;
+        await writeFile(path.join(tmp, path.basename(f)), rendered, { mode: 0o600 });
+        const j = JSON.parse(rendered) as { id?: string; active?: boolean };
         if (!j.id) notes.push(`${f}: id 가 없어 새 워크플로로 들어갈 수 있음 — n8n 화면에서 중복 확인`);
         if (j.id && j.active) pub.push(j.id);
       }

@@ -13,7 +13,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { taskSlug, validateConfig } from '../briefing.ts';
+import { loadBriefingConfig, taskSlug } from '../briefing.ts';
 import { DEFAULT_PORT, UsageError, describeProbe, nodeFromPlist, nodeVersionOk, parseLaunchctlPrint, paths as execPaths, probe } from './service.ts';
 
 export type Level = 'ok' | 'warn' | 'fail' | 'info';
@@ -231,7 +231,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   if (process.platform !== 'darwin') throw new UsageError('macOS에서만 동작합니다');
   const checks: Check[] = [];
   const versions = JSON.parse(await readFile(path.join(repoRoot, 'config/versions.json'), 'utf8')) as { node: { min: string }; nanoclaw: { tag: string | null }; opencodeSdk?: string };
-  const cfg = validateConfig(JSON.parse(await readFile(path.join(repoRoot, 'config/briefing.json'), 'utf8')));
+  const cfg = await loadBriefingConfig(repoRoot);
   const nanoclawDir = expandHome(cfg.nanoclawDir);
   const ncl = path.join(nanoclawDir, 'bin/ncl');
   const uid = String(process.getuid?.() ?? 0);

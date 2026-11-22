@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs';
 import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { validateConfig } from '../briefing.ts';
+import { loadBriefingConfig } from '../briefing.ts';
 import { type Runner, defaultRun, parseNcl } from './doctor.ts';
 import { UsageError } from './service.ts';
 
@@ -95,7 +95,7 @@ export async function snapshot(repoRoot: string, opts: { name?: string; n8nData:
   const now = opts.now ?? new Date();
   const id = snapshotId(now, opts.name);
   const tag = `naru-snap-${id}`;
-  const cfg = validateConfig(JSON.parse(await readFile(path.join(repoRoot, 'config/briefing.json'), 'utf8')));
+  const cfg = await loadBriefingConfig(repoRoot);
   const nanoclawDir = expandHome(cfg.nanoclawDir);
   const groupDir = expandHome(cfg.groupDir);
   const ncl = path.join(nanoclawDir, 'bin/ncl');

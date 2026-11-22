@@ -128,7 +128,7 @@
 - 절차·설계: [docs/maintenance.md](maintenance.md)
 - 범위: 지금 맥만 (새 PC 설치 `setup`, Windows는 다음). 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다
 - 12/1(화)부터 미뤄 둔 11/28~30 작업(3장면 연속 테스트·기능 동결, 시연 대본, 백업 영상)으로 돌아간다 (11/22 결정)
-- **11/22: R2-1~R2-6 모두 하루에 당겨서 완료** → 2단계 끝. 11/23부터는 로드맵 3단계(공용 봇 + 중계 서버)
+- **11/22: R2-1~R2-6 모두 하루에 당겨서 완료** → 2단계 끝. 3단계(공용 봇 + 중계 서버)는 미루고 11/23부터 로드맵 2-B(새 PC 설치)
 
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
@@ -138,7 +138,24 @@
 | 11/26 (목) | R2-4: rollback — 스냅샷에서 고른 것만 되돌리기(저장소, 워크플로, 그룹 폴더, 이미지 태그, 그룹 설정) → doctor | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
 | 11/27 (금) | R2-5: update — 자동 snapshot → `git pull --ff-only` → 바뀐 파일 종류별 적용(지시문 sync·restart, n8n 설정·이미지, naru-exec 재시작, 워크플로 가져오기·게시) → doctor, 실패하면 rollback 안내 | Claude Code + 직접 | ✅ (11/22에 당겨서 완료) |
 | 11/28 (토) | R2-6: 리허설(snapshot → 일부러 바꾼 update → doctor → rollback → doctor), 시연 상태 확인(DM, 일정, 브리핑 수동 실행, 충돌 알림), README·문서 정리 | 직접 + Claude Code | ✅ (11/22에 당겨서 완료) |
-| 11/29~30 | 여유: 밀린 것, 회사 Gemini 키를 받으면 R1-3 다시 | 직접 |  |
+
+---
+
+## 로드맵 2-B — 새 PC 설치: 회사 맥북(macOS) → 집 Windows(WSL2) (11/23~11/30)
+
+**완료 기준: `setup`으로 회사 맥북에 나루를 깔아 아침 브리핑·DM·충돌 알림이 그 PC의 Slack 앱·캘린더로 동작하고, 집 Windows PC(WSL2)에서도 같은 절차로 설치된다. 집 맥(시연 기준)은 그대로다**
+
+- 절차·설계: [docs/setup.md](setup.md)
+- 11/22 결정: 3단계(공용 봇 + 중계 서버)는 미루고 이것 먼저. PC마다 Slack 앱·데모 캘린더를 따로, Windows는 WSL2, 나노클로는 집 맥과 같은 커밋
+
+| 날짜 | 할 일 | 누가 | 상태 |
+|---|---|---|---|
+| 11/23 (월) | S-1: `preflight`(설치 전 점검: OS·도구·바깥 주소, 프록시·인증서 오류 구분) + `profile`(~/.naru/profile.json, 없으면 집 맥 값) + briefing.ts·관리 명령이 profile을 따르게, update가 워크플로를 이 PC 캘린더·Slack id로 바꿔 가져오게 / 회사 맥 사전 확인(칩, 회사망에서 Claude·Slack·Docker 접속) | Claude Code + 직접 | 🔶 코드 (11/22에 당겨서) |
+| 11/24 (화) | S-2: `setup`(macOS) — 자동 단계(.env 만들기, n8n 띄우기, 워크플로 이 PC 값으로 가져오기·게시, naru-exec .env·서비스, 충돌 알림 설정, 브리핑 sync·예약, doctor)와 사람 단계(나노클로 같은 커밋 설치, 새 Slack 앱, OneCLI 키, n8n 소유자·자격 증명 4개·데이터 테이블, 새 캘린더, 시연 레포 접근) 확인, 이어서 하기 | Claude Code + 직접 |  |
+| 11/25 (수) | S-3: 회사 맥북에 설치 → 고친 것 반영 | 직접 + Claude Code |  |
+| 11/26 (목) | S-4: 리눅스(WSL2) 지원 — naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 | Claude Code |  |
+| 11/27~28 | S-5: 집 Windows PC에 WSL2 + Docker Desktop으로 설치 | 직접 + Claude Code |  |
+| 11/29~30 | 여유 (밀린 것, 회사 Gemini 키 받으면 R1-3) | 직접 |  |
 
 ---
 
