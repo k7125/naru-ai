@@ -283,11 +283,11 @@ export function steps(): Step[] {
         return ok(`커밋 ${head.slice(0, 9)}, 서비스 등록됨`);
       },
       guide: (c) => {
-        const want = '<config/versions.json 의 tag 끝 g 뒤 해시>';
         return [
-          '1. 집 맥에서 원격 주소 확인: git -C ~/nanoclaw remote get-url origin',
-          `2. git clone <그 주소> ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout ${want}`,
-          '     (지금 고정값: v2026.11.0-beta.1-11-g9cceb160 → checkout 9cceb160)',
+          '1. 고정 커밋(config/versions.json, 지금 9cceb160)이 어디 있는지 집 맥에서 확인: git -C ~/nanoclaw branch -r --contains HEAD',
+          '     줄이 나오면 upstream 에 있음 → 주소는 https://github.com/nanocoai/nanoclaw.git',
+          '     비어 있으면 집 맥에만 있는 커밋 → 개인 GitHub 비공개 저장소(예: naru-nanoclaw)를 새로 만들어 push 하고 그 주소를 쓴다 (포크 말고, docs/setup.md S-3)',
+          `2. git clone <주소> ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru 9cceb160`,
           `3. cd ${c.nanoclawDir} && bash nanoclaw.sh   — 마법사에서:`,
           '     런타임 Docker / 모델: provider=claude 면 Anthropic API 키, gemini 면 Anthropic 은 건너뛰고 뒤의 model 단계에서',
           '     채널 Slack: 방금 만든 앱의 xoxb-·xapp- 토큰 / 첫 에이전트 이름 "나루", 폴더 naru (물으면)',

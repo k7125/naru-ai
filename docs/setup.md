@@ -195,22 +195,72 @@ node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같
 
 ## S-3: 회사 맥북 설치 순서
 
-0. 준비 (한 번): Homebrew, Node 22(nvm), Docker Desktop(Apple Silicon), 도구
+### 명령은 어디서 치나
+
+| 명령 | 실행 위치 |
+|---|---|
+| `node scripts/naru.ts …` (preflight, profile, setup, doctor, model, service …) | **naru-ai 저장소 맨 위** `~/naru-ai` (`scripts/…`가 상대 경로라서). 다른 데서 치려면 `node ~/naru-ai/scripts/naru.ts …` |
+| `node scripts/briefing.ts …`, `scripts/demo-repos-setup.sh` | `~/naru-ai` |
+| `npm run check-config`, `npm run sync` (naru-exec 확인) | `~/naru-ai/naru-exec` |
+| `bash nanoclaw.sh`, `pnpm exec tsx …` (나노클로 마법사·프로바이더) | `~/nanoclaw` |
+| `ncl …` | 어디서나 `~/nanoclaw/bin/ncl …` (setup 안내에 전체 경로로 나옴) |
+| `onecli …` | 어디서나 (나노클로 설치가 PATH에 넣음) |
+| `brew`, `nvm`, `ssh -T`, `git clone` | 어디서나 |
+
+### 집 맥에서 먼저: 나노클로 고정 커밋이 어디 있나
+
+회사 맥도 집 맥과 같은 나노클로 커밋(`config/versions.json`, 지금 `9cceb160`)으로 설치한다. 이 커밋이 upstream에 있으면 upstream에서 받고, 집 맥에만 있으면 개인 비공개 저장소로 올려 거기서 받는다 (11/22 확인: upstream `nanocoai/nanoclaw`의 브랜치에서는 `9cceb160`을 못 찾음 → 집 맥에서 확인 필요).
+
+```bash
+cd ~/nanoclaw
+git remote -v                          # 원격 주소
+git rev-parse --short HEAD             # 9cceb160 이어야 함
+git branch -r --contains HEAD          # 줄이 나오면 그 원격에 있음
+git status --short | wc -l             # 커밋 안 된 변경 수 (doctor "바뀐 파일 14개" = OpenCode 스킬 설치분. 회사 맥 Claude엔 필요 없음)
+```
+
+- `branch -r --contains HEAD`에 줄이 나옴 → 회사 맥은 그 원격 주소로 clone
+- 비어 있음 → 집 맥에만 있는 커밋. GitHub에서 **새 비공개 저장소**(예: `naru-nanoclaw`, 포크 말고 빈 저장소)를 만들고:
+  ```bash
+  git remote add naru https://github.com/k7125/naru-nanoclaw.git
+  git push naru HEAD:refs/heads/main
+  git push naru v2026.11.0-beta.1        # doctor 가 버전을 v… 태그로 읽음
+  ```
+  회사 맥은 이 주소로 clone (CLAUDE.md "직접 수정이 생기면 개인 비공개 저장소로 push"와 같은 방식)
+
+### 순서
+
+0. 준비 (한 번, 어디서나): Homebrew, Node 22(nvm), Docker Desktop(Apple Silicon), 도구
    ```bash
    brew install git jq gitleaks pnpm
    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash   # 새 터미널
    nvm install 22 && node -v                      # v22.18 이상
    # Docker Desktop 설치 → 실행 → Settings > Resources 메모리 4GB 이상
    ```
-1. 저장소: `git clone https://github.com/k7125/naru-ai.git ~/naru-ai && cd ~/naru-ai` (개인 GitHub 접근: `gh auth login` 또는 SSH 키)
+1. 저장소: `git clone https://github.com/k7125/naru-ai.git ~/naru-ai && cd ~/naru-ai` (개인 GitHub 접근: `gh auth login` 또는 SSH 키). **이후 `node scripts/…`는 모두 `~/naru-ai`에서**
 2. `node scripts/naru.ts preflight` → 필수 ❌ 없게
-3. `node scripts/naru.ts profile set name company-mac && node scripts/naru.ts profile set provider claude`
+3. profile
+   ```bash
+   node scripts/naru.ts profile set name company-mac
+   node scripts/naru.ts profile set provider claude
+   ```
+3-1. **업무 레포(Bitbucket)를 쓸 때만** — setup 전에 해 둔다 (안 하면 setup이 시연 레포로 설정을 만들고 20번에서 시연 레포 clone을 안내함). 형식·각 항목 뜻은 위 "동기화 레포"
+   ```bash
+   mkdir -p ~/.naru && chmod 700 ~/.naru
+   # ~/.naru/repos.json 작성 (root·repos.<이름>.dir·updateLocal·default)
+   ssh -T git@bitbucket.org                       # SSH면 처음 한 번 (사내 서버면 그 주소)
+   # root 아래에 레포 clone, updateLocal 브랜치는 한 번씩 checkout 해 두기 (로컬 브랜치가 없으면 건너뜀)
+   node scripts/naru.ts profile set reposConfig ~/.naru/repos.json
+   ```
+   시연 레포를 쓸 거면 건너뛴다 (20번에서 `scripts/demo-repos-setup.sh k7125`)
 4. `node scripts/naru.ts setup`을 되풀이: 사람 단계가 나오면 안내대로 하고 다시 `setup`. 22단계가 모두 ✅면 끝에 doctor --mcp
-5. Slack(이 PC 나루 앱 DM)에서 확인: "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "레포 동기화해줘" → "지금 아침 루틴 실행" → 나루 데모 2에 `[나루]` 일정과 겹치는 회의 만들기 → 1분 안에 버튼 카드
-6. 회사 Gemini 키를 받으면: `pnpm exec tsx setup/index.ts --step provider-auth opencode`(~/nanoclaw) → `node scripts/naru.ts model use gemini --model google/<모델 id>` → R1-3 G1~G8 (docs/gemini-provider.md)
+   - 업무 레포면 20번이 `check-config`로 목록을 확인한다. 인증까지 보려면 `cd naru-exec && npm run sync` (fetch + ff만) → `cd ..`
+5. Slack(이 PC 나루 앱 DM)에서 확인: "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "레포 동기화해줘"(업무 레포면 그 이름들, `dirty`·`diverged`는 건너뛰었다고 나와야 함) → "지금 아침 루틴 실행" → 나루 데모 2에 `[나루]` 일정과 겹치는 회의 만들기 → 1분 안에 버튼 카드
+6. 회사 Gemini 키를 받으면: `cd ~/nanoclaw && pnpm exec tsx setup/index.ts --step provider-auth opencode` → `cd ~/naru-ai && node scripts/naru.ts model use gemini --model google/<모델 id>` → R1-3 G1~G8 (docs/gemini-provider.md)
 
 - 집 맥과 동시에 켜 둬도 된다: 앱·캘린더·DM이 따로라 서로 알림이 섞이지 않는다. 같은 GitHub 시연 레포를 둘 다 동기화하는 것은 문제없다 (읽기·ff만)
 - 회사 맥에서 저장소를 고쳐 커밋하면 집 맥은 `update`로 받는다 (IDE pull 말고)
+- `~/.naru/`(profile·repos.json·naru-notify.json)는 저장소·snapshot 밖이다. 회사 맥에서 따로 보관
 
 ## 결과 기록
 
