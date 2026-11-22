@@ -227,6 +227,9 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
   - 키는 OpenCode 마법사 입력란으로만 넣어 OneCLI에 둔다 (Anthropic 키와 같은 방식, 컨테이너에는 가짜 값)
 - 11/21 upstream 확인 (v2026.10.0, main 같음): OpenCode 스킬이 Google API 키(Gemini Developer API, generativelanguage.googleapis.com, x-goog-api-key)를 기본 지원한다. Vertex 인증은 마법사가 지원하지 않는다. 대신 `google` + 사용자 지정 base URL이 있다. 프로바이더를 바꿔도 상시 지시(instructions.prepend.md)·기억(memory/)·MCP 서버·그룹 폴더·예약 작업은 이어진다
 - 회사 키: 사내에 Vertex AI API 키를 발급받아 쓰는 사람이 있다 (11/21). 서비스 계정에 묶인 API 키면 키 하나라 OneCLI 볼트로 충분할 수 있다 → 호스트 프록시가 필요 없을 수 있음. `google` + base URL `https://aiplatform.googleapis.com/v1/publishers/google`로 부르는 방법을 사내 PC에서 실험한다 (10장 미결 사항)
+- 11/22 R1-3 시도 결과 (docs/gemini-provider.md 결과 기록): 모델 경로·키 주입은 정상. 개인 키 프로젝트가 무료 등급(결제 연결 실패)이었고 3.8-flash·3.7-flash가 503(구글 과부하)·429로 응답하지 않음. 503 재시도가 1분 안에 몰려 무료 등급 분당 한도까지 걸림. → **Gemini 시험은 회사 계정으로 키를 받은 뒤 다시 하고, 로드맵 2단계를 먼저 한다**
+  - 배울 점: Gemini Developer API는 시간대에 따라 503이 계속될 수 있다. 08:30 브리핑처럼 시각이 정해진 일을 맡기려면 재시도 간격·Claude로 넘기기 같은 대비가 필요하다 (회사 Vertex에서도 같은지 확인)
+  - 모델을 바꿀 때 `OPENCODE_SMALL_MODEL`(대화 제목용)도 같이 바꿔야 한다 (마법사만 둘 다 씀)
 - 위가 안 되면 원래 계획: 사용자별 서비스 계정(역할 roles/aiplatform.user만), 서비스 계정 키는 컨테이너가 아니라 호스트의 작은 프록시(나노클로 본체 옆)가 보관
 - 회사 Vertex에서 Claude 사용이 허용되면 Claude도 선택지로
 - 설치 시 모델 선택 기능 (기본값: Vertex Gemini). 설치 마법사(로드맵 2단계)에서 provider 선택과 키 입력을 한 단계로 묶는다

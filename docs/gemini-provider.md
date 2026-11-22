@@ -6,6 +6,11 @@
 - 계획 표: docs/naru-ai-plan.md "로드맵 1단계"
 - 결정 이유: docs/naru-ai-decisions.md 9장 "모델"
 
+> **11/22 보류**: 개인 키 프로젝트가 AI Studio에서 무료 등급(결제 연결 실패)이고, 그날 `gemini-3.8-flash`·`gemini-3.7-flash`가 503(구글 과부하)·429로 응답하지 않았다. **회사 계정으로 키를 발급받은 뒤 R1-3부터 다시 한다.** 그동안 나루 그룹은 claude이고 OpenCode 프로바이더는 설치된 채로 둔다(아무 그룹도 쓰지 않으면 영향 없음). 다시 할 때:
+> 1. 새 키로 3단계 마법사를 다시 돌린다 (같은 credential에 키만 바뀜). Vertex API 키면 "회사 키로 옮기기"의 base URL 경로
+> 2. `OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL`을 같은 모델로 맞춘다 (4단계. 지금 SMALL은 시험하다 둔 `gemini-3.7-flash`)
+> 3. AI Studio(또는 Cloud 콘솔)에서 키가 속한 프로젝트의 등급·한도를 먼저 본다
+
 ## 확인된 사실 (나노클로 upstream, 2026-11-21 확인)
 
 v2026.10.0 릴리스와 main(2026.11.0-rc.3)을 모두 확인했다. 아래 내용은 두 버전에서 같다.
@@ -47,6 +52,7 @@ n8n, naru-exec, 지시문, 예약 작업은 바꾸지 않는다. 모델만 바�
 | 무료 등급 약관: 입력·응답이 구글 제품 개선에 쓰임 | 결제가 연결된 Cloud 프로젝트에서 키를 만든다 (유료 약관 적용). 시연 데이터는 가짜다 |
 | 비용 | Cloud Billing 예산 알림을 건다 (1단계) |
 | 키 노출 | 키는 마법사 입력란에만 붙여 넣는다. 파일·채팅·명령 인자·Claude Code에 넣지 않는다. API 제한을 Generative Language API 하나로 건다 |
+| Gemini Developer API 503(과부하)·429 — 11/22 오후 3.8-flash·3.7-flash 모두 계속 실패 | 시각이 정해진 일(08:30 브리핑)은 Gemini에 바로 맡기지 않는다. R1-4에서 시간대를 바꿔 다시 보고, 재시도·Claude 대체 방법과 회사 Vertex에서도 같은지 R1-5에서 확인 |
 | Gemini가 지시문을 Claude와 다르게 따름 (승인 규칙, 인젝션) | 3장면 회귀 시험 + 인젝션 I1~I6을 Gemini로 다시 한다 (R1-4). 실패는 지시문 보정 또는 "Gemini 불가 항목"으로 기록 |
 
 ## 맥 적용
@@ -197,7 +203,15 @@ git diff naru-before-opencode -- container/agent-runner/bun.lock | grep -E '^[+-
 ```bash
 pnpm exec tsx scripts/opencode-models.ts --list --refresh
 pnpm exec tsx scripts/opencode-models.ts --model google/<모델 id>    # 바꿀 때만. 바꾸면 서비스·그룹 재시작
-grep '^OPENCODE_MODEL=' .env                                           # 지금 기본 모델 (이 줄만 본다. --list는 목록만 찍고 기본값 표시는 없다)
+grep -E '^OPENCODE_(MODEL|SMALL_MODEL)=' .env                         # 지금 기본 모델·보조 모델 (이 두 줄만 본다. --list는 목록만 찍고 기본값 표시는 없다)
+```
+
+**보조 모델(`OPENCODE_SMALL_MODEL`)도 함께 바꾼다** (11/22 확인). 마법사는 처음 고른 모델을 `OPENCODE_MODEL`과 `OPENCODE_SMALL_MODEL` 둘 다에 쓰지만, `opencode-models.ts --model`은 `OPENCODE_MODEL`만 바꾼다. OpenCode는 대화 제목 같은 작은 일에 보조 모델을 따로 부르므로, 남아 있으면 그 요청만 옛 모델로 나간다 (11/22: 2.5-pro 404). 이 한 줄만 바꾼다:
+
+```bash
+sed -i '' 's|^OPENCODE_SMALL_MODEL=.*|OPENCODE_SMALL_MODEL=google/<모델 id>|' .env
+launchctl kickstart -k gui/$(id -u)/$LABEL      # 서비스가 .env를 다시 읽게
+$NCL groups restart --id $G
 ```
 
 ### 5. 나루를 Gemini로 바꾸기 (R1-3)
@@ -234,14 +248,19 @@ docker logs --since <시작 시각> onecli 2>&1 | grep -oE 'host="?[A-Za-z0-9.-]
 
 필드 이름이 다르면 `docker logs --since <시작 시각> onecli 2>&1 | grep -c generativelanguage`로 센다 (1 이상).
 
-G1이 실패하면(답이 없거나 "The agent run failed"):
+G1이 실패하면(답이 없거나 "The agent run failed"), 모델별 응답 코드부터 센다 (키 같은 값은 나오지 않는다):
 
 ```bash
-tail -n 50 ~/nanoclaw/logs/nanoclaw.error.log
-docker logs --since 10m onecli 2>&1 | grep -iE 'generativelanguage|error' | tail -n 20
+docker logs --since 10m onecli 2>&1 | grep -oE 'models/[A-Za-z0-9.-]+:[A-Za-z]+\?alt=sse status=[0-9]+' | sort | uniq -c
+#   예) 4 models/gemini-3.8-flash:streamGenerateContent?alt=sse status=503
 ```
 
-401·403이면 키·API 제한·결제 연결, 404면 모델 id, 429면 할당량을 본다. 결과 기록에 남기고 7단계로 되돌린다.
+- 401·403: 키·API 제한·결제 연결
+- 404: 모델 id. 고르지 않은 모델(예: 2.5-pro)이 보이면 `OPENCODE_SMALL_MODEL`이 남은 것 (4단계)
+- 429: 할당량. AI Studio에서 프로젝트 등급(무료/유료)과 한도를 본다
+- 503: 구글 쪽 과부하. 10~20분 뒤 다시, 계속되면 그룹에만 다른 정식 모델을 지정해 본다 (`--model "google/<id>"`, 보조 모델도 같이). 그래도 안 되면 그날은 멈춘다
+
+`nanoclaw.error.log`에는 이 오류가 남지 않았다 (11/22). 결과 기록에 남기고 7단계로 되돌린다. 그룹에 모델을 지정했었으면 되돌릴 때 `--model ""`가 꼭 있어야 한다.
 
 ### 7. 되돌리기 (시험이 끝날 때마다, 반드시)
 
@@ -313,9 +332,9 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 | 0-4 이미지 백업 | 완료 (11/21) | REPO `nanoclaw-agent-v2-ad32e9f1`, `before-opencode` 태그. zsh에서 `$REPO:latest`가 `:l` 수식어로 읽혀 실패 → `${REPO}`로 해결 |
 | 0-5 그룹 설정 | 완료 (11/21) | provider null, model null (세션 → 그룹 → 기본 claude 순이라 = Claude 기본 모델). 되돌릴 때 `--provider claude --model ""` |
 | 1 사전 확인 | 통과 (11/21) |  |
-| 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키 |
+| 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키. 11/22 확인: AI Studio 등급이 Free(Cloud 콘솔 결제 연결이 등급에 반영 안 됨, AI Studio Set up billing 결제도 실패) → 회사 계정 키로 바꾸기로 함 |
 | 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 **`google/gemini-3.8-flash`로 바꿈** (`opencode-models.ts --model google/gemini-3.8-flash`, 형식은 `google/<모델 id>`). 4.x Pro급은 R1-4에서 비교 |
 | 4 Claude 그대로 | 통과 (11/21) | DM 대화·일정 도구 정상. bun.lock에서 claude-agent-sdk 바뀐 줄(+/-) 없음 (그냥 grep하면 문맥 줄로 보임) |
-| G1~G8 |  |  |
-| 7 되돌리기 |  |  |
+| G1~G8 | 중단 (11/22 15:18~15:33) | G2(모델 경로)는 통과: 요청이 게이트웨이를 거쳐 generativelanguage로 가고 키 주입(`injections_applied=1`), 401·403 없음. G1 실패: 본 모델 `gemini-3.8-flash` 503(과부하)이 15분 넘게 계속, 그룹에 `gemini-3.7-flash`를 지정해도 503 4번·429 1번. 보조 모델이 `OPENCODE_SMALL_MODEL=google/gemini-2.5-pro`로 남아 첫 요청이 404 → `gemini-3.8-flash`로 고침(뒤에 3.7-flash로 바꿔 시험). G3~G8은 못 함 → 다른 시간대에 다시 |
+| 7 되돌리기 | 완료 (11/22 16시쯤) | `--provider claude --model ""` → groups restart, DM 대화·도구 정상 확인 |
 | R1~R6 |  |  |
