@@ -1,6 +1,12 @@
 {
   "_note": "doctor가 실제 버전과 비교하는 고정 목록 (docs/maintenance.md). 올릴 때는 여기와 실제를 함께 바꾼다. n8n 이미지는 docker-compose.yml의 image 줄이 기준이다",
-  "node": { "min": "22.18.0", "major": 22 },
-  "nanoclaw": { "tag": null },
+  "node": {
+    "min": "22.18.0",
+    "major": 22
+  },
+  "nanoclaw": {
+    "tag": "v2026.11.0-beta.1-11-g9cceb160",
+    "_note": "11/22 맥에서 확인한 git describe --tags --always --match v* 값. 정식 릴리스가 아니라 beta.1 태그 뒤 커밋 11개(main 계열) — 배포 단계에서는 릴리스 태그로 고정"
+  },
   "opencodeSdk": "1.18.25"
 }

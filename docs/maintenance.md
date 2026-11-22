@@ -320,7 +320,7 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 | 항목 | 결과 | 메모 |
 |---|---|---|
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
-| R2-2 doctor |  |  |
+| R2-2 doctor | 진행 중 (11/22) | 나노클로 버전 고정값 `v2026.11.0-beta.1-11-g9cceb160` 기록 (정식 릴리스가 아닌 beta.1 뒤 커밋 11개 — 배포 단계에서 릴리스 태그로) |
 | R2-3 snapshot |  |  |
 | R2-4 rollback |  |  |
 | R2-5 update |  |  |
