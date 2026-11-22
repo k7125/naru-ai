@@ -15,6 +15,8 @@
 //       origin/main 을 앞으로만(ff) 받아 바뀐 종류별로 적용. 먼저 *-before-update 스냅샷, 끝나면 doctor --mcp (R2-5)
 //   node scripts/naru.ts preflight               설치 전 점검: OS·도구·바깥 주소 (2-B S-1)
 //   node scripts/naru.ts profile [show] | set <키> <값> | unset <키>   이 PC에서만 다른 값 ~/.naru/profile.json (2-B S-1)
+//   node scripts/naru.ts setup [--yes] | setup status | setup done <단계>   새 PC 설치를 단계별로 확인·진행 (2-B S-2, macOS)
+//   node scripts/naru.ts model show | model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]   나루 모델 바꾸기 (2-B S-2)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
 import path from 'node:path';
@@ -23,6 +25,8 @@ import { doctorMain, markMain } from './naru/doctor.ts';
 import { rollbackMain } from './naru/rollback.ts';
 import { preflightMain } from './naru/preflight.ts';
 import { profileMain } from './naru/profile.ts';
+import { modelMain } from './naru/model.ts';
+import { setupMain } from './naru/setup.ts';
 import { snapshotMain } from './naru/snapshot.ts';
 import { updateMain } from './naru/update.ts';
 import { UsageError, serviceMain } from './naru/service.ts';
@@ -36,7 +40,9 @@ const USAGE = `사용법:
   node scripts/naru.ts rollback <스냅샷 id | latest> [--only 부분,…] [--dry-run] [--yes]
   node scripts/naru.ts update [--dry-run] [--yes]
   node scripts/naru.ts preflight
-  node scripts/naru.ts profile [show] | set <키> <값> | unset <키>`;
+  node scripts/naru.ts profile [show] | set <키> <값> | unset <키>
+  node scripts/naru.ts setup [--yes] | setup status | setup done <단계>
+  node scripts/naru.ts model show | model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]`;
 
 export async function main(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
@@ -49,6 +55,8 @@ export async function main(argv: string[]): Promise<void> {
     case 'update': return updateMain(REPO_ROOT, rest);
     case 'preflight': return preflightMain(REPO_ROOT, rest);
     case 'profile': return profileMain(REPO_ROOT, rest);
+    case 'setup': return setupMain(REPO_ROOT, rest);
+    case 'model': return modelMain(REPO_ROOT, rest);
     default: throw new UsageError(USAGE);
   }
 }

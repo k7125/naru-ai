@@ -4,7 +4,7 @@
 // 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
 //
 // node scripts/naru.ts profile show
-// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId)
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel)
 // node scripts/naru.ts profile unset <키>
 //
 // 비밀값은 넣지 않는다 (id·경로만).
@@ -30,6 +30,8 @@ export interface Profile {
   destination?: string;
   slackDmPlatformId?: string;
   slackOwnerId?: string;
+  provider?: string; // claude | gemini (setup 이 고른 모델)
+  geminiModel?: string; // provider=gemini 일 때 google/<모델 id>
 }
 
 export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
@@ -40,7 +42,14 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   destination: { re: /^[A-Za-z0-9_.-]{1,64}$/, hint: '나루 DM 대화방 이름 (예: slack-mg-12345)' },
   slackDmPlatformId: { re: /^slack:[DCG][A-Z0-9]{6,20}$/, hint: '나루 앱과의 DM 채널 (slack:D…)' },
   slackOwnerId: { re: /^U[A-Z0-9]{6,20}$/, hint: '내 Slack 사용자 ID (U…)' },
+  provider: { re: /^(claude|gemini)$/, hint: 'claude 또는 gemini' },
+  geminiModel: { re: /^google\/[a-z0-9][a-z0-9.-]{1,60}$/, hint: 'google/<모델 id> (예: google/gemini-3.8-flash, preview·exp·2.5 피하기)' },
 };
+
+/** 그룹 설정의 provider 가 profile 에서 고른 모델과 맞는지 (profile 에 없으면 claude) */
+export function expectedProvider(p: Profile): 'claude' | 'opencode' {
+  return p.provider === 'gemini' ? 'opencode' : 'claude';
+}
 
 export const profileFile = () => path.join(os.homedir(), '.naru', 'profile.json');
 
@@ -126,6 +135,8 @@ export async function profileMain(repoRoot: string, args: string[]) {
     row('destination', eff.destination, !!p.destination);
     row('slackDmPlatformId', p.slackDmPlatformId ?? REPO_VALUES.slackDmPlatformId, !!p.slackDmPlatformId);
     row('slackOwnerId', p.slackOwnerId ?? REPO_VALUES.slackOwnerId, !!p.slackOwnerId);
+    row('provider', p.provider ?? 'claude', !!p.provider);
+    if (p.provider === 'gemini' || p.geminiModel) row('geminiModel', p.geminiModel ?? '-', !!p.geminiModel);
     return;
   }
   if (sub === 'set' || sub === 'unset') {

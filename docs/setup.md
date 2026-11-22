@@ -27,7 +27,9 @@
 | `nanoclawDir` | config/briefing.json | briefing.ts·관리 명령 (그룹 폴더도 따라감) |
 | `agentGroupId` | config/briefing.json | briefing.ts·doctor·snapshot·rollback·update |
 | `destination` | config/briefing.json | 아침 브리핑 예약 작업이 보낼 대화방 |
-| `name` | — | 이 PC 이름 (예: company-mac) |
+| `name` | — | 이 PC 이름 (예: company-mac). **있으면 새 PC** → setup이 돈다. 집 맥은 비워 둔다 (setup이 멈춤) |
+| `provider` | — (없으면 claude) | 이 PC 나루 모델 `claude` / `gemini`. doctor가 그룹 provider와 비교, `model use`가 맞춰 씀 |
+| `geminiModel` | — | provider가 gemini일 때 `google/<모델 id>` (본·보조 모델 둘 다 이 값) |
 
 ```bash
 node scripts/naru.ts profile                     # 지금 쓰는 값과 출처(profile / 저장소 값)
@@ -94,9 +96,93 @@ docker --version 2>/dev/null || echo "Docker 없음"
 - Docker Desktop 설치가 회사 정책상 되는지, 보안 프로그램(EDR)이 막지 않는지 확인한다
 - 회사 맥은 회사 자산이다. 개인 GitHub·개인 Slack 워크스페이스·개인 구글 계정을 써도 되는지는 회사 정책을 따른다 (결정 문서 7장: 개인 GitHub 비공개 저장소는 별도 정책 없음 확인)
 
+## S-2: setup (macOS)
+
+```bash
+node scripts/naru.ts setup            # 처음 막힌 단계까지 ✅로 지나가고, 거기서 자동이면 계획을 보여 주고 yes 뒤 실행, 사람이면 할 일을 보여 주고 멈춤
+node scripts/naru.ts setup status     # 확인만 (아무것도 안 바꿈)
+node scripts/naru.ts setup done <slack-app | n8n-datatable | mcp>   # 기계로 확인 못 하는 사람 단계를 끝냈다고 기록 (~/.naru/setup-state.json)
+node scripts/naru.ts model show       # profile·그룹·OpenCode 본/보조 모델
+node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]
+```
+
+- 사람 단계를 끝내고 `setup`을 다시 치면 이어서 간다. 이미 된 것은 다시 하지 않는다 (상태는 매번 실제로 확인)
+- **집 맥에서는 돌지 않는다**: profile에 `name`이 없으면 멈춘다 (`setup status`는 됨)
+- 비밀값을 출력하지 않는다. 자동으로 넣는 값은 무작위 토큰뿐이고(.env 권한 600), API 키·Slack 토큰은 사람이 마법사·n8n 화면에 직접 붙여 넣는다
+
+| # | 단계 | 종류 | 확인하는 것 | 하는 일 |
+|---|---|---|---|---|
+| 1 | preflight | 사람 | preflight 필수 ❌ 없음 | ❌ 줄 해결 |
+| 2 | profile | 사람 | `name`·`provider` 있음 | `profile set name …`, `profile set provider claude` |
+| 3 | git-hooks | 자동 | `core.hooksPath = .githooks` | git config |
+| 4 | env | 자동 | .env의 `N8N_ENCRYPTION_KEY`·`N8N_MCP_TOKEN` 값 있음 | .env.example로 만들고 빈 두 값만 무작위로. n8n 볼륨이 이미 있는데 키가 비었으면 멈춤 |
+| 5 | n8n | 자동 | 컨테이너 running, `/healthz` 200 | `docker compose up -d` |
+| 6 | n8n-owner | 사람 | `/rest/settings`의 `showSetupOnFirstLoad=false` | 브라우저로 소유자 계정 |
+| 7 | calendar | 사람 | profile `calendarId` | "나루 데모 2" 만들고 ID 넣기 |
+| 8 | slack-app | 사람(기록) | `setup done slack-app` | 매니페스트로 이 PC 앱, 토큰 두 개 |
+| 9 | nanoclaw | 사람 | 같은 커밋, `bin/ncl`, 서비스 `com.nanoclaw*` | clone·checkout·`bash nanoclaw.sh` |
+| 10 | naru-group | 자동 | `ncl groups list`에 folder naru | 하나면 profile `agentGroupId` |
+| 11 | slack-dm | 자동 | DM 대화방 있음·strict | Slack DM 후보가 하나면 profile `slackDmPlatformId`·`destination`(ncl destinations). strict가 아니면 경고만 |
+| 12 | model | 자동 | 그룹 provider = profile, 그룹 모델 비움 | `model use` (스냅샷 없이) |
+| 13 | naru-exec-env | 자동 | naru-exec/.env 토큰·설정 경로 | 빈 값만: 무작위 토큰, 8790, `../config/repos.demo.json`, `~/.naru/naru-notify.json` |
+| 14 | notify-config | 자동 | `~/.naru/naru-notify.json` = 저장소 설정 + profile | 이 PC DM·나노클로 위치로 씀 |
+| 15 | naru-exec-service | 자동 | LaunchAgent, 401 | `service install` (있으면 restart) |
+| 16 | n8n-credentials | 사람 | `export:credentials` 목록에 4개 이름·종류, 겹침 없음 (값은 안 봄) | n8n 화면에서 이름 그대로 |
+| 17 | n8n-datatable | 사람(기록) | `setup done n8n-datatable` | `naru_conflicts`, 열 `key` |
+| 18 | workflows | 자동 | 저장소 워크플로가 모두 있고 active인 것은 게시됨 (`list:workflow`) | profile 값으로 바꿔 가져오기 → active만 게시 → n8n 재시작 |
+| 19 | mcp | 사람(기록) | 그룹 설정에 `…/mcp/naru` + `setup done mcp` | OneCLI 비밀값·연결 → add-mcp-server → restart |
+| 20 | demo-repos | 사람 | `~/naru-demo-repos/sync/*` | `scripts/demo-repos-setup.sh k7125` |
+| 21 | briefing | 자동 | `briefing.ts sync --dry-run` 같음, 예약 작업 있음 | sync → install-task → 그룹 재시작 |
+| 22 | google-relogin | 자동 | `~/.naru/state.json` | `mark google-relogin` |
+| 끝 | doctor --mcp | 자동 | | 마지막에 Slack에서 할 확인 안내 |
+
+**model use** (설치 뒤 언제든)
+- 먼저 스냅샷 `*-before-model-<claude|gemini>` (`--no-n8n-data`) → 되돌리기는 `rollback <id> --only provider`
+- claude: 그룹 `--provider claude --model ""` → 그룹 재시작
+- gemini: OpenCode가 설치돼 있어야 한다 (`~/nanoclaw/src/providers/index.ts`에 opencode). 없으면 `pnpm exec tsx setup/index.ts --step provider-auth opencode`를 알려 주고 멈춤. `OPENCODE_PROVIDER=google`인지 보고, `~/nanoclaw/.env`의 **`OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL` 두 줄만** 같은 모델로 바꾼다 → 나노클로 서비스 재시작 → 그룹 `--provider opencode --model ""` → 그룹 재시작
+- 끝나면 profile `provider`(·`geminiModel`)를 맞춘다. doctor "나루 모델" 줄이 이 값과 비교한다 (집 맥은 profile이 없으니 claude가 정상, 지금과 같음)
+- 새 PC profile에 `agentGroupId`가 없으면 멈춘다 (config/briefing.json의 집 맥 그룹을 건드리지 않게)
+
+### 집 맥에서 확인 (S-2)
+
+```bash
+cd ~/naru-ai        # 저장소 위치
+node scripts/naru.ts update --dry-run && node scripts/naru.ts update --yes
+node scripts/naru.ts setup
+#   오류: 이 PC의 profile 에 name 이 없습니다 … 집 맥(시연 기준)에서는 setup 을 쓰지 않습니다   ← 정상 (아무것도 안 바뀜)
+node scripts/naru.ts setup status
+#   ✅/⬜ 22줄. 집 맥은 profile·calendar·slack-app 등이 ⬜로 나와도 정상 (setup 은 새 PC용). n8n·naru-exec·워크플로·briefing 줄은 ✅여야 함
+node scripts/naru.ts model show
+#   profile.provider   claude (기본값)
+#   나루 그룹          claude(기본값)
+#   OpenCode           google / 본 google/gemini-3.8-flash / 보조 google/gemini-3.7-flash  ⚠️ 둘이 다름   ← R1-3 시험 흔적. 지금은 그룹이 claude라 영향 없음
+node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같음)
+```
+
+## S-3: 회사 맥북 설치 순서
+
+0. 준비 (한 번): Homebrew, Node 22(nvm), Docker Desktop(Apple Silicon), 도구
+   ```bash
+   brew install git jq gitleaks pnpm
+   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash   # 새 터미널
+   nvm install 22 && node -v                      # v22.18 이상
+   # Docker Desktop 설치 → 실행 → Settings > Resources 메모리 4GB 이상
+   ```
+1. 저장소: `git clone https://github.com/k7125/naru-ai.git ~/naru-ai && cd ~/naru-ai` (개인 GitHub 접근: `gh auth login` 또는 SSH 키)
+2. `node scripts/naru.ts preflight` → 필수 ❌ 없게
+3. `node scripts/naru.ts profile set name company-mac && node scripts/naru.ts profile set provider claude`
+4. `node scripts/naru.ts setup`을 되풀이: 사람 단계가 나오면 안내대로 하고 다시 `setup`. 22단계가 모두 ✅면 끝에 doctor --mcp
+5. Slack(이 PC 나루 앱 DM)에서 확인: "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "레포 동기화해줘" → "지금 아침 루틴 실행" → 나루 데모 2에 `[나루]` 일정과 겹치는 회의 만들기 → 1분 안에 버튼 카드
+6. 회사 Gemini 키를 받으면: `pnpm exec tsx setup/index.ts --step provider-auth opencode`(~/nanoclaw) → `node scripts/naru.ts model use gemini --model google/<모델 id>` → R1-3 G1~G8 (docs/gemini-provider.md)
+
+- 집 맥과 동시에 켜 둬도 된다: 앱·캘린더·DM이 따로라 서로 알림이 섞이지 않는다. 같은 GitHub 시연 레포를 둘 다 동기화하는 것은 문제없다 (읽기·ff만)
+- 회사 맥에서 저장소를 고쳐 커밋하면 집 맥은 `update`로 받는다 (IDE pull 말고)
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
 | S-1 집 맥 (profile 없음 = 그대로) | 완료 (11/22) | update로 받음, profile 없음·sync unchanged·doctor --mcp ✅·preflight 필수 주소 ✅ (프록시 환경 변수 없음 = 바로 나감) |
 | 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
+| S-2 코드 | 완료 (11/22) | `setup`(22단계)·`model use`·profile provider/geminiModel·doctor 비교, 시험 12개(scripts 169개) |
+| S-2 집 맥 (setup 멈춤·status·model show·doctor) | | |

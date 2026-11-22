@@ -133,3 +133,11 @@ test('parseAt: 한국 시간 지난 날짜만', async () => {
   assert.throws(() => parseAt('11/19', now), /형식/);
   assert.throws(() => parseAt('2026-13-40', now));
 });
+
+test('judgeProvider: profile 이 gemini 면 opencode 가 정상', async () => {
+  const { judgeProvider, parseNcl } = await import('./naru/doctor.ts');
+  const f = (data: unknown) => parseNcl(JSON.stringify({ ok: true, data }));
+  assert.equal(judgeProvider(f({ provider: 'opencode', model: '' }), 'opencode').level, 'ok');
+  assert.equal(judgeProvider(f({ provider: null, model: null }), 'opencode').level, 'warn');
+  assert.equal(judgeProvider(f({ provider: 'opencode', model: '' }), 'claude').level, 'warn');
+});

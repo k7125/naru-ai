@@ -10,6 +10,8 @@
 > 1. 새 키로 3단계 마법사를 다시 돌린다 (같은 credential에 키만 바뀜). Vertex API 키면 "회사 키로 옮기기"의 base URL 경로
 > 2. `OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL`을 같은 모델로 맞춘다 (4단계. 지금 SMALL은 시험하다 둔 `gemini-3.7-flash`)
 > 3. AI Studio(또는 Cloud 콘솔)에서 키가 속한 프로젝트의 등급·한도를 먼저 본다
+>
+> 2·5단계(모델 두 줄 맞추기·그룹 전환)와 7단계(되돌리기)는 이제 한 명령이다 (11/22 S-2): `node scripts/naru.ts model use gemini --model google/<모델 id>` / `model use claude`. 먼저 스냅샷을 남기고 profile `provider`를 맞춘다 (docs/setup.md)
 
 ## 확인된 사실 (나노클로 upstream, 2026-11-21 확인)
 

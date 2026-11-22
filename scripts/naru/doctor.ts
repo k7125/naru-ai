@@ -14,6 +14,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { loadBriefingConfig, taskSlug } from '../briefing.ts';
+import { expectedProvider, readProfileSync } from './profile.ts';
 import { DEFAULT_PORT, UsageError, describeProbe, nodeFromPlist, nodeVersionOk, parseLaunchctlPrint, paths as execPaths, probe } from './service.ts';
 
 export type Level = 'ok' | 'warn' | 'fail' | 'info';
@@ -83,12 +84,16 @@ export function parseNcl(stdout: string): NclFrame | undefined {
   try { return JSON.parse(stdout) as NclFrame; } catch { return undefined; }
 }
 
-export function judgeProvider(frame: NclFrame | undefined): Check {
+export function judgeProvider(frame: NclFrame | undefined, expected: 'claude' | 'opencode' = 'claude'): Check {
   const label = '나루 모델';
   if (!frame?.ok) return { level: 'fail', label, detail: `ncl groups config get 실패${frame?.error ? `: ${frame.error.message}` : ' (나노클로 서비스 확인)'}` };
   const d = (frame.data ?? {}) as { provider?: string | null; model?: string | null };
   const provider = d.provider ?? null;
   const model = d.model ?? '';
+  if (expected === 'opencode') {
+    if (provider === 'opencode') return { level: 'ok', label, detail: `opencode (Gemini)${model ? ` / 그룹 모델 ${model}` : ''} — profile 과 같음` };
+    return { level: 'warn', label, detail: `${provider ?? 'claude(기본값)'} — profile 은 gemini`, hint: 'node scripts/naru.ts model use gemini' };
+  }
   if (provider === null || provider === 'claude') {
     if (model) return { level: 'warn', label, detail: `claude, 그룹 모델 "${model}"`, hint: '되돌릴 때 --model "" 를 빠뜨렸을 수 있음 (docs/gemini-provider.md 7단계)' };
     return { level: 'ok', label, detail: `claude${provider === null ? ' (기본값)' : ''}` };
@@ -293,7 +298,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   if (!existsSync(ncl)) checks.push({ level: 'fail', label: 'ncl', detail: `${ncl} 없음` });
   else {
     const g = await run(ncl, ['groups', 'config', 'get', '--id', cfg.agentGroupId, '--json']);
-    checks.push(judgeProvider(parseNcl(g.stdout)));
+    checks.push(judgeProvider(parseNcl(g.stdout), expectedProvider(readProfileSync())));
     const t = await run(ncl, ['tasks', 'list', '--group', cfg.agentGroupId, '--json']);
     checks.push(...judgeTasks(parseNcl(t.stdout), taskSlug(cfg.task.name)));
   }
