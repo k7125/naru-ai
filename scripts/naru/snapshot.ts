@@ -155,8 +155,9 @@ export async function snapshot(repoRoot: string, opts: { name?: string; n8nData:
     const wf = await run('docker', ['exec', N8N, 'n8n', 'export:workflow', '--backup', `--output=${tmpIn}/workflows/`], { timeoutMs: 180_000 });
     if (wf.code === 0) {
       const cp = await run('docker', ['cp', `${N8N}:${tmpIn}/workflows`, path.join(dir, 'n8n', 'workflows')]);
-      if (cp.code === 0) workflows = (await readdir(path.join(dir, 'n8n', 'workflows'))).filter((f) => f.endsWith('.json')).length;
+      if (cp.code === 0) workflows = (await readdir(path.join(dir, 'n8n', 'workflows')).catch(() => [] as string[])).filter((f) => f.endsWith('.json')).length;
       else problems.push('n8n 워크플로 복사(docker cp) 실패');
+      if (cp.code === 0 && workflows === 0) problems.push('n8n 워크플로를 하나도 못 남김 (export 결과가 비었음)');
     } else problems.push(`n8n export:workflow 실패: ${(wf.stderr || wf.stdout).trim().split('\n').pop()}`);
     if (opts.n8nData) {
       const en = await run('docker', ['exec', N8N, 'n8n', 'export:entities', `--outputDir=${tmpIn}/entities`], { timeoutMs: 300_000 });

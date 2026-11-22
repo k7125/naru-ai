@@ -11,8 +11,8 @@
 //
 //   node scripts/naru.ts rollback <스냅샷 id | latest> [--only repo,provider,workflows,group,image,n8n-data,nanoclaw] [--dry-run] [--yes]
 //       스냅샷에서 고른 것만 되돌림. 먼저 지금 상태를 *-before-rollback 스냅샷으로 남기고, 끝나면 doctor (R2-4)
-//
-// 다음에 붙일 명령: update (R2-5)
+//   node scripts/naru.ts update [--dry-run] [--yes]
+//       origin/main 을 앞으로만(ff) 받아 바뀐 종류별로 적용. 먼저 *-before-update 스냅샷, 끝나면 doctor --mcp (R2-5)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
 import path from 'node:path';
@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { doctorMain, markMain } from './naru/doctor.ts';
 import { rollbackMain } from './naru/rollback.ts';
 import { snapshotMain } from './naru/snapshot.ts';
+import { updateMain } from './naru/update.ts';
 import { UsageError, serviceMain } from './naru/service.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +29,8 @@ const USAGE = `사용법:
   node scripts/naru.ts doctor [--mcp]
   node scripts/naru.ts mark google-relogin
   node scripts/naru.ts snapshot [이름] [--no-n8n-data] | snapshot list
-  node scripts/naru.ts rollback <스냅샷 id | latest> [--only 부분,…] [--dry-run] [--yes]`;
+  node scripts/naru.ts rollback <스냅샷 id | latest> [--only 부분,…] [--dry-run] [--yes]
+  node scripts/naru.ts update [--dry-run] [--yes]`;
 
 export async function main(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
@@ -38,6 +40,7 @@ export async function main(argv: string[]): Promise<void> {
     case 'mark': return markMain(rest);
     case 'snapshot': return snapshotMain(REPO_ROOT, rest);
     case 'rollback': return rollbackMain(REPO_ROOT, rest);
+    case 'update': return updateMain(REPO_ROOT, rest);
     default: throw new UsageError(USAGE);
   }
 }

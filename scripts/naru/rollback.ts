@@ -98,6 +98,24 @@ async function readWorkflows(dir: string): Promise<{ id?: string; active?: boole
   return out;
 }
 
+/** 호스트 폴더의 워크플로 JSON 을 n8n 에 가져오고(같은 id 는 덮어씀, 모두 게시 해제됨) publishIds 만 다시 게시. 적용하려면 n8n 재시작 필요 */
+export async function importAndPublish(run: Runner, hostDir: string, publishIds: string[], tmpName: string): Promise<{ failed: string[] }> {
+  const tmpIn = `/tmp/${tmpName}`;
+  await must(run, 'docker', ['cp', hostDir, `${N8N}:${tmpIn}`], 'docker cp (워크플로)');
+  try {
+    await run('docker', ['exec', '-u', 'root', N8N, 'chmod', '-R', 'a+rX', tmpIn]);
+    await must(run, 'docker', ['exec', N8N, 'n8n', 'import:workflow', '--separate', `--input=${tmpIn}`], 'n8n import:workflow', { timeoutMs: 300_000 });
+    const failed: string[] = [];
+    for (const id of publishIds) {
+      const r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+      if (publishFailed(r.code, r.stdout + r.stderr)) failed.push(id);
+    }
+    return { failed };
+  } finally {
+    await run('docker', ['exec', '-u', 'root', N8N, 'rm', '-rf', tmpIn]);
+  }
+}
+
 export interface RollbackOptions { target: string; parts: Part[]; dryRun: boolean; yes: boolean; now?: Date; confirm?: (q: string) => Promise<boolean> }
 
 export async function rollback(repoRoot: string, opts: RollbackOptions, run: Runner = defaultRun): Promise<{ done: string[]; notes: string[] }> {
@@ -160,19 +178,9 @@ export async function rollback(repoRoot: string, opts: RollbackOptions, run: Run
   if (opts.parts.includes('workflows')) {
     if (!wfs.length) notes.push('workflows: 스냅샷에 워크플로 없음 — 건너뜀');
     else {
-      const tmpIn = `/tmp/naru-rb-${before.manifest.id}`;
-      await must(run, 'docker', ['cp', path.join(snapDir, 'n8n', 'workflows'), `${N8N}:${tmpIn}`], 'docker cp (워크플로)');
-      await run('docker', ['exec', '-u', 'root', N8N, 'chmod', '-R', 'a+rX', tmpIn]);
-      await must(run, 'docker', ['exec', N8N, 'n8n', 'import:workflow', '--separate', `--input=${tmpIn}`], 'n8n import:workflow', { timeoutMs: 300_000 });
-      done.push(`workflows: ${wfs.length}개 가져옴`);
-      const failed: string[] = [];
-      for (const id of pub) {
-        const r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
-        if (publishFailed(r.code, r.stdout + r.stderr)) failed.push(id);
-      }
-      done.push(`workflows: ${pub.length - failed.length}/${pub.length}개 다시 게시`);
-      if (failed.length) notes.push(`게시 실패한 워크플로 id: ${failed.join(', ')} — n8n 화면에서 Publish`);
-      await run('docker', ['exec', N8N, 'rm', '-rf', tmpIn]);
+      const r = await importAndPublish(run, path.join(snapDir, 'n8n', 'workflows'), pub, `naru-rb-${before.manifest.id}`);
+      done.push(`workflows: ${wfs.length}개 가져옴`, `workflows: ${pub.length - r.failed.length}/${pub.length}개 다시 게시`);
+      if (r.failed.length) notes.push(`게시 실패한 워크플로 id: ${r.failed.join(', ')} — n8n 화면에서 Publish`);
       restartN8n = true;
     }
   }

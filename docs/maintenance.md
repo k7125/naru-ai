@@ -263,6 +263,56 @@ n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 
    - 겹치는 회의 하나 → 1분 안에 버튼 카드 → [그대로 둬] → 회의 지우기 (watch-conflicts가 다시 게시됐는지)
 4. repo는 R2-6 리허설에서 update와 함께 시험한다
 
+## R2-5: update
+
+`node scripts/naru.ts update [--dry-run] [--yes]`
+
+1. 멈추는 경우: main 브랜치가 아님 / 추적 파일에 커밋 안 된 변경 / 로컬에 origin에 없는 커밋이 있어 앞으로만 갈 수 없음 (merge·rebase 하지 않음)
+2. `git fetch origin main` → 들어올 커밋과 바뀐 파일을 종류별로 보여 준다 (`--dry-run`은 여기까지)
+3. `yes` 확인 → **`*-before-update` 스냅샷** → `git merge --ff-only origin/main`
+4. 종류별 적용 (위 "update가 바뀐 파일에 따라 하는 일" 표). 워크플로는 **바뀐 파일만** 같은 id로 가져오고 JSON의 `active: true`인 것만 다시 게시한다 (seed-meetings는 게시 안 함). 저장소에서 지운 워크플로는 n8n에서 지우지 않고 알려만 준다. n8n·그룹 재시작은 한 번씩만
+5. `doctor --mcp`. ❌나 확인할 것이 있으면 `rollback <before-update id> --only repo[,workflows]` 명령을 알려 준다
+
+나노클로(upstream)는 건드리지 않는다. 관리 명령 자체(scripts/naru*)가 바뀌면 다음 실행부터 새 것이 쓰인다.
+
+### 맥에서 확인 (R2-5 + R2-6 리허설)
+
+update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커밋 하나를 일부러 한 칸 뒤로 물려 놓고 받는다.
+
+1. 받고, 한 칸 뒤로
+   ```bash
+   cd ~/naru-ai && git pull
+   git log --oneline -2          # 맨 위가 "docs: R2-5 리허설용 …" 커밋
+   git reset --hard HEAD~1       # 그 커밋 하나만 물림 (origin 에는 그대로 있음)
+   ```
+2. 계획만
+   ```bash
+   node scripts/naru.ts update --dry-run
+   #   들어올 커밋: … docs: R2-5 리허설용 …
+   #   할 일: • 그 밖에 1개 (문서·시험 등) — 할 일 없음
+   ```
+3. 적용
+   ```bash
+   node scripts/naru.ts update          # yes
+   #   지금 상태를 남김: ~/naru-backups/…-before-update
+   #   ✅ naru-ai xxxxxxx → yyyyyyy
+   #   --- doctor --- (✅ 대부분, MCP 도구 포함)
+   ```
+4. 되돌리기 (repo만)
+   ```bash
+   node scripts/naru.ts rollback latest --dry-run          # latest = …-before-update
+   node scripts/naru.ts rollback latest --only repo        # yes
+   #   ✅ repo: yyyyyyy → xxxxxxx, 지시문 sync, naru-exec 재시작, docker compose up -d, 나루 그룹 재시작
+   git log --oneline -1          # 리허설용 커밋 바로 앞
+   ```
+5. 다시 최신으로
+   ```bash
+   node scripts/naru.ts update --yes
+   git status -sb                # ## main...origin/main (뒤처짐 없음)
+   ```
+6. 시연 상태 확인: DM "오늘 일정 알려줘", "레포 동기화해줘", `node scripts/naru.ts doctor --mcp`
+7. 스냅샷 정리 (선택): `node scripts/naru.ts snapshot list` 뒤 필요 없는 폴더를 지운다
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
@@ -271,3 +321,5 @@ n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 
 | R2-2 doctor |  |  |
 | R2-3 snapshot |  |  |
 | R2-4 rollback |  |  |
+| R2-5 update |  |  |
+| R2-6 리허설 |  |  |
