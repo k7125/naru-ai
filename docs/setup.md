@@ -205,28 +205,33 @@ node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같
 | `bash nanoclaw.sh`, `pnpm exec tsx …` (나노클로 마법사·프로바이더) | `~/nanoclaw` |
 | `ncl …` | 어디서나 `~/nanoclaw/bin/ncl …` (setup 안내에 전체 경로로 나옴) |
 | `onecli …` | 어디서나 (나노클로 설치가 PATH에 넣음) |
+| 나노클로 clone | 어디서나: `git clone https://github.com/k7125/naru-nanoclaw.git ~/nanoclaw && git -C ~/nanoclaw checkout -b naru 9cceb160` |
 | `brew`, `nvm`, `ssh -T`, `git clone` | 어디서나 |
 
-### 집 맥에서 먼저: 나노클로 고정 커밋이 어디 있나
+### 집 맥에서 먼저: 나노클로를 개인 비공개 저장소로 (한 번)
 
-회사 맥도 집 맥과 같은 나노클로 커밋(`config/versions.json`, 지금 `9cceb160`)으로 설치한다. 이 커밋이 upstream에 있으면 upstream에서 받고, 집 맥에만 있으면 개인 비공개 저장소로 올려 거기서 받는다 (11/22 확인: upstream `nanocoai/nanoclaw`의 브랜치에서는 `9cceb160`을 못 찾음 → 집 맥에서 확인 필요).
+회사 맥도 집 맥과 같은 나노클로 커밋(`config/versions.json`, 지금 `9cceb160`)으로 설치한다. 11/23 확인: 이 커밋은 **upstream(`https://github.com/nanocoai/nanoclaw.git`)에 없다**. upstream `df750f67`(11/10) 위에 집 맥 설치 마법사가 만든 로컬 커밋 2개가 얹혀 있다.
 
-```bash
-cd ~/nanoclaw
-git remote -v                          # 원격 주소
-git rev-parse --short HEAD             # 9cceb160 이어야 함
-git branch -r --contains HEAD          # 줄이 나오면 그 원격에 있음
-git status --short | wc -l             # 커밋 안 된 변경 수 (doctor "바뀐 파일 14개" = OpenCode 스킬 설치분. 회사 맥 Claude엔 필요 없음)
+```
+9cceb160 setup: apply add-opencode     ← 11/21 OpenCode 프로바이더 설치 (집 맥 로컬)
+07aa37e9 setup: apply add-onecli       ← 11/12 설치 마법사 (집 맥 로컬)
+df750f67 fix(onecli): warn when …      ← 여기까지 upstream main
 ```
 
-- `branch -r --contains HEAD`에 줄이 나옴 → 회사 맥은 그 원격 주소로 clone
-- 비어 있음 → 집 맥에만 있는 커밋. GitHub에서 **새 비공개 저장소**(예: `naru-nanoclaw`, 포크 말고 빈 저장소)를 만들고:
-  ```bash
-  git remote add naru https://github.com/k7125/naru-nanoclaw.git
-  git push naru HEAD:refs/heads/main
-  git push naru v2026.11.0-beta.1        # doctor 가 버전을 v… 태그로 읽음
-  ```
-  회사 맥은 이 주소로 clone (CLAUDE.md "직접 수정이 생기면 개인 비공개 저장소로 push"와 같은 방식)
+그래서 GitHub에 **새 비공개 저장소** `naru-nanoclaw`를 만들어(포크 말고 빈 저장소, README·.gitignore 없이) 집 맥 나노클로를 올리고, 회사 맥은 거기서 받는다. CLAUDE.md "직접 수정이 생기면 개인 비공개 저장소로 push"와 같은 방식이다.
+
+```bash
+# 집 맥, ~/nanoclaw
+git status --short | wc -l                # 커밋 안 된 변경 수 — 올리지 않는다 (doctor "바뀐 파일 14개", 회사 맥 Claude엔 필요 없음)
+git remote add naru https://github.com/k7125/naru-nanoclaw.git
+git push naru HEAD:refs/heads/main        # 커밋만 올라감 (.env*·groups/·data/·store/·logs/ 는 nanoclaw .gitignore 대상)
+git push naru v2026.11.0-beta.1           # doctor 가 버전을 v… 태그로 읽음
+git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
+```
+
+- push 전에 `git ls-files | grep -iE '(^|/)\.env|keys\.json|secret'`으로 비밀값 파일이 추적되고 있지 않은지 한 번 본다 (출력 없어야 정상. 코드 파일 이름에 secret이 들어간 것은 괜찮음)
+- upstream 쪽은 그대로(`origin` = nanocoai). 나중에 나노클로를 올릴 때는 집 맥에서 upstream을 받아 시험한 뒤 `naru`로 push하고 versions.json 고정값을 바꾼다
+- 회사 맥에서 마법사가 그 위에 `setup: apply …` 커밋을 더 만들어도 된다: setup은 고정 커밋이 이력에 있으면 통과한다 (doctor 버전 줄은 "로컬 커밋 더 있음"으로 ⚠️일 수 있음)
 
 ### 순서
 

@@ -276,18 +276,19 @@ export function steps(): Step[] {
         if (!existsSync(path.join(c.nanoclawDir, '.git'))) return no(`${c.nanoclawDir} 없음`);
         const want = commitFromTag(JSON.parse(await readFile(path.join(c.repoRoot, 'config/versions.json'), 'utf8')).nanoclaw?.tag);
         const head = (await c.run('git', ['-C', c.nanoclawDir, 'rev-parse', 'HEAD'])).stdout.trim();
-        if (want && !head.startsWith(want)) return no(`커밋 ${head.slice(0, 9)} — 고정값 ${want}`);
+        // 고정 커밋이 HEAD 이거나 그 조상이면 통과 (마법사가 그 위에 setup: apply … 커밋을 더 만들 수 있음)
+        const onPin = !want || head.startsWith(want) || (await c.run('git', ['-C', c.nanoclawDir, 'merge-base', '--is-ancestor', want, 'HEAD'])).code === 0;
+        if (!onPin) return no(`커밋 ${head.slice(0, 9)} — 고정값 ${want} 이 이력에 없음`);
         if (!existsSync(c.ncl)) return no('bin/ncl 없음 (마법사가 아직 안 끝남)');
         const list = await c.run('launchctl', ['list']);
         if (!/com\.nanoclaw/.test(list.stdout)) return no('나노클로 서비스(com.nanoclaw*) 없음');
-        return ok(`커밋 ${head.slice(0, 9)}, 서비스 등록됨`);
+        return ok(`커밋 ${head.slice(0, 9)}${want && !head.startsWith(want) ? ` (고정값 ${want} 위에 로컬 커밋 더 있음)` : ''}, 서비스 등록됨`);
       },
       guide: (c) => {
         return [
-          '1. 고정 커밋(config/versions.json, 지금 9cceb160)이 어디 있는지 집 맥에서 확인: git -C ~/nanoclaw branch -r --contains HEAD',
-          '     줄이 나오면 upstream 에 있음 → 주소는 https://github.com/nanocoai/nanoclaw.git',
-          '     비어 있으면 집 맥에만 있는 커밋 → 개인 GitHub 비공개 저장소(예: naru-nanoclaw)를 새로 만들어 push 하고 그 주소를 쓴다 (포크 말고, docs/setup.md S-3)',
-          `2. git clone <주소> ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru 9cceb160`,
+          '1. 나노클로는 개인 비공개 저장소에서 받는다 (집 맥 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 setup: apply add-onecli·add-opencode 라 upstream 에 없음, docs/setup.md S-3)',
+          '     집 맥에서 한 번: git -C ~/nanoclaw push naru HEAD:refs/heads/main && git -C ~/nanoclaw push naru v2026.11.0-beta.1',
+          `2. git clone https://github.com/k7125/naru-nanoclaw.git ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru 9cceb160`,
           `3. cd ${c.nanoclawDir} && bash nanoclaw.sh   — 마법사에서:`,
           '     런타임 Docker / 모델: provider=claude 면 Anthropic API 키, gemini 면 Anthropic 은 건너뛰고 뒤의 model 단계에서',
           '     채널 Slack: 방금 만든 앱의 xoxb-·xapp- 토큰 / 첫 에이전트 이름 "나루", 폴더 naru (물으면)',
