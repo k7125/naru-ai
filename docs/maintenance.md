@@ -222,7 +222,7 @@ n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 
 |---|---|---|
 | repo | ✅ | naru-ai 추적 파일에 변경이 있으면 **시작 전에 멈춤** → `git reset --hard <스냅샷 태그>` → `briefing.ts sync` → naru-exec `service restart` → `docker compose up -d` (compose 이미지가 바뀌었으면 옛 이미지로) |
 | provider | ✅ | 그룹 provider·model을 스냅샷 값으로 (`ncl groups config update`) |
-| workflows | ✅ | 스냅샷 워크플로 JSON을 컨테이너로 복사 → `n8n import:workflow --separate` (n8n 2.47은 가져온 것을 **모두 게시 해제**) → 스냅샷에서 게시돼 있던 것만 `publish:workflow --id` → `docker compose restart n8n` (일반 모드는 재시작해야 게시가 적용됨) |
+| workflows | ✅ | 스냅샷 워크플로 JSON을 컨테이너로 복사 → `n8n import:workflow --separate` (n8n 2.47은 가져온 것을 **모두 게시 해제**) → 스냅샷에서 게시돼 있던 것만 `publish:workflow --id` (실패하면 5초 뒤 한 번 더) → `docker compose restart n8n` → `/healthz` 응답까지 기다림. 내 맥의 n8n은 게시 서비스가 켜져 있어 재시작 없이도 적용되지만, 꺼진 환경을 위해 재시작은 남겨 둔다 |
 | group | 골라야 함 | 그룹 폴더를 스냅샷 것으로. 지금 폴더는 before-rollback 스냅샷 안 `group-naru.replaced/`로 옮김 (기억·회의 목표까지 되돌아가므로 신중히) |
 | image | 골라야 함 | 에이전트 이미지 태그를 스냅샷 때 것으로 |
 | n8n-data | 골라야 함 | n8n 멈춤 → `docker compose run … import:entities --truncateTables=true` → 시작. 자격 증명·데이터 테이블·워크플로 전부 스냅샷 것 (workflows 대신) |
@@ -322,6 +322,6 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 | R2-1 service | 완료 (11/22) | 터미널 npm start → LaunchAgent로 옮김. DM 레포 동기화·겹치는 회의 → 1분 안 버튼 카드(서비스에서 git 인증·ncl 정상), kill 뒤 새 pid로 다시 뜸. 재부팅 뒤 자동 시작은 다음 재부팅 때 확인 (시연 전 필수) |
 | R2-2 doctor | 진행 중 (11/22) | 나노클로 버전 고정값 `v2026.11.0-beta.1-11-g9cceb160` 기록 (정식 릴리스가 아닌 beta.1 뒤 커밋 11개 — 배포 단계에서 릴리스 태그로) |
 | R2-3 snapshot | 완료 (11/22) | `20261122-173713-first`: 워크플로 17개(저장소 15 + n8n에만 있는 확인용), 전체 데이터(암호화), 나노클로 바뀐 파일 14개 → nanoclaw.diff, 예약 작업 2개, ⚠️ 없음 |
-| R2-4 rollback | 진행 중 (11/22) | `--only provider,workflows`: 17개 가져옴, 14개 중 13개 다시 게시 — **watch-conflicts(PUslAxRW0W5HCY4D) 게시 실패** (원인 확인 중). 직후 doctor의 n8n 응답 ❌은 재시작 직후라 — 재시작 뒤 /healthz 를 90초까지 기다리게 고침, 게시 실패 때 n8n 메시지도 보여 주게 고침 |
+| R2-4 rollback | 진행 중 (11/22) | `--only provider,workflows`: 17개 가져옴, 14개 중 13개 다시 게시 — **watch-conflicts(PUslAxRW0W5HCY4D) 게시 실패** → 손으로 `publish:workflow --id=…` 하니 성공("A running n8n applies this change shortly" = 이 n8n은 게시 서비스가 켜져 있어 CLI 게시도 재시작 없이 적용). 그 순간만의 실패로 보고 실패하면 5초 뒤 한 번 더 시도하게 고침. 직후 doctor의 n8n 응답 ❌은 재시작 직후라 — 재시작 뒤 /healthz 를 90초까지 기다리게 고침, 게시 실패 때 n8n 메시지도 보여 주게 고침 |
 | R2-5 update |  |  |
 | R2-6 리허설 |  |  |

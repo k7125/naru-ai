@@ -148,3 +148,23 @@ test('lastLines: 구분선·빈 줄 빼고 마지막 줄들', async () => {
   const out = 'Publishing workflow with ID: x\n\n====================================\nError publishing workflow. See log messages for details.\nThe workflow has issues\n';
   assert.equal(lastLines(out, 2), 'Error publishing workflow. See log messages for details. / The workflow has issues');
 });
+
+test('importAndPublish: 게시가 한 번 실패하면 한 번 더, 그래도 실패하면 이유와 함께', async () => {
+  const { importAndPublish } = await import('./naru/rollback.ts');
+  const tries: Record<string, number> = {};
+  const run = async (_cmd: string, args: string[]) => {
+    const m = args.join(' ').match(/publish:workflow --id=(\w+)/);
+    if (m) {
+      const id = m[1]!;
+      tries[id] = (tries[id] ?? 0) + 1;
+      if (id === 'flaky' && tries[id] === 1) return { code: 1, stdout: 'Error publishing workflow. See log messages for details.\n', stderr: '' };
+      if (id === 'broken') return { code: 1, stdout: 'Error publishing workflow.\nThe Google Calendar Trigger could not connect\n', stderr: '' };
+      return { code: 0, stdout: 'Publishing workflow with ID: x (current version)\nA running n8n applies this change shortly.\n', stderr: '' };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const r = await importAndPublish(run, '/tmp/x', ['ok', 'flaky', 'broken'], 't', 0);
+  assert.deepEqual(r.failed, ['broken']);
+  assert.match(r.reasons[0]!, /broken: .*could not connect/);
+  assert.deepEqual(tries, { ok: 1, flaky: 2, broken: 2 });
+});

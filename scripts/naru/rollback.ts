@@ -104,7 +104,7 @@ async function readWorkflows(dir: string): Promise<{ id?: string; active?: boole
 }
 
 /** 호스트 폴더의 워크플로 JSON 을 n8n 에 가져오고(같은 id 는 덮어씀, 모두 게시 해제됨) publishIds 만 다시 게시. 적용하려면 n8n 재시작 필요 */
-export async function importAndPublish(run: Runner, hostDir: string, publishIds: string[], tmpName: string): Promise<{ failed: string[]; reasons: string[] }> {
+export async function importAndPublish(run: Runner, hostDir: string, publishIds: string[], tmpName: string, retryDelayMs = 5000): Promise<{ failed: string[]; reasons: string[] }> {
   const tmpIn = `/tmp/${tmpName}`;
   await must(run, 'docker', ['cp', hostDir, `${N8N}:${tmpIn}`], 'docker cp (워크플로)');
   try {
@@ -113,7 +113,12 @@ export async function importAndPublish(run: Runner, hostDir: string, publishIds:
     const failed: string[] = [];
     const reasons: string[] = [];
     for (const id of publishIds) {
-      const r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+      // 트리거가 있는 워크플로는 게시할 때 외부(구글 등)에 한 번 접속해 확인한다 → 잠깐 실패할 수 있어 한 번 더 (11/22 watch-conflicts)
+      let r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+      if (publishFailed(r.code, r.stdout + r.stderr)) {
+        await new Promise((ok) => setTimeout(ok, retryDelayMs));
+        r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+      }
       if (publishFailed(r.code, r.stdout + r.stderr)) {
         failed.push(id);
         reasons.push(`${id}: ${lastLines(r.stdout + r.stderr)}`);
