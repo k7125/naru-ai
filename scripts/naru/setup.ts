@@ -23,6 +23,7 @@ import { preflight } from './preflight.ts';
 import { type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
 import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
+import { applyCa, caGaps, caState, defaultPemPath, exportKeychainPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
 
 const N8N = 'naru-n8n';
@@ -318,6 +319,7 @@ export function steps(): Step[] {
           '1. 나노클로는 개인 비공개 저장소에서 받는다 (집 맥 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 setup: apply add-onecli·add-opencode 라 upstream 에 없음, docs/setup.md S-3)',
           '     집 맥에서 한 번: git -C ~/nanoclaw push naru HEAD:refs/heads/main && git -C ~/nanoclaw push naru v2026.11.0-beta.1',
           `2. git clone https://github.com/k7125/naru-nanoclaw.git ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru 9cceb160`,
+          '   회사 HTTPS 검사 망이면(Node 접속이 SELF_SIGNED_CERT_IN_CHAIN) 먼저: security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem && export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem',
           `3. cd ${c.nanoclawDir} && bash nanoclaw.sh   — 마법사에서:`,
           '     런타임 Docker / 모델: provider=claude 면 Anthropic API 키, gemini 면 Anthropic 은 건너뛰고 뒤의 model 단계에서',
           '     채널 Slack: 방금 만든 앱의 xoxb-·xapp- 토큰 / 첫 에이전트 이름 "나루", 폴더 naru (물으면)',
@@ -325,6 +327,48 @@ export function steps(): Step[] {
           '4. 등록 카드가 오면 Reject 만 누른다 (CLAUDE.md 보안 원칙)',
           '5. 다시: node scripts/naru.ts setup',
         ];
+      },
+    },
+    {
+      id: 'corp-ca', title: '회사 HTTPS 검사 대응 (회사 루트 인증서 → 나노클로 서비스·n8n)', kind: 'auto',
+      async check(c) {
+        if (!c.profile.caCert) {
+          const t = await probeNodeTls(c.run);
+          if (t.ok) return ok('해당 없음 (Node 로 바깥 HTTPS 정상)');
+          return isInterception(t.code) ? no(`회사 HTTPS 검사 있음 (${t.code})`) : no(`Node 바깥 접속 실패: ${t.code} — preflight·프록시 확인`);
+        }
+        const pem = expandHome(c.profile.caCert, c.home);
+        const t = await probeNodeTls(c.run, pem);
+        if (!t.ok) return no(`이 인증서로도 Node 접속 실패: ${t.code}`);
+        const gaps = caGaps(await caState(c.run, c.repoRoot, pem, c.home), pem);
+        return gaps.length ? no(gaps.join(' / ')) : ok(`${c.profile.caCert} — 로그인 LaunchAgent·나노클로 서비스·n8n 적용됨`);
+      },
+      plan: (c) => [
+        ...(c.profile.caCert ? [] : ['키체인(시스템·로그인)의 인증서를 ~/.naru/corp-ca.pem 으로 (공개 인증서, 비밀값 아님) → Node 로 다시 시험 → profile.caCert']),
+        '로그인할 때 launchctl setenv NODE_EXTRA_CA_CERTS 하는 LaunchAgent com.naru-ai.ca-env (재부팅해도 유지)',
+        '나노클로 서비스 plist 에도 같은 값 → 서비스 다시 띄움',
+        'docker-compose.override.yml(커밋 안 함): n8n 에 인증서 읽기 전용 마운트 + NODE_EXTRA_CA_CERTS → n8n 다시 띄움',
+        '인증서 검사를 끄는 설정(NODE_TLS_REJECT_UNAUTHORIZED=0)은 쓰지 않음',
+      ],
+      async apply(c) {
+        const out: string[] = [];
+        let pemSetting = c.profile.caCert;
+        if (!pemSetting) {
+          const t0 = await probeNodeTls(c.run);
+          if (!isInterception(t0.code)) throw new UsageError(`회사 HTTPS 검사로 보이지 않습니다 (${t0.code ?? '정상'}). 프록시·방화벽이면 preflight 를 보세요`);
+          const pem = defaultPemPath(c.home);
+          await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
+          const n = await exportKeychainPem(c.run, pem, c.home);
+          const t = await probeNodeTls(c.run, pem);
+          if (!t.ok) throw new UsageError(`키체인 인증서 ${n}개로도 Node 접속 실패 (${t.code}). 회사 루트 인증서 파일을 IT 에서 받아 profile set caCert <경로.pem>`);
+          pemSetting = '~/.naru/corp-ca.pem';
+          c.profile.caCert = pemSetting;
+          await saveProfile(c.profile);
+          out.push(`~/.naru/corp-ca.pem (인증서 ${n}개) → Node 접속 확인 → profile.caCert`);
+        }
+        out.push(...await applyCa(c.run, c.repoRoot, expandHome(pemSetting, c.home), c.home));
+        if (await waitN8nHealthy(120)) out.push('n8n 응답 확인');
+        return out;
       },
     },
     {

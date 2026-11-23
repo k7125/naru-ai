@@ -320,6 +320,15 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   else {
     const g = await run(ncl, ['groups', 'config', 'get', '--id', cfg.agentGroupId, '--json']);
     checks.push(judgeProvider(parseNcl(g.stdout), expectedProvider(readProfileSync())));
+    const prof = readProfileSync();
+    if (prof.caCert) {
+      const { caGaps, caState } = await import('./corp-ca.ts');
+      const pem = expandHome(prof.caCert);
+      const gaps = caGaps(await caState(run, repoRoot, pem), pem);
+      checks.push(gaps.length
+        ? { level: 'warn', label: '회사 인증서', detail: gaps.join(' / '), hint: 'node scripts/naru.ts setup (corp-ca 단계)' }
+        : { level: 'ok', label: '회사 인증서', detail: `${prof.caCert} — 로그인 LaunchAgent·나노클로 서비스·n8n` });
+    }
     const t = await run(ncl, ['tasks', 'list', '--group', cfg.agentGroupId, '--json']);
     checks.push(...judgeTasks(parseNcl(t.stdout), taskSlug(cfg.task.name)));
   }

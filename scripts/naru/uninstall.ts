@@ -19,6 +19,7 @@ import path from 'node:path';
 import { type Runner, defaultRun } from './doctor.ts';
 import { type Profile, readProfileSync } from './profile.ts';
 import { UsageError, paths as execPaths } from './service.ts';
+import { caAgentPlist, overrideFile, removeCa } from './corp-ca.ts';
 
 const expandHome = (p: string, home: string) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(1)) : p);
 
@@ -28,6 +29,7 @@ export interface Inventory {
   profile: Profile;
   nanoclawDir: string;
   exec: { loaded: boolean; plist?: string; target: string };
+  ca?: { agent: boolean; override: boolean };
   logDir?: string;
   n8n: { container: boolean; volumes: string[] };
   nanoclaw: { script?: string };
@@ -40,6 +42,7 @@ export interface Inventory {
 
 export type Action =
   | { kind: 'exec-service'; target: string; plist?: string; loaded: boolean }
+  | { kind: 'ca-env' }
   | { kind: 'n8n-down'; volumes: boolean; images: boolean; volumeNames: string[] }
   | { kind: 'nanoclaw-uninstall'; dir: string; script: string }
   | { kind: 'rmi'; refs: string[] }
@@ -63,6 +66,7 @@ export function buildPlan(inv: Inventory, opts: { all: boolean }): Plan {
   const actions: Action[] = [];
   const kept: string[] = [];
   if (inv.exec.loaded || inv.exec.plist) actions.push({ kind: 'exec-service', target: inv.exec.target, plist: inv.exec.plist, loaded: inv.exec.loaded });
+  if (inv.ca && (inv.ca.agent || inv.ca.override)) actions.push({ kind: 'ca-env' });
   if (inv.n8n.container || (opts.all && inv.n8n.volumes.length)) {
     actions.push({ kind: 'n8n-down', volumes: opts.all, images: opts.all, volumeNames: inv.n8n.volumes });
   }
@@ -100,6 +104,7 @@ export function buildPlan(inv: Inventory, opts: { all: boolean }): Plan {
 export function describe(a: Action): string {
   switch (a.kind) {
     case 'exec-service': return `naru-exec 상시 서비스 내리기 (${a.loaded ? 'launchctl bootout' : '등록 안 됨'}${a.plist ? ' + plist 지우기' : ''})`;
+    case 'ca-env': return '회사 인증서 설정 걷기 (LaunchAgent com.naru-ai.ca-env, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)';
     case 'n8n-down': return `n8n 컨테이너 내리기 (docker compose down${a.volumes ? ` -v --rmi all: 데이터 볼륨 ${a.volumeNames.join(', ') || '-'}·이미지까지` : ', 데이터 볼륨은 남김'})`;
     case 'nanoclaw-uninstall': return `나노클로 자체 제거기 실행 (cd ${a.dir} && bash nanoclaw.sh --uninstall — 서비스·에이전트 컨테이너·이미지·ncl·OneCLI·데이터, 따로 목록과 확인)`;
     case 'rmi': return `snapshot 이 남긴 에이전트 이미지 태그 ${a.refs.length}개 (${a.refs.slice(0, 3).join(', ')}${a.refs.length > 3 ? ' …' : ''})`;
@@ -139,6 +144,7 @@ export async function scan(repoRoot: string, run: Runner = defaultRun, home = os
   return {
     home, repoRoot, profile, nanoclawDir,
     exec: { loaded, plist: existsSync(ep.plist) ? ep.plist : undefined, target: ep.target },
+    ca: { agent: existsSync(caAgentPlist(home)), override: existsSync(overrideFile(repoRoot)) },
     logDir: existsSync(ep.logDir) ? ep.logDir : undefined,
     n8n: { container, volumes: vols.code === 0 ? vols.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [] },
     nanoclaw: { script: existsSync(path.join(nanoclawDir, 'nanoclaw.sh')) ? path.join(nanoclawDir, 'nanoclaw.sh') : undefined },
@@ -170,6 +176,10 @@ export async function execute(plan: Plan, inv: Inventory, run: Runner = defaultR
           done(r.code === 0, r.code === 0 ? 'naru-exec bootout' : `naru-exec bootout 실패: ${r.stderr.trim()}`);
         }
         if (a.plist) { await unlink(a.plist).catch(() => {}); done(!existsSync(a.plist), `plist 지움 ${a.plist}`); }
+        break;
+      }
+      case 'ca-env': {
+        for (const l of await removeCa(run, inv.repoRoot, inv.home)) done(true, l);
         break;
       }
       case 'n8n-down': {

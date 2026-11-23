@@ -30,6 +30,7 @@
 | `name` | — | 이 PC 이름 (예: company-mac). **있으면 새 PC** → setup이 돈다. 집 맥은 비워 둔다 (setup이 멈춤) |
 | `provider` | — (없으면 claude) | 이 PC 나루 모델 `claude` / `gemini`. doctor가 그룹 provider와 비교, `model use`가 맞춰 씀 |
 | `geminiModel` | — | provider가 gemini일 때 `google/<모델 id>` (본·보조 모델 둘 다 이 값) |
+| `caCert` | — (해당 없음) | 회사 HTTPS 검사 망의 회사 루트 인증서 pem (`~/.naru/corp-ca.pem`). setup corp-ca 단계가 키체인에서 만들어 채움 |
 | `groupFolder` | — (없으면 naru) | 나루 그룹 폴더 `~/nanoclaw/groups/<이것>`. 새 마법사는 `dm-with-…`로 만든다 (11/23 회사 맥 `dm-with-unnamed`) → setup 10번이 채움, 지시문 복사·snapshot이 이 폴더를 씀 |
 | `reposConfig` | — (없으면 config/repos.demo.json) | 이 PC 동기화 레포 목록 (저장소 밖, 예: `~/.naru/repos.json`) → naru-exec/.env `NARU_EXEC_REPOS_CONFIG` |
 
@@ -123,6 +124,7 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 7 | calendar | 사람 | profile `calendarId` | "나루 데모 2" 만들고 ID 넣기 |
 | 8 | slack-app | 사람(기록) | `setup done slack-app` | 매니페스트로 이 PC 앱, 토큰 두 개 |
 | 9 | nanoclaw | 사람 | 같은 커밋, `bin/ncl`, 서비스 `com.nanoclaw*` | clone·checkout·`bash nanoclaw.sh` |
+| 9-1 | corp-ca | 자동 | Node로 바깥 HTTPS 시험(셸 설정 빼고). 정상이면 해당 없음. 검사 망이면 `caCert`·LaunchAgent `com.naru-ai.ca-env`·나노클로 plist·n8n 컨테이너에 다 들어갔는지 | 키체인 → `~/.naru/corp-ca.pem` → 다시 시험 → profile `caCert` → 로그인 LaunchAgent(`launchctl setenv NODE_EXTRA_CA_CERTS`)·지금 세션·나노클로 plist(다시 띄움)·`docker-compose.override.yml`(커밋 안 함, 읽기 전용 마운트) → n8n 다시 띄움 |
 | 10 | naru-group | 자동 | profile `agentGroupId` 그룹의 folder = `groupFolder`(없으면 naru) | folder naru, 없으면 이름 "나루"인 그룹이 하나면 profile `agentGroupId`·`groupFolder` |
 | 11 | slack-dm | 자동 | DM 대화방 있음·strict | Slack DM 후보가 하나면 profile `slackDmPlatformId`·`destination`(ncl destinations). strict가 아니면 경고만 |
 | 12 | model | 자동 | 그룹 provider = profile, 그룹 모델 비움 | `model use` (스냅샷 없이) |
@@ -305,7 +307,7 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 
 | 증상 | 원인 | 대처 |
 |---|---|---|
-| 마법사 sandbox 단계에서 `fetch failed`, Node 접속 시험이 `SELF_SIGNED_CERT_IN_CHAIN` | 회사 보안 장비가 HTTPS를 검사(회사 루트 인증서로 다시 서명). curl은 키체인을 봐서 통과, Node는 안 봄 | `security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem` → 마법사 터미널에 `export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem`, 서비스에는 `launchctl setenv NODE_EXTRA_CA_CERTS "$HOME/.naru/corp-ca.pem"` (**재부팅하면 사라짐** — setup 영구화 예정). 검사 끄기(`NODE_TLS_REJECT_UNAUTHORIZED=0`)는 쓰지 않는다 |
+| 마법사 sandbox 단계에서 `fetch failed`, Node 접속 시험이 `SELF_SIGNED_CERT_IN_CHAIN` | 회사 보안 장비가 HTTPS를 검사(회사 루트 인증서로 다시 서명). curl은 키체인을 봐서 통과, Node는 안 봄 | `security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem` → 마법사 터미널에 `export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem`, 서비스에는 `launchctl setenv NODE_EXTRA_CA_CERTS "$HOME/.naru/corp-ca.pem"` → **setup corp-ca 단계가 영구화** (로그인 LaunchAgent, 나노클로 plist, n8n override). 검사 끄기(`NODE_TLS_REJECT_UNAUTHORIZED=0`)는 쓰지 않는다 |
 | 서비스 로그 `Ignoring extra certs … No such file` | 위 pem 파일이 없음 | 다시 만들고 `grep -c "BEGIN CERTIFICATE"`로 1 이상 확인 |
 | Echo hardened image 질문 | 포털 로그인(이메일 기록)으로 미리 만든 이미지 받기 | **No** — 이 맥에서 빌드 |
 | "Yes, connect Slack"이 포털(one-click)로만 감 | 이 버전은 저장된 `SLACK_BOT_TOKEN`이 없으면 포털 경로 | Ctrl-C → `read -rs "T?xoxb: " && printf 'SLACK_BOT_TOKEN=%s\n' "$T" >> ~/nanoclaw/.env && unset T` → 다시 `bash nanoclaw.sh` → "Found an existing SLACK_BOT_TOKEN … Use it?" Yes → 직접 넣는 화면 |

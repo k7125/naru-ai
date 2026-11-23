@@ -92,7 +92,8 @@ test('runSetup: profile 에 name 이 없으면 (집 맥) 진행하지 않음, st
   await assert.rejects(runSetup(REPO, { statusOnly: false, yes: true }, run, () => {}), /집 맥/);
   const r = await runSetup(REPO, { statusOnly: true, yes: false }, run, () => {});
   assert.equal(r.allDone, false);
-  assert.equal(r.lines.length, 22);
+  const { steps } = await import('./naru/setup.ts');
+  assert.equal(r.lines.length, steps().length);
 });
 
 test('runSetup: 처음 막힌 사람 단계에서 할 일을 보여 주고 멈춤, 아무것도 실행하지 않음', async () => {
