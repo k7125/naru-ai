@@ -267,6 +267,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
 - 제품과 내 데이터 분리: 업데이트는 config, 비밀값, 나루 기억, n8n 인증 정보를 건드리지 않는다
 - naru setup / update / doctor / rollback
 - 11/22 결정 (로드맵 2-B): 공용 봇·중계 서버보다 **새 PC 설치(setup)를 먼저** 한다 — 회사 맥북(macOS) → 집 Windows(WSL2). PC마다 Slack 앱·데모 캘린더를 따로(같은 Socket Mode 앱을 두 대가 쓰면 이벤트가 나뉘고, 같은 캘린더면 알림이 두 번), 나노클로는 집 맥과 같은 커밋, PC별 값은 ~/.naru/profile.json(없으면 저장소 값 = 집 맥). n8n은 가져올 때 자격 증명을 이름·종류로 다시 연결하므로 자격 증명 이름만 맞추면 된다 (docs/setup.md)
+- 11/23 결정 (2-B 마무리): 맥 두 대 설치 확인으로 2-B를 멈추고 로드맵 3단계(공용 봇 + 중계 서버)로 간다. S-4(리눅스·WSL2 지원)는 3단계 뒤, S-5(Windows 설치 시험)는 시험할 PC가 생길 때까지 보류
 - 11/23 결정 (S-3 회사 맥): PC마다 Slack owner 계정이 달라도 된다 — 회사 맥 나루는 회사 Slack 계정 하나만 owner, 집 맥은 개인 계정. 회사망 HTTPS 검사는 IT 예외 요청 대신 회사 루트 인증서를 서비스·n8n에 넣는 방식(setup corp-ca)으로 해결, 인증서 검사 끄기는 쓰지 않음. 나노클로 마법사의 포털 기능(Echo 이미지·Slack one-click)은 쓰지 않음(외부 계정·이메일 기록·토큰 중계)
 - 11/22 결정 (로드맵 2단계): **지금 맥 관리부터** 한다 — naru-exec 상시 서비스(LaunchAgent), doctor, snapshot, rollback, update를 `node scripts/naru.ts` 하나로. 새 PC 설치(setup)·Windows는 그다음. 기간 11/23~11/30, 12/1부터 11/28~30 작업으로 복귀. 관리 명령은 .env를 열지 않고 비밀값을 출력하지 않는다 (docs/maintenance.md)
 - 나노클로·n8n·모델 버전을 함께 고정, 보안 패치는 빠르게, 나머지는 필요할 때만
