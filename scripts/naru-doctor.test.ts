@@ -150,3 +150,11 @@ test('judgeRepos: check-config 결과 → 이름·숨김 개수, 실패면 설�
   assert.match(r.detail, /2개 \(a, b\), 커밋 제목 숨김 1개/);
   assert.equal(judgeRepos('', 1, '설정 오류:\n- repos.a.dir 폴더가 없음: a').level, 'fail');
 });
+
+test('judgeNanoclawVersion: 고정값 위에 마법사 커밋(setup: apply …)만 있으면 정상, 다른 커밋이 섞이면 경고', async () => {
+  const { judgeNanoclawVersion } = await import('./naru/doctor.ts');
+  const tag = 'v2026.11.0-beta.1-11-g9cceb160';
+  assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0, ['setup: apply add-slack', 'setup: apply add-x']).level, 'ok');
+  assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0, ['setup: apply add-slack', 'fix: something']).level, 'warn');
+  assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0).level, 'warn');
+});

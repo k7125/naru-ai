@@ -69,11 +69,15 @@ export function judgeLaunchd(label: string, printOut: string, code: number, miss
   return { level: 'ok', label, detail: `running (pid ${st.pid ?? '?'})` };
 }
 
-export function judgeNanoclawVersion(describe: string, code: number, wantTag: string | null, dirtyCount: number): Check {
+export function judgeNanoclawVersion(describe: string, code: number, wantTag: string | null, dirtyCount: number, extraLocal?: string[]): Check {
   if (code !== 0) return { level: 'fail', label: '나노클로 버전', detail: 'git describe 실패 (~/nanoclaw 확인)' };
   const now = describe.trim();
   const dirty = dirtyCount ? `, 바뀐 파일 ${dirtyCount}개` : '';
   if (!wantTag) return { level: 'warn', label: '나노클로 버전', detail: `${now}${dirty} — 고정값 없음`, hint: `config/versions.json 의 nanoclaw.tag 에 "${now}" 를 적는다` };
+  // 고정 커밋 위에 이 PC 설치 마법사가 만든 커밋(setup: apply …)만 더 있으면 정상 (11/23 회사 맥)
+  if (now !== wantTag && extraLocal?.length && extraLocal.every((s) => /^setup: apply /.test(s))) {
+    return { level: 'ok', label: '나노클로 버전', detail: `${wantTag} + 이 PC 마법사 커밋 ${extraLocal.length}개${dirty}` };
+  }
   if (now !== wantTag) return { level: 'warn', label: '나노클로 버전', detail: `${now}${dirty}, 고정값 ${wantTag}`, hint: '나노클로를 올렸으면 versions.json 도 함께 바꾼다' };
   return { level: 'ok', label: '나노클로 버전', detail: `${now}${dirty}` };
 }
@@ -305,7 +309,13 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   }
   const desc = await run('git', ['-C', nanoclawDir, 'describe', '--tags', '--always', '--match', 'v*']);
   const dirty = await run('git', ['-C', nanoclawDir, 'status', '--porcelain']);
-  checks.push(judgeNanoclawVersion(desc.stdout, desc.code, versions.nanoclaw.tag, dirty.stdout.split('\n').filter(Boolean).length));
+  let extraLocal: string[] | undefined;
+  const pin = versions.nanoclaw.tag?.match(/-g([0-9a-f]{7,40})$/)?.[1];
+  if (pin && desc.code === 0 && desc.stdout.trim() !== versions.nanoclaw.tag) {
+    const anc = await run('git', ['-C', nanoclawDir, 'merge-base', '--is-ancestor', pin, 'HEAD']);
+    if (anc.code === 0) extraLocal = (await run('git', ['-C', nanoclawDir, 'log', '--format=%s', `${pin}..HEAD`])).stdout.split('\n').filter(Boolean);
+  }
+  checks.push(judgeNanoclawVersion(desc.stdout, desc.code, versions.nanoclaw.tag, dirty.stdout.split('\n').filter(Boolean).length, extraLocal));
   try {
     const providers = await readFile(path.join(nanoclawDir, 'src/providers/index.ts'), 'utf8');
     if (/opencode/.test(providers)) {
