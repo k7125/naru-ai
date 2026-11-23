@@ -560,7 +560,11 @@ export function steps(): Step[] {
       async check(c) {
         const tmp = `/tmp/naru-setup-creds-${process.pid}.json`;
         const r = await c.run('docker', ['exec', N8N, 'n8n', 'export:credentials', '--all', `--output=${tmp}`], { timeoutMs: 120_000 });
-        if (r.code !== 0) return no('n8n 에서 목록을 못 읽음');
+        if (r.code !== 0) {
+          // 자격 증명이 하나도 없으면 n8n 이 오류로 끝난다
+          if (/No credentials found/i.test(r.stdout + r.stderr)) return no(`없음: ${REQUIRED_CREDENTIALS.map((x) => x.name).join(', ')}`);
+          return no(`n8n 에서 목록을 못 읽음: ${(r.stderr || r.stdout).trim().split('\n').pop()?.slice(0, 200) ?? ''}`);
+        }
         const cat = await c.run('docker', ['exec', N8N, 'cat', tmp]);
         await c.run('docker', ['exec', N8N, 'rm', '-f', tmp]);
         let list: unknown;
@@ -575,8 +579,11 @@ export function steps(): Step[] {
         '토큰 값 복사 (화면에 안 보이게, 붙여 넣은 뒤 클립보드 비우기):',
         `  sed -n 's/^NARU_EXEC_TOKEN=//p' ${path.join(c.repoRoot, 'naru-exec/.env')} | tr -d '\\n' | pbcopy`,
         `  sed -n 's/^N8N_MCP_TOKEN=//p' ${path.join(c.repoRoot, '.env')} | tr -d '\\n' | pbcopy`,
+        `  sed -n 's/^SLACK_BOT_TOKEN=//p' ${path.join(c.nanoclawDir, '.env')} | tr -d '\\n' | pbcopy     # naru-slack-bot (이 PC 앱 xoxb-)`,
         '  pbcopy < /dev/null',
         '구글 OAuth: Google Cloud 콘솔(naru-ai 프로젝트) → 사용자 인증 정보의 웹 클라이언트 ID·비밀번호. 리디렉션 URI 는 집 맥과 같은 localhost 라 그대로 된다',
+        '  비밀번호가 가려져 안 보이면 그 클라이언트 화면에서 "Add secret"으로 새로 만들고 복사 (기존 비밀번호는 집 맥이 계속 씀 — 지우지 않음)',
+        '  Sign in 에서 인증서 오류(certificate)가 나면: node scripts/naru.ts profile set caCert ~/.naru/corp-ca.pem → setup (n8n 에 회사 인증서)',
       ],
     },
     {
