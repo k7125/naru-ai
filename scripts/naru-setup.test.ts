@@ -217,14 +217,14 @@ test('profile reposConfig 형식 검사', async () => {
   assert.throws(() => validateProfile({ reposConfig: '~/.naru/repos.yaml' }));
 });
 
-test('pickNaruDm: DM 이 여럿이면 나루 그룹에 연결된 것만 (11/23 회사 맥: 다른 계정 DM 이 생김)', async () => {
+test('pickNaruDm: DM 이 여럿이면 나루 그룹에 wiring 된 것만 (destination 이 남아 있어도)', async () => {
   const { pickNaruDm } = await import('./naru/setup.ts');
   const mgs = [
     { id: 'mg-a', channel_type: 'slack', platform_id: 'slack:D0AAA', is_group: 0 },
     { id: 'mg-b', channel_type: 'slack', platform_id: 'slack:D0BBB', is_group: 0 },
   ];
-  const dests = [{ agent_group_id: 'ag-naru', local_name: 'slack-b', target_type: 'channel', target_id: 'mg-b' }];
-  assert.deepEqual(pickNaruDm(mgs, dests, 'ag-naru').map((m) => m.id), ['mg-b']);
+  const wirings = [{ id: 'w1', messaging_group_id: 'mg-b', agent_group_id: 'ag-naru' }, { id: 'w2', messaging_group_id: 'mg-a', agent_group_id: 'ag-other' }];
+  assert.deepEqual(pickNaruDm(mgs, wirings, 'ag-naru').map((m) => m.id), ['mg-b']);
   assert.equal(pickNaruDm(mgs, [], 'ag-naru').length, 0);
 });
 

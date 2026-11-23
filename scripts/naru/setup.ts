@@ -108,9 +108,11 @@ export function naruGroupCandidates(rows: NclGroup[]): NclGroup[] {
   return rows.filter((g) => (g.name ?? '').trim() === '나루' && g.folder !== 'ping_test');
 }
 
-/** 나루 그룹(agentGroupId)에 destination 이 있는 DM 만 */
-export function pickNaruDm(mgs: NclMg[], dests: NclDest[], groupId: string): NclMg[] {
-  return mgs.filter((m) => destinationFor(dests, groupId, m.id) !== undefined);
+export interface NclWiring { id?: string; messaging_group_id?: string; agent_group_id?: string }
+
+/** 나루 그룹(agentGroupId)에 wiring 으로 연결된 DM 만 */
+export function pickNaruDm(mgs: NclMg[], wirings: NclWiring[], groupId: string): NclMg[] {
+  return mgs.filter((m) => wirings.some((w) => w.messaging_group_id === m.id && w.agent_group_id === groupId));
 }
 
 export function destinationFor(dests: NclDest[], groupId: string, mgId: string): string | undefined {
@@ -413,13 +415,17 @@ export function steps(): Step[] {
         const all = dmCandidates((f?.ok && Array.isArray(f.data) ? f.data : []) as NclMg[]);
         const d = await nclJson(c, ['destinations', 'list']);
         const dests = (d?.ok && Array.isArray(d.data) ? d.data : []) as NclDest[];
-        // DM 이 여럿이면(다른 계정이 DM 을 보낸 적 있음) 나루 그룹에 연결된 것만
-        const cands = pickNaruDm(all, dests, c.profile.agentGroupId);
+        const w = await nclJson(c, ['wirings', 'list']);
+        const wirings = (w?.ok && Array.isArray(w.data) ? w.data : []) as NclWiring[];
+        // DM 이 여럿이면(다른 계정이 DM 을 보낸 적 있음) 지금 나루 그룹에 연결(wiring)된 것만.
+        // destinations 는 wiring 을 지워도 남을 수 있어 기준으로 쓰지 않는다 (11/23 회사 맥)
+        const cands = pickNaruDm(all, wirings, c.profile.agentGroupId);
         if (cands.length !== 1) {
           throw new UsageError(`나루 그룹에 연결된 Slack DM 이 ${cands.length}개입니다 (전체 DM ${all.length}개). ${c.ncl} wirings list 로 보고, 쓸 DM 하나만 나루에 연결하거나 profile set slackDmPlatformId slack:D… / profile set destination <이름>`);
         }
         const mg = cands[0]!;
-        const dest = destinationFor(dests, c.profile.agentGroupId, mg.id)!;
+        const dest = destinationFor(dests, c.profile.agentGroupId, mg.id);
+        if (!dest) throw new UsageError(`${mg.platform_id} 는 나루에 연결돼 있지만 destination 이 없습니다. ${c.ncl} destinations list 로 보고 profile set destination <이름>`);
         c.profile.slackDmPlatformId = mg.platform_id;
         c.profile.destination = dest;
         await saveProfile(c.profile);
