@@ -150,9 +150,9 @@ async function saveProfile(p: Profile) {
   await rename(`${f}.tmp`, f);
 }
 
-function getStatus(url: string): Promise<{ status: number; body: string }> {
+function getStatus(url: string, timeoutMs = 3000): Promise<{ status: number; body: string }> {
   return new Promise((resolve) => {
-    const req = http.get(url, { timeout: 3000 }, (res) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (d) => { if (body.length < 200_000) body += d; });
@@ -233,18 +233,30 @@ export function steps(): Step[] {
       },
     },
     {
-      id: 'n8n-owner', title: 'n8n 소유자 계정', kind: 'manual',
-      async check() {
-        const r = await getStatus('http://127.0.0.1:5678/rest/settings');
+      id: 'n8n-owner', title: 'n8n 소유자 계정', kind: 'manual', confirmable: true,
+      async check(c) {
+        if (c.state['n8n-owner']) return ok(`기록 ${c.state['n8n-owner']}`);
+        // 새로 뜬 n8n 은 /healthz 가 먼저 200 이 되고 /rest 는 몇 초 늦게 열린다 → 몇 번 기다려 본다
+        let last = { status: 0, body: '' };
+        for (let i = 0; i < 3; i++) {
+          last = await getStatus('http://127.0.0.1:5678/rest/settings', 10_000);
+          if (last.status === 200) break;
+          if (c.run !== defaultRun) break; // 시험에서는 기다리지 않음
+          await new Promise((r) => setTimeout(r, 3000));
+        }
         try {
-          const j = JSON.parse(r.body) as { data?: { userManagement?: { showSetupOnFirstLoad?: boolean } } };
+          const j = JSON.parse(last.body) as { data?: { userManagement?: { showSetupOnFirstLoad?: boolean } } };
           const v = j.data?.userManagement?.showSetupOnFirstLoad;
           if (v === false) return ok();
           if (v === true) return no('아직 없음');
         } catch { /* 모양이 다르면 아래 */ }
-        return no('확인 못 함');
+        return no(`확인 못 함 (/rest/settings 응답 ${last.status || '없음'}) — 계정을 만들었으면 setup done n8n-owner`);
       },
-      guide: () => ['브라우저 http://localhost:5678 → 소유자 계정 만들기 (이메일·비밀번호는 비밀번호 관리자에)'],
+      guide: () => [
+        '브라우저 http://localhost:5678 → 소유자 계정 만들기 (이 n8n 안에만 저장되는 로컬 계정 — 집 맥과 같은 이메일·비밀번호여도 됨, 비밀번호 관리자에 저장)',
+        '이어서 나오는 설문·무료 라이선스 키 안내는 건너뛰어도 됨',
+        '끝나면 다시: node scripts/naru.ts setup   (계속 "확인 못 함"이면: node scripts/naru.ts setup done n8n-owner)',
+      ],
     },
     {
       id: 'calendar', title: '이 PC용 데모 캘린더 ("나루 데모 2")', kind: 'manual',

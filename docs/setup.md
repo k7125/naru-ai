@@ -102,7 +102,7 @@ docker --version 2>/dev/null || echo "Docker 없음"
 ```bash
 node scripts/naru.ts setup            # 처음 막힌 단계까지 ✅로 지나가고, 거기서 자동이면 계획을 보여 주고 yes 뒤 실행, 사람이면 할 일을 보여 주고 멈춤
 node scripts/naru.ts setup status     # 확인만 (아무것도 안 바꿈)
-node scripts/naru.ts setup done <slack-app | n8n-datatable | mcp>   # 기계로 확인 못 하는 사람 단계를 끝냈다고 기록 (~/.naru/setup-state.json)
+node scripts/naru.ts setup done <n8n-owner | slack-app | n8n-datatable | mcp>   # 기계로 확인 못 하는 사람 단계를 끝냈다고 기록 (~/.naru/setup-state.json)
 node scripts/naru.ts model show       # profile·그룹·OpenCode 본/보조 모델
 node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]
 ```
@@ -118,7 +118,7 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 3 | git-hooks | 자동 | `core.hooksPath = .githooks` | git config |
 | 4 | env | 자동 | .env의 `N8N_ENCRYPTION_KEY`·`N8N_MCP_TOKEN` 값 있음 | .env.example로 만들고 빈 두 값만 무작위로. n8n 볼륨이 이미 있는데 키가 비었으면 멈춤 |
 | 5 | n8n | 자동 | 컨테이너 running, `/healthz` 200 | `docker compose up -d` |
-| 6 | n8n-owner | 사람 | `/rest/settings`의 `showSetupOnFirstLoad=false` | 브라우저로 소유자 계정 |
+| 6 | n8n-owner | 사람(기록 가능) | `/rest/settings`의 `showSetupOnFirstLoad=false` (n8n이 막 떴으면 몇 번 기다림). 그래도 "확인 못 함"이면 `setup done n8n-owner` | 브라우저로 소유자 계정 — 이 n8n 안에만 있는 로컬 계정이라 집 맥과 같은 이메일·비밀번호여도 됨 |
 | 7 | calendar | 사람 | profile `calendarId` | "나루 데모 2" 만들고 ID 넣기 |
 | 8 | slack-app | 사람(기록) | `setup done slack-app` | 매니페스트로 이 PC 앱, 토큰 두 개 |
 | 9 | nanoclaw | 사람 | 같은 커밋, `bin/ncl`, 서비스 `com.nanoclaw*` | clone·checkout·`bash nanoclaw.sh` |
