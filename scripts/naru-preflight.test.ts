@@ -56,3 +56,16 @@ test('preflight: 가짜 명령으로 전체, 뉴스 피드 호스트도 확인, 
   assert.ok(checks.some((c) => c.label.startsWith('뉴스 ')), '뉴스 피드 호스트');
   assert.ok(!calls.some((c) => /\.env/.test(c)));
 });
+
+test('judgeNode: 나노클로 마법사 최소값(22.23.4 / 24.22.1 / 26.12.1)을 따름', async () => {
+  const { judgeNode, nanoclawNodeOk } = await import('./naru/preflight.ts');
+  assert.equal(judgeNode('v22.23.4').level, 'ok');
+  assert.equal(judgeNode('v22.20.0').level, 'fail'); // naru 스크립트는 되지만 마법사가 거절
+  assert.equal(judgeNode('v26.3.0').level, 'fail'); // 회사 맥 11/23 — 26 줄은 26.12.1 이상
+  assert.equal(judgeNode('v26.12.1').level, 'warn');
+  assert.equal(judgeNode('v24.22.1').level, 'warn');
+  assert.equal(judgeNode('v20.19.0').level, 'fail');
+  assert.equal(nanoclawNodeOk('v23.11.0'), false);
+  assert.equal(nanoclawNodeOk('v27.0.0'), true);
+  assert.equal(nanoclawNodeOk('v22.24.0-rc.1'), false);
+});

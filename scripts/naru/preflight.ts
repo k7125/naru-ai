@@ -65,15 +65,39 @@ async function tool(run: Runner, label: string, cmd: string, args: string[], nee
   return { level: 'ok', label, detail: (r.stdout || r.stderr).trim().split('\n')[0]!.slice(0, 80) };
 }
 
+/** 나노클로 설치 마법사가 받는 Node 최소값 (setup/lib/node-version.sh, 고정 커밋 기준) — 줄마다 다름 */
+export const NANOCLAW_NODE_MINIMUMS = ['22.23.4', '24.22.1', '26.12.1'] as const;
+
+export function nanoclawNodeOk(version: string): boolean {
+  const m = version.replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return false; // 시험판(-rc 등)은 안 받음
+  const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const newest = Number(NANOCLAW_NODE_MINIMUMS.at(-1)!.split('.')[0]);
+  if (maj > newest) return true;
+  const line = NANOCLAW_NODE_MINIMUMS.find((x) => Number(x.split('.')[0]) === maj);
+  if (!line) return false; // 23·25 같은 홀수 줄, 22 미만
+  const [, lmin, lpat] = line.split('.').map(Number) as [number, number, number];
+  return min > lmin || (min === lmin && pat >= lpat);
+}
+
+export function judgeNode(version: string): Check {
+  if (!nodeVersionOk(version)) return { level: 'fail', label: 'Node', detail: `${version} (22.18 이상 필요)`, hint: 'nvm install 22 && nvm alias default 22' };
+  if (!nanoclawNodeOk(version)) {
+    return { level: 'fail', label: 'Node', detail: `${version} — 나노클로 설치 마법사는 ${NANOCLAW_NODE_MINIMUMS.join(' / ')} 이상만 받음`, hint: 'nvm install 22 && nvm alias default 22 (집 맥과 같은 22 줄 권장, 지금 Node는 지우지 않아도 됨)' };
+  }
+  const major = Number(version.replace(/^v/, '').split('.')[0]);
+  return major === 22
+    ? { level: 'ok', label: 'Node', detail: version }
+    : { level: 'warn', label: 'Node', detail: `${version} — 동작은 하지만 집 맥(22)과 다름`, hint: 'nvm install 22 && nvm alias default 22 권장' };
+}
+
 export async function preflight(repoRoot: string, run: Runner = defaultRun): Promise<Check[]> {
   const checks: Check[] = [];
   const plat = detectPlatform();
   checks.push(plat.os === 'other'
     ? { level: 'fail', label: 'OS', detail: `${plat.label} — macOS 또는 리눅스(Windows는 WSL2 안에서)만` }
     : { level: 'ok', label: 'OS', detail: `${plat.label}, ${os.arch()}${plat.os === 'macos' && os.arch() === 'x64' ? ' (Intel: Node는 미리 빌드된 것으로, Homebrew 소스 빌드 피함)' : ''}` });
-  checks.push(nodeVersionOk(process.version)
-    ? { level: 'ok', label: 'Node', detail: process.version }
-    : { level: 'fail', label: 'Node', detail: `${process.version} (22.18 이상 필요)`, hint: 'nvm install 22' });
+  checks.push(judgeNode(process.version));
   checks.push(await tool(run, 'git', 'git', ['--version'], 'required', plat.os === 'macos' ? 'xcode-select --install' : 'sudo apt install git'));
   checks.push(await tool(run, 'curl', 'curl', ['--version'], 'required', '바깥 주소 확인에 필요'));
   const dv = await tool(run, 'Docker CLI', 'docker', ['--version'], 'required', plat.os === 'macos' ? 'Docker Desktop 설치' : 'Docker Desktop(WSL 통합 켜기) 또는 Docker Engine');

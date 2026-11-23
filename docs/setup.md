@@ -237,13 +237,29 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 
 ### 순서
 
-0. 준비 (한 번, 어디서나): Homebrew, Node 22(nvm), Docker Desktop(Apple Silicon), 도구
+0. 준비 (한 번, 어디서나): Homebrew 도구, Node 22, Docker
    ```bash
    brew install git jq gitleaks pnpm gh
-   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash   # 새 터미널
-   nvm install 22 && node -v                      # v22.18 이상
-   # Docker Desktop 설치 → 실행 → Settings > Resources 메모리 4GB 이상
    ```
+   **Node 22** — 집 맥과 같은 22 줄로 맞춘다 (nvm으로 따로 깔고, 원래 있던 Node는 지우지 않아도 됨)
+   ```bash
+   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+   # 터미널을 닫고 새로 연다
+   nvm install 22
+   nvm alias default 22            # 새 터미널도 22
+   node -v                         # v22.23.4 이상
+   which node                      # ~/.nvm/versions/node/v22.…/bin/node
+   ```
+   - 왜 22인가: 나노클로 설치 마법사는 줄마다 최소값이 있다 (고정 커밋 기준 22.23.4 / 24.22.1 / 26.12.1). 예를 들어 26.3.0은 거절된다 (11/23 회사 맥). naru-exec 서비스·나노클로 서비스는 **설치할 때의 node 경로**로 등록되므로, 이후 `setup`·`bash nanoclaw.sh`도 `node -v`가 22인 터미널에서 한다
+   - preflight가 이 규칙으로 확인한다 (26.12.1 이상·24.22.1 이상은 ⚠️, 그보다 낮으면 ❌)
+
+   **Docker Desktop (Apple Silicon)** — 명령이 아니라 앱 설치
+   1. docker.com → Docker Desktop → **Download for Mac – Apple Silicon** → .dmg 열어 Applications로 (또는 `brew install --cask docker`)
+   2. Docker 앱을 한 번 실행 → 약관 동의 → 고래 아이콘이 "running"이 될 때까지 기다림 (로그인은 안 해도 됨)
+   3. Settings → Resources → Memory 4GB 이상 → Apply & restart
+   4. Settings → General → "Start Docker Desktop when you sign in" 켜기 (재부팅 뒤 n8n·나루가 뜨게)
+   5. 확인: `docker version` (Client·Server 둘 다 나와야 함), `docker compose version`
+   - **라이선스**: Docker Desktop은 직원 250명 이상 **또는** 매출 1천만 달러 이상인 회사가 업무로 쓰면 유료 구독(Pro·Team·Business)이 필요하다. 회사에 Docker 구독(사내 라이선스)이 있는지 먼저 확인. 없으면 다른 엔진(Colima 등)은 나노클로·`host.docker.internal` 동작을 시험해 본 뒤에 정한다 (아직 미확인)
 0-1. 개인 GitHub 로그인 (한 번, 어디서나): naru-ai·naru-nanoclaw·시연 레포가 모두 비공개라 clone 전에 필요하다
    ```bash
    gh auth login -h github.com -p https -w        # 브라우저에 8자리 코드 입력 → Authorize (k7125 계정)
