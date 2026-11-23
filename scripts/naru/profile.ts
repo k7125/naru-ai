@@ -41,7 +41,7 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   name: { re: /^[a-z0-9][a-z0-9-]{0,31}$/, hint: '영문 소문자·숫자·- (예: company-mac)' },
   calendarId: { re: /^[A-Za-z0-9._-]{1,200}@group\.calendar\.google\.com$/, hint: '구글 캘린더 설정 → 캘린더 통합 → 캘린더 ID (…@group.calendar.google.com)' },
   nanoclawDir: { re: /^~?\/[^\0\n]{1,300}$/, hint: '절대 경로 또는 ~/… (예: ~/nanoclaw)' },
-  agentGroupId: { re: /^ag-[0-9a-f-]{8,64}$/, hint: 'ncl groups list 의 id (ag-…)' },
+  agentGroupId: { re: /^ag-[0-9A-Za-z-]{6,64}$/, hint: 'ncl groups list 의 id (ag-…, 예: ag-1795417007455-8tafku)' },
   destination: { re: /^[A-Za-z0-9_.-]{1,64}$/, hint: '나루 DM 대화방 이름 (예: slack-mg-12345)' },
   slackDmPlatformId: { re: /^slack:[DCG][A-Z0-9]{6,20}$/, hint: '나루 앱과의 DM 채널 (slack:D…)' },
   slackOwnerId: { re: /^U[A-Z0-9]{6,20}$/, hint: '내 Slack 사용자 ID (U…)' },

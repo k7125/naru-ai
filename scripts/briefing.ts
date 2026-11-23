@@ -72,7 +72,7 @@ export function validateConfig(raw: unknown): BriefingConfig {
   for (const k of ['nanoclawDir', 'groupDir', 'agentGroupId', 'destination'] as const) {
     if (!str(c[k])) problems.push(`${k} 값이 없습니다`);
   }
-  if (str(c.agentGroupId) && !/^ag-[0-9a-f-]+$/.test(c.agentGroupId!)) problems.push('agentGroupId 형식은 ag-... 입니다');
+  if (str(c.agentGroupId) && !/^ag-[0-9A-Za-z-]+$/.test(c.agentGroupId!)) problems.push('agentGroupId 형식은 ag-... 입니다');
   if (str(c.destination) && !/^[A-Za-z0-9_.-]+$/.test(c.destination!)) problems.push('destination 은 영문·숫자·._- 만');
   if (!c.task || !str(c.task.name) || !str(c.task.recurrence) || !str(c.task.prompt)) {
     problems.push('task.name, task.recurrence, task.prompt 가 모두 필요합니다');

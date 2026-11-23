@@ -79,3 +79,10 @@ test('briefing.ts loadBriefingConfig 가 ~/.naru/profile.json 을 덮음', async
     process.env.HOME = old;
   }
 });
+
+test('agentGroupId: 예전 UUID 형식과 새 마법사 형식(ag-<숫자>-<글자>) 둘 다', async () => {
+  const { validateProfile } = await import('./naru/profile.ts');
+  assert.equal(validateProfile({ agentGroupId: 'ag-e2079e96-05e3-4a53-86af-6eafe9138622' }).agentGroupId, 'ag-e2079e96-05e3-4a53-86af-6eafe9138622');
+  assert.equal(validateProfile({ agentGroupId: 'ag-1795417007455-8tafku' }).agentGroupId, 'ag-1795417007455-8tafku');
+  assert.throws(() => validateProfile({ agentGroupId: 'ag-1; rm -rf' }));
+});
