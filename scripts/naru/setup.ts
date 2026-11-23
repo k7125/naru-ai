@@ -664,10 +664,15 @@ export function steps(): Step[] {
         const t = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/briefing.ts'), 'status'], { cwd: c.repoRoot });
         return t.code === 0 && /morning-briefing-/.test(t.stdout) ? ok('sync 같음, 예약 작업 있음') : no('예약 작업 없음');
       },
-      plan: () => ['node scripts/briefing.ts sync → install-task (평일 08:30, 이 PC DM 으로) → ncl groups restart'],
+      plan: (c) => [
+        ...(existsSync(path.join(c.repoRoot, 'data/mock/menu/weekly-menu.png')) ? [] : ['시연용 식단표 PNG 가 없어서 먼저 만든다 (scripts/make-menu-png.sh — Google Chrome 필요)']),
+        'node scripts/briefing.ts sync → install-task (평일 08:30, 이 PC DM 으로) → ncl groups restart',
+      ],
       async apply(c) {
         const out: string[] = [];
-        for (const args of [['sync'], ['install-task']]) {
+        // 식단표 PNG 는 커밋하지 않는 생성 파일 → 새 PC 에서는 처음에 만든다 (Google Chrome headless)
+        const menuMissing = !existsSync(path.join(c.repoRoot, 'data/mock/menu/weekly-menu.png'));
+        for (const args of [menuMissing ? ['sync', '--regen'] : ['sync'], ['install-task']]) {
           const r = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/briefing.ts'), ...args], { cwd: c.repoRoot, timeoutMs: 120_000 });
           if (r.code !== 0 && !(args[0] === 'install-task' && /이미|already/.test(r.stdout + r.stderr))) throw new UsageError(`briefing.ts ${args[0]} 실패:\n${(r.stdout + r.stderr).trim()}`);
           out.push(`briefing.ts ${args[0]}`);
