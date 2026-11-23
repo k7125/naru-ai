@@ -317,6 +317,7 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | 다른 Slack 계정 DM에 "polite decline" 알림 | 회사 맥 Slack 로그인 계정(회사 계정)이 owner(`U0CG6C8LUD7`)와 다름 | 회사 맥은 회사 계정를 owner로 (B): `ncl roles grant --user slack:U… --role owner`, 그 DM `messaging-groups update … --unknown-sender-policy strict`, `wirings create … --sender-scope known` → 대답 확인 뒤 개인 계정 `roles revoke`·`wirings delete`, `profile set slackOwnerId U…(회사 계정)` |
 | 그룹 폴더가 `dm-with-unnamed` | 새 마법사의 폴더 이름 규칙 | 폴더는 그대로 두고 profile `groupFolder`로 (setup 10번이 자동으로) |
 | `wirings create … --session-mode per-thread` 오류 "requires honored thread ids" | Slack DM은 기본적으로 스레드를 안 씀 | 마법사가 만든 연결과 같게 `--threads true` 추가 |
+| naru-exec 서비스 "응답 연결 안 됨", 로그 `root 폴더가 없음` | 레포 목록의 root·clone이 아직 없음 (naru-exec는 목록 검사가 틀리면 뜨지 않음) | 레포 단계를 서비스 앞으로 옮김 (11/23). 시연 `demo-repos-setup.sh k7125` 또는 업무 레포 clone 후 다시 setup |
 | setup 11번 "나루 그룹에 연결된 Slack DM이 2개" | DM이 둘 다 나루에 연결됨 | 하나만 남기고(`wirings delete`) 다시 setup. 연결 안 된 DM은 자동으로 무시 |
 
 ## 지우기: 설치 시험한 PC에서 (11/23)

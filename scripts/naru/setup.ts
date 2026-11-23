@@ -514,6 +514,33 @@ export function steps(): Step[] {
       },
     },
     {
+      id: 'repos', title: '동기화 레포 (naru-exec 목록 — 시연 레포 또는 profile.reposConfig)', kind: 'manual',
+      async check(c) {
+        const cc = await c.run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(c.repoRoot, 'naru-exec'), timeoutMs: 60_000 });
+        if (cc.code !== 0) return no(`naru-exec check-config 실패: ${(cc.stderr || cc.stdout).trim().split('\n').filter((l) => l.trim()).slice(0, 3).join(' / ').slice(0, 300)}`);
+        try {
+          const names = ((JSON.parse(cc.stdout) as { repos?: { name: string }[] }).repos ?? []).map((r) => r.name);
+          return ok(`${names.length}개 (${names.join(', ').slice(0, 100)}) — ${c.profile.reposConfig ?? 'config/repos.demo.json'}`);
+        } catch { return no('check-config 출력을 못 읽음'); }
+      },
+      guide: (c) => c.profile.reposConfig ? [
+        `업무 레포 목록 ${c.profile.reposConfig} (저장소 밖, 커밋하지 않음). 형식은 config/repos.demo.json 과 같다:`,
+        '  { "root": "~/work", "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },',
+        '    "repos": { "my-api": { "dir": "my-api", "updateLocal": ["main", "develop"], "default": true } } }',
+        '  • 이름(키)은 소문자·숫자·._- (나루에게 부르는 이름), dir 은 root 안 clone 폴더, updateLocal 은 ff 할 로컬 브랜치 (release/1.2 같은 / 도 됨)',
+        '  • 커밋 제목을 Slack·모델에 보내지 않으려면 그 레포에 "commitSubjects": false (개수·상태만)',
+        '1. 레포를 root 아래에 clone 해 둔다 (이미 있으면 그 폴더를 root/dir 로). Bitbucket 인증은 이 맥의 SSH 키·키체인 그대로',
+        '   SSH 면 처음 한 번: ssh -T git@bitbucket.org   (사내 서버면 그 주소. 안 하면 Host key verification failed)',
+        `2. 확인: cd ${path.join(c.repoRoot, 'naru-exec')} && npm run check-config      # 레포 이름 목록이 나오면 됨`,
+        '3. 인증까지 보려면: npm run sync      # fetch 후 updateLocal 브랜치만 ff (작업 중 변경·갈라짐은 건드리지 않음). auth_failed 면 SSH 키·권한',
+        '4. 목록을 바꾼 뒤에는: node scripts/naru.ts service restart',
+      ] : [
+        '이 PC에서 개인 GitHub 비공개 레포에 접근할 수 있게 한 뒤 (gh auth login 또는 SSH 키):',
+        `  ${path.join(c.repoRoot, 'scripts/demo-repos-setup.sh')} k7125`,
+        '업무 레포로 바꾸려면: node scripts/naru.ts profile set reposConfig ~/.naru/repos.json → setup (docs/setup.md "동기화 레포")',
+      ],
+    },
+    {
       id: 'naru-exec-service', title: 'naru-exec 상시 서비스 (LaunchAgent)', kind: 'auto',
       async check(c) {
         const l = await c.run('launchctl', ['print', execPaths().target]);
@@ -620,33 +647,6 @@ export function steps(): Step[] {
         `  ${c.ncl} groups restart --id ${c.profile.agentGroupId ?? '<그룹 id>'}`,
         '  rm ~/.naru-n8n-mcp-token',
         '  Slack DM "오늘 일정 알려줘" → 나루 데모 2 일정으로 답하면: node scripts/naru.ts setup done mcp',
-      ],
-    },
-    {
-      id: 'repos', title: '동기화 레포 (naru-exec 목록 — 시연 레포 또는 profile.reposConfig)', kind: 'manual',
-      async check(c) {
-        const cc = await c.run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(c.repoRoot, 'naru-exec'), timeoutMs: 60_000 });
-        if (cc.code !== 0) return no(`naru-exec check-config 실패: ${(cc.stderr || cc.stdout).trim().split('\n').filter((l) => l.trim()).slice(0, 3).join(' / ').slice(0, 300)}`);
-        try {
-          const names = ((JSON.parse(cc.stdout) as { repos?: { name: string }[] }).repos ?? []).map((r) => r.name);
-          return ok(`${names.length}개 (${names.join(', ').slice(0, 100)}) — ${c.profile.reposConfig ?? 'config/repos.demo.json'}`);
-        } catch { return no('check-config 출력을 못 읽음'); }
-      },
-      guide: (c) => c.profile.reposConfig ? [
-        `업무 레포 목록 ${c.profile.reposConfig} (저장소 밖, 커밋하지 않음). 형식은 config/repos.demo.json 과 같다:`,
-        '  { "root": "~/work", "timeouts": { "fetchSec": 60, "localSec": 15, "totalSec": 300 },',
-        '    "repos": { "my-api": { "dir": "my-api", "updateLocal": ["main", "develop"], "default": true } } }',
-        '  • 이름(키)은 소문자·숫자·._- (나루에게 부르는 이름), dir 은 root 안 clone 폴더, updateLocal 은 ff 할 로컬 브랜치 (release/1.2 같은 / 도 됨)',
-        '  • 커밋 제목을 Slack·모델에 보내지 않으려면 그 레포에 "commitSubjects": false (개수·상태만)',
-        '1. 레포를 root 아래에 clone 해 둔다 (이미 있으면 그 폴더를 root/dir 로). Bitbucket 인증은 이 맥의 SSH 키·키체인 그대로',
-        '   SSH 면 처음 한 번: ssh -T git@bitbucket.org   (사내 서버면 그 주소. 안 하면 Host key verification failed)',
-        `2. 확인: cd ${path.join(c.repoRoot, 'naru-exec')} && npm run check-config      # 레포 이름 목록이 나오면 됨`,
-        '3. 인증까지 보려면: npm run sync      # fetch 후 updateLocal 브랜치만 ff (작업 중 변경·갈라짐은 건드리지 않음). auth_failed 면 SSH 키·권한',
-        '4. 목록을 바꾼 뒤에는: node scripts/naru.ts service restart',
-      ] : [
-        '이 PC에서 개인 GitHub 비공개 레포에 접근할 수 있게 한 뒤 (gh auth login 또는 SSH 키):',
-        `  ${path.join(c.repoRoot, 'scripts/demo-repos-setup.sh')} k7125`,
-        '업무 레포로 바꾸려면: node scripts/naru.ts profile set reposConfig ~/.naru/repos.json → setup (docs/setup.md "동기화 레포")',
       ],
     },
     {
