@@ -226,3 +226,21 @@ test('pickNaruDm: DM 이 여럿이면 나루 그룹에 연결된 것만 (11/23 �
   assert.deepEqual(pickNaruDm(mgs, dests, 'ag-naru').map((m) => m.id), ['mg-b']);
   assert.equal(pickNaruDm(mgs, [], 'ag-naru').length, 0);
 });
+
+test('naruGroupCandidates: folder naru 우선, 없으면 이름 나루 (새 마법사 dm-with-unnamed)', async () => {
+  const { naruGroupCandidates } = await import('./naru/setup.ts');
+  const rows = [
+    { id: 'ag-1', name: '나루', folder: 'dm-with-unnamed' },
+    { id: 'ag-2', name: 'Terminal Agent', folder: 'ping_test' },
+  ];
+  assert.deepEqual(naruGroupCandidates(rows).map((g) => g.id), ['ag-1']);
+  assert.deepEqual(naruGroupCandidates([...rows, { id: 'ag-3', name: 'x', folder: 'naru' }]).map((g) => g.id), ['ag-3']);
+});
+
+test('applyProfile: groupFolder 가 있으면 groupDir = nanoclawDir/groups/<folder>', async () => {
+  const { applyProfile } = await import('./naru/profile.ts');
+  const cfg = { nanoclawDir: '~/nanoclaw', groupDir: '~/nanoclaw/groups/naru', agentGroupId: 'ag-x', destination: 'd' };
+  assert.equal(applyProfile(cfg, { groupFolder: 'dm-with-unnamed' }).groupDir, '~/nanoclaw/groups/dm-with-unnamed');
+  assert.equal(applyProfile(cfg, { nanoclawDir: '/Users/f/nc', groupFolder: 'dm-x' }).groupDir, '/Users/f/nc/groups/dm-x');
+  assert.equal(applyProfile(cfg, {}).groupDir, '~/nanoclaw/groups/naru');
+});

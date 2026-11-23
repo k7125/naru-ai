@@ -30,6 +30,7 @@
 | `name` | — | 이 PC 이름 (예: company-mac). **있으면 새 PC** → setup이 돈다. 집 맥은 비워 둔다 (setup이 멈춤) |
 | `provider` | — (없으면 claude) | 이 PC 나루 모델 `claude` / `gemini`. doctor가 그룹 provider와 비교, `model use`가 맞춰 씀 |
 | `geminiModel` | — | provider가 gemini일 때 `google/<모델 id>` (본·보조 모델 둘 다 이 값) |
+| `groupFolder` | — (없으면 naru) | 나루 그룹 폴더 `~/nanoclaw/groups/<이것>`. 새 마법사는 `dm-with-…`로 만든다 (11/23 회사 맥 `dm-with-unnamed`) → setup 10번이 채움, 지시문 복사·snapshot이 이 폴더를 씀 |
 | `reposConfig` | — (없으면 config/repos.demo.json) | 이 PC 동기화 레포 목록 (저장소 밖, 예: `~/.naru/repos.json`) → naru-exec/.env `NARU_EXEC_REPOS_CONFIG` |
 
 ```bash
@@ -122,7 +123,7 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 7 | calendar | 사람 | profile `calendarId` | "나루 데모 2" 만들고 ID 넣기 |
 | 8 | slack-app | 사람(기록) | `setup done slack-app` | 매니페스트로 이 PC 앱, 토큰 두 개 |
 | 9 | nanoclaw | 사람 | 같은 커밋, `bin/ncl`, 서비스 `com.nanoclaw*` | clone·checkout·`bash nanoclaw.sh` |
-| 10 | naru-group | 자동 | `ncl groups list`에 folder naru | 하나면 profile `agentGroupId` |
+| 10 | naru-group | 자동 | profile `agentGroupId` 그룹의 folder = `groupFolder`(없으면 naru) | folder naru, 없으면 이름 "나루"인 그룹이 하나면 profile `agentGroupId`·`groupFolder` |
 | 11 | slack-dm | 자동 | DM 대화방 있음·strict | Slack DM 후보가 하나면 profile `slackDmPlatformId`·`destination`(ncl destinations). strict가 아니면 경고만 |
 | 12 | model | 자동 | 그룹 provider = profile, 그룹 모델 비움 | `model use` (스냅샷 없이) |
 | 13 | naru-exec-env | 자동 | naru-exec/.env 토큰·설정 경로, `reposConfig`가 있으면 레포 목록 경로가 같은지 | 빈 값만: 무작위 토큰, 8790, 레포 목록(`reposConfig` 또는 `../config/repos.demo.json`), `~/.naru/naru-notify.json`. `reposConfig`가 있으면 레포 목록 경로는 바꾸고 naru-exec 재시작 |
@@ -312,6 +313,8 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | `spawnSync docker ENOENT`, Container runtime failed | Docker Desktop이 CLI를 `~/.docker/bin`에만 둠 → launchd 서비스 PATH에 없음 | Docker Desktop → Settings → Advanced → CLI tools **System** → `/usr/local/bin/docker` 생김 |
 | 서비스가 바로 안 뜸 "Circuit breaker: delaying startup" | 연속 실패 기록 | 최대 5분 기다리면 다시 시도, 정상으로 한 번 뜨면 풀림 |
 | 다른 Slack 계정 DM에 "polite decline" 알림 | 회사 맥 Slack 로그인 계정(회사 계정)이 owner(`U0CG6C8LUD7`)와 다름 | 회사 맥은 회사 계정를 owner로 (B): `ncl roles grant --user slack:U… --role owner`, 그 DM `messaging-groups update … --unknown-sender-policy strict`, `wirings create … --sender-scope known` → 대답 확인 뒤 개인 계정 `roles revoke`·`wirings delete`, `profile set slackOwnerId U…(회사 계정)` |
+| 그룹 폴더가 `dm-with-unnamed` | 새 마법사의 폴더 이름 규칙 | 폴더는 그대로 두고 profile `groupFolder`로 (setup 10번이 자동으로) |
+| `wirings create … --session-mode per-thread` 오류 "requires honored thread ids" | Slack DM은 기본적으로 스레드를 안 씀 | 마법사가 만든 연결과 같게 `--threads true` 추가 |
 | setup 11번 "나루 그룹에 연결된 Slack DM이 2개" | DM이 둘 다 나루에 연결됨 | 하나만 남기고(`wirings delete`) 다시 setup. 연결 안 된 DM은 자동으로 무시 |
 
 ## 지우기: 설치 시험한 PC에서 (11/23)

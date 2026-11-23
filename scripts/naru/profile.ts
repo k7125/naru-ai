@@ -4,7 +4,7 @@
 // 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
 //
 // node scripts/naru.ts profile show
-// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, reposConfig)
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, groupFolder, reposConfig)
 // node scripts/naru.ts profile unset <키>
 //
 // 비밀값은 넣지 않는다 (id·경로만).
@@ -32,6 +32,7 @@ export interface Profile {
   slackOwnerId?: string;
   provider?: string; // claude | gemini (setup 이 고른 모델)
   geminiModel?: string; // provider=gemini 일 때 google/<모델 id>
+  groupFolder?: string; // 나루 그룹 폴더 이름 (~/nanoclaw/groups/<이것>). 없으면 naru. 새 마법사는 dm-with-… 로 만듦
   reposConfig?: string; // 이 PC 동기화 레포 목록 (저장소 밖, 예: ~/.naru/repos.json). 없으면 config/repos.demo.json
 }
 
@@ -45,6 +46,7 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   slackOwnerId: { re: /^U[A-Z0-9]{6,20}$/, hint: '내 Slack 사용자 ID (U…)' },
   provider: { re: /^(claude|gemini)$/, hint: 'claude 또는 gemini' },
   geminiModel: { re: /^google\/[a-z0-9][a-z0-9.-]{1,60}$/, hint: 'google/<모델 id> (예: google/gemini-3.8-flash, preview·exp·2.5 피하기)' },
+  groupFolder: { re: /^[a-z0-9][a-z0-9_-]{0,63}$/, hint: '나노클로 groups/ 아래 폴더 이름 (ncl groups list 의 folder, 예: dm-with-unnamed)' },
   reposConfig: { re: /^(~\/|\/)[^\0\n]{1,300}\.json$/, hint: '~/ 또는 / 로 시작하는 .json 경로 (예: ~/.naru/repos.json, 저장소 밖에 둘 것)' },
 };
 
@@ -92,6 +94,7 @@ export function applyProfile<T extends BriefingLike>(cfg: T, p: Profile): T {
     out.nanoclawDir = p.nanoclawDir;
     out.groupDir = rel && !rel.startsWith('..') ? path.posix.join(p.nanoclawDir, rel) : cfg.groupDir;
   }
+  if (p.groupFolder) out.groupDir = path.posix.join(out.nanoclawDir, 'groups', p.groupFolder);
   if (p.agentGroupId) out.agentGroupId = p.agentGroupId;
   if (p.destination) out.destination = p.destination;
   return out;
@@ -139,6 +142,7 @@ export async function profileMain(repoRoot: string, args: string[]) {
     row('slackOwnerId', p.slackOwnerId ?? REPO_VALUES.slackOwnerId, !!p.slackOwnerId);
     row('provider', p.provider ?? 'claude', !!p.provider);
     if (p.provider === 'gemini' || p.geminiModel) row('geminiModel', p.geminiModel ?? '-', !!p.geminiModel);
+    row('groupFolder', p.groupFolder ?? 'naru', !!p.groupFolder);
     row('reposConfig', p.reposConfig ?? 'config/repos.demo.json', !!p.reposConfig);
     return;
   }

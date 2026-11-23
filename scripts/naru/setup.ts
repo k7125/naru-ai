@@ -100,6 +100,13 @@ export function dmCandidates(mgs: NclMg[]): NclMg[] {
   return mgs.filter((m) => m.channel_type === 'slack' && /^slack:D/.test(m.platform_id ?? '') && !m.denied_at && !m.is_group);
 }
 
+/** 나루 그룹 후보: folder naru 가 있으면 그것, 없으면 이름이 나루인 것 (시험용 ping_test 등은 제외) */
+export function naruGroupCandidates(rows: NclGroup[]): NclGroup[] {
+  const byFolder = rows.filter((g) => g.folder === 'naru');
+  if (byFolder.length) return byFolder;
+  return rows.filter((g) => (g.name ?? '').trim() === '나루' && g.folder !== 'ping_test');
+}
+
 /** 나루 그룹(agentGroupId)에 destination 이 있는 DM 만 */
 export function pickNaruDm(mgs: NclMg[], dests: NclDest[], groupId: string): NclMg[] {
   return mgs.filter((m) => destinationFor(dests, groupId, m.id) !== undefined);
@@ -145,6 +152,11 @@ async function nclJson(c: Ctx, args: string[]) {
   if (!existsSync(c.ncl)) return undefined;
   const r = await c.run(c.ncl, [...args, '--json'], { timeoutMs: 30_000 });
   return parseNcl(r.stdout);
+}
+
+async function groupRows(c: Ctx): Promise<NclGroup[]> {
+  const f = await nclJson(c, ['groups', 'list']);
+  return (f?.ok && Array.isArray(f.data) ? f.data : []) as NclGroup[];
 }
 
 async function saveProfile(p: Profile) {
@@ -316,24 +328,27 @@ export function steps(): Step[] {
       },
     },
     {
-      id: 'naru-group', title: '나루 그룹 (folder naru) → profile.agentGroupId', kind: 'auto',
+      id: 'naru-group', title: '나루 그룹 → profile.agentGroupId·groupFolder', kind: 'auto',
       async check(c) {
-        const f = await nclJson(c, ['groups', 'list']);
-        const rows = (f?.ok && Array.isArray(f.data) ? f.data : []) as NclGroup[];
-        const naru = rows.filter((g) => g.folder === 'naru');
-        if (!naru.length) return no('folder naru 그룹 없음');
-        if (c.profile.agentGroupId && naru.some((g) => g.id === c.profile.agentGroupId)) return ok(c.profile.agentGroupId);
-        return no(naru.length === 1 ? `${naru[0]!.id} — profile 에 아직 없음` : `naru 그룹 ${naru.length}개`);
+        const rows = await groupRows(c);
+        const want = c.profile.groupFolder ?? 'naru';
+        const g = c.profile.agentGroupId ? rows.find((x) => x.id === c.profile.agentGroupId) : undefined;
+        if (g && g.folder === want) return ok(`${g.id} (folder ${g.folder})`);
+        if (g) return no(`${g.id} 의 folder 는 ${g.folder} — profile 은 ${want}`);
+        const cands = naruGroupCandidates(rows);
+        return no(cands.length === 1 ? `${cands[0]!.id} (folder ${cands[0]!.folder}) — profile 에 아직 없음` : `나루 그룹 후보 ${cands.length}개`);
       },
-      plan: () => ['ncl groups list 에서 folder 가 naru 인 그룹이 하나면 그 id 를 profile.agentGroupId 에 넣는다',
-        '없으면: 마법사에서 만든 에이전트의 폴더를 확인하거나 ncl groups --help 로 이름 "나루"·폴더 naru 그룹을 만든 뒤 다시'],
+      plan: () => ['ncl groups list 에서 나루 그룹(folder naru, 없으면 이름 "나루")이 하나면 그 id·폴더를 profile.agentGroupId·groupFolder 에 넣는다',
+        '(새 마법사는 폴더를 dm-with-… 로 만든다 — 폴더 이름은 바꾸지 않고 profile 로 맞춘다)'],
       async apply(c) {
-        const f = await nclJson(c, ['groups', 'list']);
-        const naru = ((f?.ok && Array.isArray(f.data) ? f.data : []) as NclGroup[]).filter((g) => g.folder === 'naru');
-        if (naru.length !== 1) throw new UsageError(`folder naru 그룹이 ${naru.length}개입니다. ${c.ncl} groups list 로 보고 profile set agentGroupId <id>`);
-        c.profile.agentGroupId = naru[0]!.id;
+        const cands = naruGroupCandidates(await groupRows(c));
+        if (cands.length !== 1) throw new UsageError(`나루 그룹 후보가 ${cands.length}개입니다. ${c.ncl} groups list 로 보고 profile set agentGroupId <id> / profile set groupFolder <folder>`);
+        const g = cands[0]!;
+        c.profile.agentGroupId = g.id;
+        if (g.folder && g.folder !== 'naru') c.profile.groupFolder = g.folder;
+        else delete c.profile.groupFolder;
         await saveProfile(c.profile);
-        return [`profile.agentGroupId = ${naru[0]!.id}`];
+        return [`profile.agentGroupId = ${g.id}`, `profile.groupFolder = ${g.folder ?? 'naru'}`];
       },
     },
     {
