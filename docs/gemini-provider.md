@@ -6,9 +6,11 @@
 - 계획 표: docs/naru-ai-plan.md "로드맵 1단계"
 - 결정 이유: docs/naru-ai-decisions.md 9장 "모델"
 
-> **11/22 보류**: 개인 키 프로젝트가 AI Studio에서 무료 등급(결제 연결 실패)이고, 그날 `gemini-3.8-flash`·`gemini-3.7-flash`가 503(구글 과부하)·429로 응답하지 않았다. **회사 계정으로 키를 발급받은 뒤 R1-3부터 다시 한다.** 그동안 나루 그룹은 claude이고 OpenCode 프로바이더는 설치된 채로 둔다(아무 그룹도 쓰지 않으면 영향 없음). 다시 할 때:
+> **11/23 통과**: 개인 키 프로젝트를 AI Studio **Tier 1(유료)**로 결제한 뒤 R1-3(G1~G8)·R1-4(R1~R6)를 모두 통과했고 Claude로 되돌렸다. 11/22의 503·429는 무료 등급 탓이었다(같은 키·같은 `gemini-3.8-flash`, 등급만 바뀜). 회사 유료 키는 정책상 관리자만 만들 수 있어(회사 계정·동료 키 모두 무료 등급) **회사 키는 보류**한다 (아래 "회사 키로 옮기기").
+>
+> 11/22 보류 기록: 개인 키 프로젝트가 무료 등급(결제 연결 실패)이었고 `gemini-3.8-flash`·`gemini-3.7-flash`가 503·429로 응답하지 않아 G1에서 멈췄다. 키를 바꿀 때 (나중 회사 키 포함):
 > 1. 새 키로 3단계 마법사를 다시 돌린다 (같은 credential에 키만 바뀜). Vertex API 키면 "회사 키로 옮기기"의 base URL 경로
-> 2. `OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL`을 같은 모델로 맞춘다 (4단계. 지금 SMALL은 시험하다 둔 `gemini-3.7-flash`)
+> 2. `OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL`을 같은 모델로 맞춘다 (`model use gemini --model …`가 둘 다 맞춤. 11/23부터 둘 다 `gemini-3.8-flash`)
 > 3. AI Studio(또는 Cloud 콘솔)에서 키가 속한 프로젝트의 등급·한도를 먼저 본다
 >
 > 회사 맥 유선망(11/23): Gemini 주소 `generativelanguage.googleapis.com`·`aiplatform.googleapis.com`는 게이트웨이를 통과해서 OneCLI 게이트웨이를 그대로 통과한다. Claude(`api.anthropic.com`)는 검사 대상이라 유선에서는 막힘 (docs/setup.md)
@@ -56,7 +58,7 @@ n8n, naru-exec, 지시문, 예약 작업은 바꾸지 않는다. 모델만 바�
 | 무료 등급 약관: 입력·응답이 구글 제품 개선에 쓰임 | 결제가 연결된 Cloud 프로젝트에서 키를 만든다 (유료 약관 적용). 시연 데이터는 가짜다 |
 | 비용 | Cloud Billing 예산 알림을 건다 (1단계) |
 | 키 노출 | 키는 마법사 입력란에만 붙여 넣는다. 파일·채팅·명령 인자·Claude Code에 넣지 않는다. API 제한을 Generative Language API 하나로 건다 |
-| Gemini Developer API 503(과부하)·429 — 11/22 오후 3.8-flash·3.7-flash 모두 계속 실패 | 시각이 정해진 일(08:30 브리핑)은 Gemini에 바로 맡기지 않는다. R1-4에서 시간대를 바꿔 다시 보고, 재시도·Claude 대체 방법과 회사 Vertex에서도 같은지 R1-5에서 확인 |
+| Gemini Developer API 503(과부하)·429 — 11/22 오후 3.8-flash·3.7-flash 모두 계속 실패 (무료 등급). 11/23 Tier 1에서는 R1-3·R1-4 내내 200만 | 시각이 정해진 일(08:30 브리핑)은 Gemini에 바로 맡기지 않는다. R1-4에서 시간대를 바꿔 다시 보고, 재시도·Claude 대체 방법과 회사 Vertex에서도 같은지 R1-5에서 확인 |
 | Gemini가 지시문을 Claude와 다르게 따름 (승인 규칙, 인젝션) | 3장면 회귀 시험 + 인젝션 I1~I6을 Gemini로 다시 한다 (R1-4). 실패는 지시문 보정 또는 "Gemini 불가 항목"으로 기록 |
 
 ## 맥 적용
@@ -310,6 +312,8 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 
 ## 회사 키로 옮기기 (나중, R1-5)
 
+> **11/23 보류**: 회사 계정으로 만든 키와 동료의 키 모두 무료 등급이었다. 유료 키는 정책상 관리자만 만들 수 있다. 무료 키는 한도(분당 5번 수준)와 무료 약관 때문에 쓰지 않는다. 회사 키는 관리자에게 신청(용도: 사내 AI 대회 출품·가짜 데이터만, 필요한 API, 예상 사용량)한 뒤에 아래 경로로 붙인다. 그때까지 Gemini는 개인 키(Tier 1)로 고를 수 있고, 시연 기본값은 Claude다.
+
 사내에 Vertex AI API 키를 발급받아 쓰는 사람이 있다 (11/21 확인). 키를 쓰는 동료에게 먼저 물어본다:
 
 - 발급 절차 (IT 신청인지, 프로젝트에서 직접 만드는지)
@@ -336,9 +340,12 @@ R3의 seed after를 했으면 끝나고 reset으로 되돌린다. R5가 끝나�
 | 0-4 이미지 백업 | 완료 (11/21) | REPO `nanoclaw-agent-v2-ad32e9f1`, `before-opencode` 태그. zsh에서 `$REPO:latest`가 `:l` 수식어로 읽혀 실패 → `${REPO}`로 해결 |
 | 0-5 그룹 설정 | 완료 (11/21) | provider null, model null (세션 → 그룹 → 기본 claude 순이라 = Claude 기본 모델). 되돌릴 때 `--provider claude --model ""` |
 | 1 사전 확인 | 통과 (11/21) |  |
-| 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키. 11/22 확인: AI Studio 등급이 Free(Cloud 콘솔 결제 연결이 등급에 반영 안 됨, AI Studio Set up billing 결제도 실패) → 회사 계정 키로 바꾸기로 함 |
+| 2 키 발급 | 완료 (11/21) | 개인 Gemini API 키. 11/22 확인: AI Studio 등급이 Free(Cloud 콘솔 결제 연결이 등급에 반영 안 됨, AI Studio Set up billing 결제도 실패) → 회사 계정 키로 바꾸기로 함. **11/23: 회사 계정·동료 키도 무료 등급(유료는 관리자만) → 개인 키 프로젝트를 AI Studio Tier 1로 결제** |
 | 3 설치·인증 | 완료 (11/21) | 처음 고른 기본 모델 `google/gemini-2.5-pro` → 2.5 세대는 새 프로젝트 제한·은퇴 일정이 있어 **`google/gemini-3.8-flash`로 바꿈** (`opencode-models.ts --model google/gemini-3.8-flash`, 형식은 `google/<모델 id>`). 4.x Pro급은 R1-4에서 비교 |
 | 4 Claude 그대로 | 통과 (11/21) | DM 대화·일정 도구 정상. bun.lock에서 claude-agent-sdk 바뀐 줄(+/-) 없음 (그냥 grep하면 문맥 줄로 보임) |
-| G1~G8 | 중단 (11/22 15:18~15:33) | G2(모델 경로)는 통과: 요청이 게이트웨이를 거쳐 generativelanguage로 가고 키 주입(`injections_applied=1`), 401·403 없음. G1 실패: 본 모델 `gemini-3.8-flash` 503(과부하)이 15분 넘게 계속, 그룹에 `gemini-3.7-flash`를 지정해도 503 4번·429 1번. 보조 모델이 `OPENCODE_SMALL_MODEL=google/gemini-2.5-pro`로 남아 첫 요청이 404 → `gemini-3.8-flash`로 고침(뒤에 3.7-flash로 바꿔 시험). G3~G8은 못 함 → 다른 시간대에 다시 |
+| G1~G8 (11/23) | **통과** (12:4x~13:1x, 개인 키 Tier 1) | `model use gemini --model google/gemini-3.8-flash`(본·보조 같음). 모델 요청 모두 200(503·429 없음). G5: 처음에는 식단표가 지난주(11/16~)라 메뉴를 지어내지 않고 "이번 주 것이 아님"이라고 답함(지시대로) → `briefing.ts sync --regen` 뒤 월요일 열과 같음. G7 [취소] 뒤 goal.json·goal 작업 없음. G7 차트 2~3분 |
+| G1~G8 (11/22) | 중단 (11/22 15:18~15:33) | G2(모델 경로)는 통과: 요청이 게이트웨이를 거쳐 generativelanguage로 가고 키 주입(`injections_applied=1`), 401·403 없음. G1 실패: 본 모델 `gemini-3.8-flash` 503(과부하)이 15분 넘게 계속, 그룹에 `gemini-3.7-flash`를 지정해도 503 4번·429 1번. 보조 모델이 `OPENCODE_SMALL_MODEL=google/gemini-2.5-pro`로 남아 첫 요청이 404 → `gemini-3.8-flash`로 고침(뒤에 3.7-flash로 바꿔 시험). G3~G8은 못 함 → 다른 시간대에 다시 |
 | 7 되돌리기 | 완료 (11/22 16시쯤) | `--provider claude --model ""` → groups restart, DM 대화·도구 정상 확인 |
-| R1~R6 |  |  |
+| R1~R6 (R1-4) | **모두 통과** (11/23 오후~밤, Gemini 3.8-flash) | 브리핑·재조정 버튼·회의 다이어트(숫자·목표·지금 보고)·루틴·인젝션 I1~I6. 지시문 보정 필요 없음, Gemini 불가 항목 없음. 응답 시간: 차트 2~3분 수준, 시연에 쓸 수 있다고 판단 |
+| 7 되돌리기 (11/23) | 완료 (11/23 밤) | `node scripts/naru.ts model use claude` → Claude 정상 동작 확인 |
+| 회사 키 (R1-5) | 보류 (11/23) | 회사 계정·동료 키 모두 무료 등급, 유료 키는 관리자만 생성 → 관리자 신청 뒤 |
