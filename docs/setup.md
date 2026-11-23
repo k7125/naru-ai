@@ -300,6 +300,22 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 - 회사 맥에서 저장소를 고쳐 커밋하면 집 맥은 `update`로 받는다 (IDE pull 말고)
 - `~/.naru/`(profile·repos.json·naru-notify.json)는 저장소·snapshot 밖이다. 회사 맥에서 따로 보관
 
+## 지우기: 설치 시험한 PC에서 (11/23)
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts uninstall              # 지울 것·남길 것 목록만 (아무것도 안 바뀜)
+node scripts/naru.ts uninstall --yes        # 실제로 지움
+node scripts/naru.ts uninstall --yes --all  # + n8n 데이터 볼륨·이미지, ~/naru-backups, ~/naru-demo-repos
+```
+
+- **집 맥에서는 돌지 않는다**: profile에 `name`이 없으면 멈춘다 (setup과 같은 안전장치)
+- 순서: naru-exec 서비스 내리기(bootout·plist) → n8n `docker compose down`(`--all`이면 `-v --rmi all`) → **나노클로 자체 제거기** `bash nanoclaw.sh --uninstall` (나노클로가 서비스·에이전트 컨테이너·이미지·ncl·OneCLI·데이터를 묶음별로 묻고 지움, 이 터미널에서 답함) → snapshot이 남긴 에이전트 이미지 태그 → 로그 폴더 → (`--all`) 백업·시연 레포 → `~/.naru`(맨 마지막)
+- **지우지 않는 것**: 업무 레포(`reposConfig`의 root), 지금 실행 중인 `~/naru-ai`, 나노클로 checkout 폴더 → 끝에 `rm -rf` 명령만 보여 준다. 기본 실행에서는 n8n 데이터 볼륨·백업·시연 레포도 남긴다
+- 나노클로 제거기가 지울 것 미리 보기: `cd ~/nanoclaw && bash nanoclaw.sh --uninstall --dry-run`
+- 밖에 남는 것 (손으로): 이 PC용 Slack 앱 Delete App, "나루 데모 2" 캘린더 삭제, 이 PC용으로 만든 API 키 삭제, `gh auth logout`. **구글 계정의 앱 권한(naru-ai)은 철회하지 않는다** (집 맥도 같은 OAuth 앱)
+- Docker Desktop·Homebrew 도구·Node(nvm)는 지우지 않는다 (다른 용도로도 쓰므로)
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |
@@ -308,5 +324,6 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | 회사 맥 사전 확인 | 완료 (11/22) | Apple Silicon M4, Claude API 접속 가능, Docker Desktop 설치 가능 |
 | S-2 코드 | 완료 (11/22) | `setup`(22단계)·`model use`·profile provider/geminiModel·doctor 비교, 시험 12개(scripts 169개) |
 | 동기화 레포 선택 코드 | 완료 (11/22) | profile `reposConfig`, setup 13·20번, naru-exec `commitSubjects`·`~/` 경로, doctor "동기화 레포" 줄. 시험 scripts 173개, naru-exec 77개 |
+| uninstall 코드 | 완료 (11/23) | `naru.ts uninstall [--yes] [--all]` (목록만이 기본, 집 맥 거부, 업무 레포·저장소·나노클로 폴더는 안전 확인으로 제외, 나노클로는 자체 제거기). preflight Node 판정을 나노클로 마법사 최소값으로. 시험 scripts 180개 |
 | 나노클로 개인 비공개 저장소 | 완료 (11/23) | 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 2개(apply add-onecli·add-opencode)라 upstream에 없음 → `k7125/naru-nanoclaw`(비공개, 빈 저장소)에 main·태그 v2026.11.0-beta.1 push. 막힌 것: 저장소 없음 → Repository not found, 토큰에 workflow 권한 없음 → `.github/workflows` 때문에 거절 (gh 설치·`-s workflow` 로그인 또는 토큰 권한 추가로 해결) |
 | S-2 집 맥 (setup 멈춤·status·model show·doctor) | 완료 (11/22) | status: 운영에 필요한 줄(n8n·naru-exec·자격 증명 4개·워크플로 15개/게시 14개·브리핑·나노클로 같은 커밋) ✅, 새 PC용 profile 줄(name·캘린더·앱·그룹·DM·모델·알림 설정·데이터 테이블·MCP 기록)은 ⬜ = 정상. model show: profile·그룹 claude, OpenCode 본 3.8-flash/보조 3.7-flash ⚠️(R1-3 흔적, 그룹이 claude라 영향 없음). doctor --mcp 모두 ✅ |
