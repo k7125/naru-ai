@@ -110,20 +110,25 @@ export async function importAndPublish(run: Runner, hostDir: string, publishIds:
   try {
     await run('docker', ['exec', '-u', 'root', N8N, 'chmod', '-R', 'a+rX', tmpIn]);
     await must(run, 'docker', ['exec', N8N, 'n8n', 'import:workflow', '--separate', `--input=${tmpIn}`], 'n8n import:workflow', { timeoutMs: 300_000 });
-    const failed: string[] = [];
-    const reasons: string[] = [];
-    for (const id of publishIds) {
-      // 트리거가 있는 워크플로는 게시할 때 외부(구글 등)에 한 번 접속해 확인한다 → 잠깐 실패할 수 있어 한 번 더 (11/22 watch-conflicts)
-      let r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
-      if (publishFailed(r.code, r.stdout + r.stderr)) {
-        await new Promise((ok) => setTimeout(ok, retryDelayMs));
-        r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+    // 여러 번 돌린다: (1) 하위 워크플로(notify-slack 등)가 먼저 게시돼야 부르는 쪽이 게시된다 — 순서는 파일 이름순이라
+    // 첫 바퀴에 부르는 쪽이 먼저 실패할 수 있다 (11/23 회사 맥 error-alert·meeting-reminders)
+    // (2) 트리거가 있는 워크플로는 게시할 때 외부(구글 등)에 접속해 잠깐 실패할 수 있다 (11/22 watch-conflicts)
+    let remaining = [...publishIds];
+    let lastOut = new Map<string, string>();
+    for (let pass = 0; pass < 3 && remaining.length; pass++) {
+      if (pass > 0) await new Promise((ok) => setTimeout(ok, retryDelayMs));
+      const still: string[] = [];
+      const out = new Map<string, string>();
+      for (const id of remaining) {
+        const r = await run('docker', ['exec', N8N, 'n8n', 'publish:workflow', `--id=${id}`], { timeoutMs: 120_000 });
+        if (publishFailed(r.code, r.stdout + r.stderr)) { still.push(id); out.set(id, r.stdout + r.stderr); }
       }
-      if (publishFailed(r.code, r.stdout + r.stderr)) {
-        failed.push(id);
-        reasons.push(`${id}: ${lastLines(r.stdout + r.stderr)}`);
-      }
+      lastOut = out;
+      if (pass > 0 && still.length === remaining.length) { remaining = still; break; } // 더 나아지지 않음
+      remaining = still;
     }
+    const failed = remaining;
+    const reasons = failed.map((id) => `${id}: ${lastLines(lastOut.get(id) ?? '')}`);
     return { failed, reasons };
   } finally {
     await run('docker', ['exec', '-u', 'root', N8N, 'rm', '-rf', tmpIn]);

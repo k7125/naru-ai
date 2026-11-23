@@ -169,5 +169,20 @@ test('importAndPublish: 게시가 한 번 실패하면 한 번 더, 그래도 �
   const r = await importAndPublish(run, '/tmp/x', ['ok', 'flaky', 'broken'], 't', 0);
   assert.deepEqual(r.failed, ['broken']);
   assert.match(r.reasons[0]!, /broken: .*could not connect/);
-  assert.deepEqual(tries, { ok: 1, flaky: 2, broken: 2 });
+  assert.deepEqual(tries, { ok: 1, flaky: 2, broken: 3 }); // 바퀴마다 다시, 나아지지 않으면 멈춤
+});
+
+test('importAndPublish: 하위 워크플로가 뒤에 있어도 다음 바퀴에 부르는 쪽이 게시됨 (11/23 회사 맥)', async () => {
+  const { importAndPublish } = await import('./naru/rollback.ts');
+  const published = new Set<string>();
+  const run = async (_cmd: string, args: string[]) => {
+    const id = args.join(' ').match(/publish:workflow --id=(\w+)/)?.[1];
+    if (!id) return { code: 0, stdout: '', stderr: '' };
+    if (id === 'caller' && !published.has('sub')) return { code: 1, stdout: 'Cannot publish workflow: Node "Send" references workflow sub ("notify-slack") which is not published.\n', stderr: '' };
+    published.add(id);
+    return { code: 0, stdout: 'Publishing workflow with ID: x (current version)\n', stderr: '' };
+  };
+  const r = await importAndPublish(run, '/tmp/x', ['caller', 'sub'], 't', 0);
+  assert.deepEqual(r.failed, []);
+  assert.ok(published.has('caller'));
 });
