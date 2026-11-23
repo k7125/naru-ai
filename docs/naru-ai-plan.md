@@ -152,7 +152,7 @@
 |---|---|---|---|
 | 11/23 (월) | S-1: `preflight`(설치 전 점검: OS·도구·바깥 주소, 프록시·인증서 오류 구분) + `profile`(~/.naru/profile.json, 없으면 집 맥 값) + briefing.ts·관리 명령이 profile을 따르게, update가 워크플로를 이 PC 캘린더·Slack id로 바꿔 가져오게 / 회사 맥 사전 확인(칩, 회사망에서 Claude·Slack·Docker 접속) | Claude Code + 직접 | ✅ (11/22에 당겨서 완료: 집 맥 그대로 확인, 회사 맥 M4·Claude 접속·Docker 가능) |
 | 11/24 (화) | S-2: `setup`(macOS) — 자동 단계(.env 만들기, n8n 띄우기, 워크플로 이 PC 값으로 가져오기·게시, naru-exec .env·서비스, 충돌 알림 설정, 브리핑 sync·예약, doctor)와 사람 단계(나노클로 같은 커밋 설치, 새 Slack 앱, OneCLI 키, n8n 소유자·자격 증명 4개·데이터 테이블, 새 캘린더, 시연 레포 접근) 확인, 이어서 하기, **모델 선택(Claude/Gemini)**과 `model use` | Claude Code + 직접 | ✅ (11/22에 당겨서 완료: setup 22단계·model use·시험 169개, 집 맥 status·model show·doctor 정상) |
-| 11/25 (수) | S-3: 회사 맥북에 설치 → 고친 것 반영 | 직접 + Claude Code |  |
+| 11/25 (수) | S-3: 회사 맥북에 설치 → 고친 것 반영 | 직접 + Claude Code | ✅ (11/23에 당겨서 완료: setup 23단계 통과·doctor --mcp ✅, Slack DM 5가지 확인. 고친 것 12건 — docs/setup.md "회사 맥 설치 중 만난 것") |
 | 11/26 (목) | S-4: 리눅스(WSL2) 지원 — naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 | Claude Code |  |
 | 11/27~28 | S-5: 집 Windows PC에 WSL2 + Docker Desktop으로 설치 | 직접 + Claude Code |  |
 | 11/29~30 | 여유 (밀린 것, 회사 Gemini 키 받으면 R1-3) | 직접 |  |
