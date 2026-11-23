@@ -100,6 +100,11 @@ export function dmCandidates(mgs: NclMg[]): NclMg[] {
   return mgs.filter((m) => m.channel_type === 'slack' && /^slack:D/.test(m.platform_id ?? '') && !m.denied_at && !m.is_group);
 }
 
+/** 나루 그룹(agentGroupId)에 destination 이 있는 DM 만 */
+export function pickNaruDm(mgs: NclMg[], dests: NclDest[], groupId: string): NclMg[] {
+  return mgs.filter((m) => destinationFor(dests, groupId, m.id) !== undefined);
+}
+
 export function destinationFor(dests: NclDest[], groupId: string, mgId: string): string | undefined {
   return dests.find((d) => d.agent_group_id === groupId && d.target_type === 'channel' && d.target_id === mgId)?.local_name;
 }
@@ -346,12 +351,16 @@ export function steps(): Step[] {
       async apply(c) {
         if (!c.profile.agentGroupId) throw new UsageError('나루 그룹(naru-group 단계)이 먼저입니다');
         const f = await nclJson(c, ['messaging-groups', 'list']);
-        const cands = dmCandidates((f?.ok && Array.isArray(f.data) ? f.data : []) as NclMg[]);
-        if (cands.length !== 1) throw new UsageError(`나루 DM 후보가 ${cands.length}개입니다. ${c.ncl} messaging-groups list 로 보고 profile set slackDmPlatformId slack:D… / profile set destination <이름>`);
-        const mg = cands[0]!;
+        const all = dmCandidates((f?.ok && Array.isArray(f.data) ? f.data : []) as NclMg[]);
         const d = await nclJson(c, ['destinations', 'list']);
-        const dest = destinationFor((d?.ok && Array.isArray(d.data) ? d.data : []) as NclDest[], c.profile.agentGroupId, mg.id);
-        if (!dest) throw new UsageError(`${mg.platform_id} 가 나루 그룹에 연결되어 있지 않습니다 (destinations 없음). 마법사에서 DM 을 나루에 연결했는지 확인`);
+        const dests = (d?.ok && Array.isArray(d.data) ? d.data : []) as NclDest[];
+        // DM 이 여럿이면(다른 계정이 DM 을 보낸 적 있음) 나루 그룹에 연결된 것만
+        const cands = pickNaruDm(all, dests, c.profile.agentGroupId);
+        if (cands.length !== 1) {
+          throw new UsageError(`나루 그룹에 연결된 Slack DM 이 ${cands.length}개입니다 (전체 DM ${all.length}개). ${c.ncl} wirings list 로 보고, 쓸 DM 하나만 나루에 연결하거나 profile set slackDmPlatformId slack:D… / profile set destination <이름>`);
+        }
+        const mg = cands[0]!;
+        const dest = destinationFor(dests, c.profile.agentGroupId, mg.id)!;
         c.profile.slackDmPlatformId = mg.platform_id;
         c.profile.destination = dest;
         await saveProfile(c.profile);

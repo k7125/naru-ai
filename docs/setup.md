@@ -300,6 +300,20 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 - 회사 맥에서 저장소를 고쳐 커밋하면 집 맥은 `update`로 받는다 (IDE pull 말고)
 - `~/.naru/`(profile·repos.json·naru-notify.json)는 저장소·snapshot 밖이다. 회사 맥에서 따로 보관
 
+### 회사 맥 설치 중 만난 것 (11/23)
+
+| 증상 | 원인 | 대처 |
+|---|---|---|
+| 마법사 sandbox 단계에서 `fetch failed`, Node 접속 시험이 `SELF_SIGNED_CERT_IN_CHAIN` | 회사 보안 장비가 HTTPS를 검사(회사 루트 인증서로 다시 서명). curl은 키체인을 봐서 통과, Node는 안 봄 | `security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem` → 마법사 터미널에 `export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem`, 서비스에는 `launchctl setenv NODE_EXTRA_CA_CERTS "$HOME/.naru/corp-ca.pem"` (**재부팅하면 사라짐** — setup 영구화 예정). 검사 끄기(`NODE_TLS_REJECT_UNAUTHORIZED=0`)는 쓰지 않는다 |
+| 서비스 로그 `Ignoring extra certs … No such file` | 위 pem 파일이 없음 | 다시 만들고 `grep -c "BEGIN CERTIFICATE"`로 1 이상 확인 |
+| Echo hardened image 질문 | 포털 로그인(이메일 기록)으로 미리 만든 이미지 받기 | **No** — 이 맥에서 빌드 |
+| "Yes, connect Slack"이 포털(one-click)로만 감 | 이 버전은 저장된 `SLACK_BOT_TOKEN`이 없으면 포털 경로 | Ctrl-C → `read -rs "T?xoxb: " && printf 'SLACK_BOT_TOKEN=%s\n' "$T" >> ~/nanoclaw/.env && unset T` → 다시 `bash nanoclaw.sh` → "Found an existing SLACK_BOT_TOKEN … Use it?" Yes → 직접 넣는 화면 |
+| "Want to debug this with Claude?" | 마법사 오류 | **No** → `logs/setup.log`, `logs/setup-steps/` 마지막 파일, `logs/nanoclaw.error.log` |
+| `spawnSync docker ENOENT`, Container runtime failed | Docker Desktop이 CLI를 `~/.docker/bin`에만 둠 → launchd 서비스 PATH에 없음 | Docker Desktop → Settings → Advanced → CLI tools **System** → `/usr/local/bin/docker` 생김 |
+| 서비스가 바로 안 뜸 "Circuit breaker: delaying startup" | 연속 실패 기록 | 최대 5분 기다리면 다시 시도, 정상으로 한 번 뜨면 풀림 |
+| 다른 Slack 계정 DM에 "polite decline" 알림 | 회사 맥 Slack 로그인 계정(회사 계정)이 owner(`U0CG6C8LUD7`)와 다름 | 회사 맥은 회사 계정를 owner로 (B): `ncl roles grant --user slack:U… --role owner`, 그 DM `messaging-groups update … --unknown-sender-policy strict`, `wirings create … --sender-scope known` → 대답 확인 뒤 개인 계정 `roles revoke`·`wirings delete`, `profile set slackOwnerId U…(회사 계정)` |
+| setup 11번 "나루 그룹에 연결된 Slack DM이 2개" | DM이 둘 다 나루에 연결됨 | 하나만 남기고(`wirings delete`) 다시 setup. 연결 안 된 DM은 자동으로 무시 |
+
 ## 지우기: 설치 시험한 PC에서 (11/23)
 
 ```bash
