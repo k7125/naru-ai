@@ -160,6 +160,26 @@
 
 ---
 
+## 로드맵 3단계 — 공용 봇 + 중계 서버 (11/24~11/30)
+
+**완료 기준: naru-dev의 공용 봇("나루 공용") 하나에 개인 계정과 회사 계정 계정이 DM하면 각자 집 맥·회사 맥 나루가 대답하고(버튼 카드·차트 포함), 등록 안 한 사람·PC가 꺼진 사람에게 안내가 나간다. 기존 PC별 앱(시연용 `demo-v1`)은 그대로다**
+
+- 절차·설계: [docs/relay.md](relay.md)
+- 11/24 결정: 중계는 **GCE e2-micro 무료 VM**(us-west1, Caddy + sslip.io, Cloud Run은 상시 1 vCPU ≈ 월 $45라 기각), 중계가 **Slack API·Socket Mode를 흉내**(나노클로 Slack 어댑터의 API 주소 설정 이용), PC는 **기존 앱 옆에 `slack-relay` 인스턴스 추가**(`slack.ts` 몇 줄 패치), 본인 확인은 **DM 연결 코드**, 시험은 **집 맥 + 회사 맥**
+- 12/1(화)부터 미뤄 둔 11/28~30 작업(연속 테스트·대본·영상)으로 돌아간다 (11/22 결정 그대로)
+
+| 날짜 | 할 일 | 누가 | 상태 |
+|---|---|---|---|
+| 11/24 (화) | R3-0: 준비 — 나노클로 Slack 어댑터 확인(API 주소·인스턴스·`--instance`), docs/relay.md, 계획 표, decisions 9·10장, 공용 앱 매니페스트 / 맥 확인 5가지(slack.ts 인스턴스, 어댑터 버전, instance 칸, gcloud·Compute API, 회사망 sslip.io) | Claude Code + 직접 | 🔶 (문서 완료, 맥 확인 남음) |
+| 11/25 (수) | R3-1: `relay/` 코드 — Slack Socket 중계, PC WebSocket(ticket·hello·ping), Web API 허용 목록·대화방 검사, 연결 코드·토큰 해시 저장, 설치·꺼짐 안내, 파일 업로드·내려받기 / 가짜 Slack·가짜 PC 시험 | Claude Code |  |
+| 11/26 (목) | R3-2: PC 쪽 — 나노클로 `slack.ts` 패치(집 맥 빌드·시험 → naru-nanoclaw push → versions.json), `naru.ts relay pair/status/unpair`, profile `relayUrl`·`relayDmPlatformId`, doctor "공용 봇" 줄, setup·doctor DM 찾기를 기본 인스턴스만 | Claude Code + 직접 |  |
+| 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code |  |
+| 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
+| 11/29 (일) | R3-5 (선택): 나가는 알림을 공용 봇으로 — 브리핑 destination, 충돌 알림 `--instance slack-relay`, n8n notify-slack → 중계 | Claude Code + 직접 |  |
+| 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code |  |
+
+---
+
 > 11/22 결정: 개인 키는 결제가 안 돼 무료 등급이라(분당 5번·하루 20번 수준, 무료 약관) Gemini 시험(R1-3 나머지~R1-5)은 **회사 계정으로 키를 받은 뒤**로 미룬다. 나루는 Claude로 되돌려 정상 확인. 로드맵 2단계(설치·업데이트·롤백)를 먼저 진행한다.
 >
 > 11/23: 회사 계정·동료 키도 무료 등급이고 유료 키는 정책상 관리자만 만들 수 있어, 개인 키 프로젝트를 AI Studio Tier 1로 결제해 R1-3·R1-4를 진행 → 모두 통과. 회사 키는 신청하지 않기로 결정(Gemini는 개인 Tier 1 키). 로드맵 1단계 완료.
@@ -235,7 +255,7 @@
 | n8n 완전 컨테이너화 + naru-exec 상시 서비스(launchd 등록, 자동 시작) | 로드맵 (naru-exec는 127.0.0.1 HTTP 서버로 동작 중, 지금은 직접 실행) |
 | 설치 마법사, 업데이트, 롤백 | 로드맵 |
 | macOS·Windows 동시 지원 | 내 PC 하나만 |
-| 공용 봇 + 중계 서버 | 로드맵 |
+| 공용 봇 + 중계 서버 | 로드맵 3단계 진행 중 (11/24~, docs/relay.md) |
 | IntelliJ 실행 | 12월 예비 기간에 시간 남으면 |
 
 ---

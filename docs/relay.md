@@ -1,0 +1,277 @@
+# 공용 봇 + 중계 서버 (로드맵 3단계)
+
+Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나루로 메시지를 이어 준다. 지금은 PC마다 Slack 앱을 따로 만든다(2-B). 전사로 가면 앱을 사람 수만큼 만들 수 없으니, 봇은 하나로 두고 **중계 서버가 보낸 사람 ID를 보고 그 사람 PC로 전달**한다.
+
+- 계획 표: docs/naru-ai-plan.md "로드맵 3단계"
+- 결정 이유: docs/naru-ai-decisions.md 9장 "메신저"
+- 원래 계획(9장): 공용 봇 하나 + 중계 서버, 보낸 사람 ID로 각자 PC에 전달, 설치 안 한 사람에게 설치 안내, PC가 꺼져 있으면 안내, 데이터는 보관하지 않음, 등록 때 본인 확인
+
+## 결정 (11/24)
+
+| 항목 | 결정 | 이유 |
+|---|---|---|
+| 중계 서버 위치 | **GCE e2-micro 무료 VM** (개인 GCP 프로젝트 naru-ai, `us-west1`) + Caddy 자동 HTTPS(`<IP>.sslip.io` 주소) | 상시로 켜 둬도 거의 $0 (무료 등급은 미국 리전 e2-micro 1대, 외부 IP 무료). 지연 약 150ms는 대화에 문제없음. 전사 단계는 회사 서버로 옮긴다 |
+| Cloud Run | 쓰지 않음 | 중계는 PC들과 WebSocket을 계속 열고 Slack 소켓도 상시 유지해야 해서 CPU를 항상 할당해야 한다. 1 vCPU 미만은 동시 요청 1개로 묶여 WebSocket 여러 개를 못 받는다 → 1 vCPU 상시 ≈ 월 $45 (11/24 계산) |
+| PC 쪽 연결 방식 | 중계 서버가 **Slack API·Socket Mode를 흉내** 낸다. 나노클로 Slack 어댑터는 API 주소만 중계로 바꾸면 그대로 동작 | 나노클로 Slack 어댑터(`@chat-adapter/slack` 4.41.1)가 API 주소 설정(`apiUrl`, `SLACK_API_URL`)을 지원하고, Socket Mode 연결 주소도 그 API(`apps.connections.open`)로 받는다 (11/24 패키지 소스 확인). 나노클로에 새 채널 어댑터를 만들 필요가 없다 |
+| 기존 앱과의 관계 | **기존 PC별 앱 옆에 추가** — 나노클로 Slack 인스턴스 `slack-relay`를 하나 더 둔다 | 나노클로는 Slack 앱 여러 개를 인스턴스로 함께 돌린다(`SLACK_INSTANCES`). 시연용 PC별 앱(`demo-v1`)은 그대로 두고 공용 봇은 덧붙인다. 다만 인스턴스별 API 주소는 지원하지 않아 `slack.ts`에 몇 줄 패치(아래)가 필요하다 — `SLACK_API_URL` 환경 변수는 모든 인스턴스에 같이 걸려서 쓰지 않는다 |
+| 본인 확인(등록) | **DM 연결 코드** — 공용 봇 DM에 `연결` → 일회용 코드 → PC에서 `node scripts/naru.ts relay pair <코드>` | 공용 봇 DM에 말을 건 사람은 Slack이 이미 확인한 사용자다. "Sign in with Slack"과 같은 수준의 본인 확인을 OAuth 앱 설정·리디렉트 주소 없이 한다 (9장 "Slack 로그인으로 본인 확인"을 대신함) |
+| Slack ↔ 중계 | 중계도 **Socket Mode** (중계가 Slack으로 나가는 연결) | Slack용 공개 주소·서명 검사가 필요 없다. 공개 주소는 PC가 들어올 곳만 |
+| 시험 | **집 맥(개인 계정) + 회사 맥(회사 계정)** — 같은 공용 봇 DM인데 사람마다 자기 PC 나루가 대답 | 실제 모양 그대로. 두 계정 모두 naru-dev 워크스페이스에 있음 |
+| 데이터 | 메시지 내용은 **저장하지도 로그에 남기지도 않는다**. 저장하는 것은 사용자 ID ↔ PC 토큰 해시, DM 대화방 id, PC 이름, 등록 시각뿐 | 9장 "데이터는 보관하지 않음" |
+| PC 수 | 한 사람에 PC 하나. 새로 연결하면 그 사람의 이전 토큰은 폐기 | 라우팅이 단순하다. 여러 PC는 전사 단계에서 다시 본다 |
+
+## 구조
+
+```
+                Slack (naru-dev, 공용 앱 "나루 공용")
+                          ▲  Socket Mode (중계 → Slack, 밖으로 나가는 연결)
+                          │  진짜 Bot Token·App Token은 여기 한 곳에만
+                ┌─────────┴──────────┐
+                │  중계 서버 naru-relay │  GCE e2-micro, Caddy HTTPS
+                │  보낸 사람 → PC 찾기   │  메시지 내용 저장 안 함
+                └──┬──────────────┬──┘
+     wss (PC → 중계)│              │https /api/<메서드> (PC → 중계)
+                   ▼              ▼
+   [집 맥 나노클로 slack-relay]   [회사 맥 나노클로 slack-relay]
+     (개인 계정 DM만 받음)          (회사 계정 DM만 받음)
+     기존 PC별 앱 slack 그대로       기존 PC별 앱 slack 그대로
+```
+
+- PC는 밖으로만 나간다(중계로 wss·https). 회사망·집 공유기 뒤에서도 들어오는 포트가 필요 없다
+- 중계는 PC에 진짜 Slack 토큰을 주지 않는다. PC는 중계가 발급한 토큰(`xoxb-naru-…`, `xapp-naru-…`)으로 중계에만 말한다. 이 토큰으로 할 수 있는 일은 **자기 DM 대화방 안에서 공용 봇으로 말하기**뿐이다
+
+## 흐름
+
+| 상황 | 흐름 |
+|---|---|
+| 내가 공용 봇에 DM | Slack → 중계(Socket Mode `events_api`) → 대화방 id(`D…`)·보낸 사람으로 주인 PC를 찾음 → 그 PC 연결로 같은 봉투(envelope)를 넘김 → 나노클로 `slack-relay`가 받아 나루 그룹으로 |
+| 나루가 대답 | 나노클로 → 중계 `/api/chat.postMessage`(PC 토큰) → 대화방이 그 사람 DM인지 확인 → 진짜 Bot Token으로 Slack에 보냄 → 결과를 그대로 돌려줌 |
+| 버튼 카드 클릭(`[옮겨줘]` 등) | Slack → 중계(`interactive`, `payload.user.id`) → 주인 PC → 나노클로 `onAction` |
+| 차트 이미지 보내기 | 나노클로 `files.uploadV2` → 중계 `files.getUploadURLExternal`(업로드 주소를 중계 주소로 바꿔 줌) → 파일 바이트를 중계로 → 중계가 Slack 업로드 주소로 → `files.completeUploadExternal`(그 DM인지 확인) |
+| 내가 파일을 올림 | 이벤트 안 파일 주소(`url_private` 등)를 중계 주소 `/files/<id>`로 바꿔 넘김 → PC가 중계에서 내려받음(그 DM에 올라온 파일만) |
+| 등록 안 한 사람이 DM | 중계가 설치 안내 한 줄로 대답 (같은 사람에게 1시간에 한 번) |
+| 등록했는데 PC가 꺼짐·끊김 | 중계가 "PC가 꺼져 있거나 연결이 끊겨 있어요. PC를 켠 뒤 다시 보내 주세요" (1시간에 한 번). 메시지를 쌓아 두지 않는다 |
+| 등록(연결 코드) | 공용 봇 DM에 `연결` → 중계가 일회용 코드(8자, 10분, 한 번, 5번 틀리면 잠금) → PC에서 `naru.ts relay pair <코드>` → 중계가 그 사용자에 PC 토큰 2개 발급(이전 것 폐기) → `~/.naru/relay.env`에 저장 → 사람이 나노클로 `.env`에 붙임 → 나노클로 재시작 |
+| 연결 해제 | 공용 봇 DM에 `연결 해제` 또는 PC에서 `naru.ts relay unpair` → 토큰 폐기 |
+
+PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음에는 **기존 PC별 앱 그대로** 둔다. 공용 봇으로 옮기는 것은 R3-5(선택)에서 한다.
+
+## 중계가 흉내 내는 Slack 범위
+
+**Socket Mode (PC 쪽)**: `apps.connections.open`(PC 앱 토큰) → `wss://<중계>/socket?ticket=…`(30초, 한 번) → 연결되면 `{"type":"hello"}` → 봉투 넘김 → PC의 `{"envelope_id"}` 응답(ack)은 받아서 버림(Slack에는 중계가 받자마자 ack) → 중계가 10초마다 ping(클라이언트가 30초 안에 ping이 없으면 끊음) → 끊기면 PC가 알아서 다시 연결(@slack/socket-mode 기본 동작)
+
+**Web API (`/api/<메서드>`)**: 아래 목록만, PC 토큰을 진짜 Bot Token으로 바꿔 Slack에 보낸다. 나머지는 모두 `{"ok":false,"error":"naru_relay_method_not_allowed"}`
+
+| 메서드 | 허용 조건 |
+|---|---|
+| `auth.test` | 그대로 (공용 봇 정보) |
+| `chat.postMessage`, `chat.update`, `chat.delete` | `channel`이 그 사람 DM(또는 그 사람 사용자 ID) |
+| `conversations.open` | `users`가 그 사람 하나 |
+| `conversations.info`, `conversations.history`, `conversations.replies` | 그 사람 DM |
+| `users.info` | 그 사람 또는 공용 봇 |
+| `reactions.add`, `reactions.remove` | 그 사람 DM |
+| `assistant.threads.setStatus`, `setTitle`, `setSuggestedPrompts` | 그 사람 DM |
+| `files.getUploadURLExternal`, `files.completeUploadExternal` (+ 업로드 주소) | 그 사람 DM, 10MB까지 |
+
+- 넘기는 이벤트에서 `response_url`은 지운다 (PC가 Slack에 직접 보내는 길을 남기지 않음)
+- 실제로 어댑터가 부르는 메서드는 R3-3에서 중계 로그(메서드 이름·결과 코드만)로 확인하고 목록을 맞춘다 (11/24 패키지에서 찾은 것: 위 목록 + `chat.scheduleMessage`·`chat.postEphemeral`·`views.*`·`pins.add`·`usergroups.list` — 뒤의 것들은 DM 나루에서 쓰지 않아 거부)
+
+## 보안
+
+- 진짜 Bot Token·App Token은 **중계 VM의 `relay/.env`(600) 한 곳에만**. 저장소·문서·채팅에 값을 쓰지 않는다
+- PC 토큰은 해시(SHA-256)로만 저장. 재등록·연결 해제 때 폐기. 새도 그 사람 DM에 봇 이름으로 말하는 것 이상은 못 한다
+- 공용 앱 권한은 **DM 전용**(`slack/naru-shared-manifest.yaml`): 채널 이벤트·권한 없음 (9장 "Slack 매니페스트를 DM 전용으로 … 공용 봇에도 동일 적용")
+- 워크스페이스(team id) 하나로 고정. 다른 워크스페이스·봇이 보낸 이벤트는 주인 찾기 없이 버린다
+- **로그에 내용 금지**: 시각, 사용자 ID, 메서드, 결과 코드, 바이트 수만
+- 중계는 메시지가 지나가는 곳이라 Slack만큼 믿을 수 있어야 한다 → 전사 단계는 회사 서버·회사 관리 계정으로
+- VM: 열린 포트는 80·443만(Caddy), SSH는 `gcloud compute ssh`(구글 계정 인증), 자동 보안 업데이트(unattended-upgrades), Node 22 버전 고정, 실행 의존성은 `ws` 하나(정확한 버전)
+- 중계 프로세스는 전용 사용자·systemd 보호 옵션(`ProtectSystem=strict`, `NoNewPrivileges` 등), 127.0.0.1에만 바인딩하고 Caddy가 앞에서 받는다
+- 연결 코드는 DM에서만 발급, 8자(혼동 문자 뺀 base32), 10분, 한 번, 같은 사람 5번 틀리면 1시간 잠금
+- 설치·꺼짐 안내 문구는 고정 문구(사용자 입력을 넣지 않음)
+
+## PC 쪽 변경
+
+### 나노클로 `src/channels/slack.ts` 패치 (naru-nanoclaw에 커밋)
+
+인스턴스별 API 주소를 `.env`에서 읽어 어댑터에 넘긴다. 기본 앱(접미사 없음)은 `SLACK_API_URL`이 없으니 지금과 같다.
+
+```diff
+   const keys = {
+     botToken: `SLACK_BOT_TOKEN${suffix}`,
+     signingSecret: `SLACK_SIGNING_SECRET${suffix}`,
+     appToken: `SLACK_APP_TOKEN${suffix}`,
++    apiUrl: `SLACK_API_URL${suffix}`,
+   };
+-  const env = readEnvFile([keys.botToken, keys.signingSecret, keys.appToken]);
++  const env = readEnvFile([keys.botToken, keys.signingSecret, keys.appToken, keys.apiUrl]);
+ …
+   const slackAdapter = createSlackAdapter({
+     botToken,
+     signingSecret: env[keys.signingSecret],
+     appToken,
+     mode: appToken ? 'socket' : 'webhook',
++    ...(env[keys.apiUrl] ? { apiUrl: env[keys.apiUrl] } : {}),
+   });
+```
+
+- 집 맥에서 패치 → 나노클로 시험·빌드 → `naru` 원격에 push → `config/versions.json` 고정값 갱신 → 회사 맥은 update로 같은 커밋
+- 스킬 재적용(`/add-slack`)이 `slack.ts`를 덮어쓰면 패치가 사라진다 → doctor가 패치가 있는지 본다
+
+### 나노클로 `.env`에 붙는 줄 (`relay pair`가 `~/.naru/relay.env`로 만들어 줌)
+
+```
+SLACK_INSTANCES=relay
+SLACK_API_URL_RELAY=https://<중계 주소>/api/
+SLACK_BOT_TOKEN_RELAY=xoxb-naru-…   # 중계가 발급한 PC 토큰
+SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
+```
+
+- 관리 명령은 나노클로 `.env`를 열지 않는다(2단계 원칙) → `relay pair`는 `~/.naru/relay.env`(600)에만 쓰고, 붙이는 것은 사람이 한다: `cat ~/.naru/relay.env >> ~/nanoclaw/.env && rm ~/.naru/relay.env`
+- 나노클로 `.env` 읽기는 같은 키가 여러 번 있으면 **뒤의 것**을 쓴다(11/24 `src/env.ts` 확인) → 다시 연결할 때도 그대로 덧붙이면 된다
+
+### 연결(wiring)
+
+공용 봇 DM에 처음 말을 걸면 나노클로가 `slack-relay` 인스턴스의 새 대화방(`instance = slack-relay`)을 만든다. 2-B 회사 맥과 같은 방식으로 나루 그룹에 연결한다: `messaging-groups update … --unknown-sender-policy strict` → `wirings create … --instance slack-relay --sender-scope known --threads true`. 같은 channelType(`slack`)이라 owner(`slack:U…`)는 그대로 통한다.
+
+### 관리 명령 (R3-2)
+
+| 바꿀 것 | 내용 |
+|---|---|
+| `naru.ts relay pair <코드> \| status \| unpair` | 중계에 등록·상태·해제. 토큰은 `~/.naru/relay.env`에만 쓰고 출력하지 않는다 |
+| profile | `relayUrl`(중계 주소), `relayDmPlatformId`(공용 봇 DM, R3-5에서 씀) |
+| doctor | "공용 봇" 줄: 중계 `/healthz`, `slack.ts` 패치 있음, `slack-relay` 대화방이 나루에 strict·known으로 연결됨 |
+| setup·doctor의 Slack DM 찾기 | 기본 인스턴스(`instance = slack`)만 보게 (지금은 channelType만 봐서 공용 봇 DM이 생기면 "DM이 2개"로 멈춤) |
+| (R3-5 선택) 나가는 알림 | 아침 브리핑 destination, naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage` |
+
+## 중계 서버 코드 (`relay/`, R3-1)
+
+naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). 실행 의존성은 PC용 WebSocket 서버 `ws` 하나(Slack 쪽 연결은 Node 22 내장 WebSocket).
+
+| 파일 | 하는 일 |
+|---|---|
+| `src/slack-socket.ts` | Slack Socket Mode 연결(진짜 App Token), 봉투 받기·즉시 ack, 끊기면 다시 연결 |
+| `src/router.ts` | 봉투 → 주인 찾기(대화방 id → 사용자 ID 순), `연결`·`연결 해제` 명령, 설치·꺼짐 안내 |
+| `src/pc-socket.ts` | PC WebSocket 서버(ticket 확인, hello, ping, 한 사람 한 연결) |
+| `src/web-api.ts` | `/api/<메서드>` 허용 목록·대화방 검사·토큰 바꾸기, 파일 업로드·내려받기 |
+| `src/store.ts` | 사용자 ↔ PC 토큰 해시·DM id·PC 이름 (`$RELAY_DATA_DIR/users.json`, 600) |
+| `src/pairing.ts` | 연결 코드 발급·확인·잠금, `POST /pair` |
+| `test/` | 가짜 Slack(Web API·소켓)과 가짜 PC로 라우팅·거부·안내·파일 시험 |
+
+환경 변수(`relay/.env`, 이름만 `relay/.env.example`): `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_TEAM_ID`, `RELAY_PUBLIC_URL`, `RELAY_PORT`(기본 8791), `RELAY_DATA_DIR`.
+
+## 배포 (GCE e2-micro, R3-3)
+
+자세한 명령은 R3-3 때 이 절에 채운다. 큰 순서:
+
+1. 집 맥 `gcloud`로 VM 만들기: `naru-relay`, `us-west1-b`, `e2-micro`, Debian 12, 표준 디스크 30GB, 네트워크 태그 `naru-relay` → 방화벽 규칙 tcp:80·443만 그 태그에
+2. VM에 Node 22(버전 고정)·Caddy 설치, 전용 사용자 `naru-relay`, unattended-upgrades
+3. `relay/` 폴더를 `gcloud compute scp`로 올림(VM에 GitHub 자격 증명을 두지 않음) → `npm ci --omit=dev`
+4. `relay/.env`는 VM에서 직접 만든다(600, 토큰은 Slack 앱 화면에서 복사)
+5. systemd 유닛 `naru-relay.service`, Caddyfile `<외부 IP의 점을 대시로>.sslip.io { reverse_proxy 127.0.0.1:8791 }`
+6. 집 맥에서 `curl https://<중계 주소>/healthz` → 200
+
+- 무료 등급 조건: `us-west1`·`us-central1`·`us-east1`의 e2-micro 1대, 표준 디스크 30GB, 북미 밖으로 나가는 트래픽 월 1GB(대화·차트 수준이면 충분)
+- 회사망이 `sslip.io` 같은 주소를 막으면 도메인을 하나 사서 붙인다 (R3-0에서 회사 맥으로 확인)
+
+## 공용 Slack 앱
+
+`slack/naru-shared-manifest.yaml`로 naru-dev에 **"나루 공용"** 앱을 만든다 (기존 "나루"·회사 맥 앱과 헷갈리지 않게). DM 전용 권한, Socket Mode, 버튼용 interactivity. 만든 뒤 App-Level Token(`connections:write`)과 Bot Token은 VM의 `relay/.env`에만 넣는다.
+
+## 단계
+
+| 단계 | 하는 일 | 완료 기준 |
+|---|---|---|
+| R3-0 | 준비: 이 문서, 계획 표, 결정 문서, 공용 앱 매니페스트 / 맥에서 확인(아래) | 확인 5가지 결과 기록 |
+| R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | 시험 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
+| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 집 맥 패치 빌드·시험, naru-nanoclaw push, 관리 명령 시험 |
+| R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
+| R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
+| R3-5 | (선택) 나가는 알림을 공용 봇으로: 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계 | 회사 맥에서 PC별 앱 없이 동작 |
+| R3-6 | 보안 점검(허용 목록 밖 거부, 남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, 문서·결정 정리 | 점검표 통과, decisions 갱신 |
+
+**되돌리기**: 나노클로 `.env`에서 `SLACK_INSTANCES`·`*_RELAY` 줄을 지우고 재시작하면 공용 봇만 빠지고 PC별 앱은 그대로다. 패치는 `SLACK_API_URL_*`가 없으면 아무 일도 하지 않는다. VM은 `gcloud compute instances delete naru-relay`.
+
+## R3-0: 맥에서 확인할 것 (11/24)
+
+아무것도 바꾸지 않는 확인만이다. 결과를 알려 주면 R3-1·R3-2에 반영한다.
+
+### 1. 집 맥 나노클로가 Slack 인스턴스 기능을 가졌는지
+
+```bash
+cd ~/nanoclaw
+grep -n "SLACK_INSTANCES\|export function createSlackBridge\|SLACK_API_URL" src/channels/slack.ts
+```
+
+예상 결과 (줄 번호는 달라도 됨):
+
+```
+… * SLACK_INSTANCES=<name>[,<name>…] plus a per-instance token set
+…:export function createSlackBridge(options: SlackBridgeOptions = {}): ChannelAdapter | null {
+…:for (const raw of (readEnvFile(['SLACK_INSTANCES']).SLACK_INSTANCES ?? '').split(',')) {
+```
+
+- `SLACK_API_URL`은 **나오지 않아야** 정상 (R3-2에서 넣음)
+- `createSlackBridge`나 `SLACK_INSTANCES`가 안 나오면 설치된 `slack.ts`가 더 오래된 것 → 그 출력 그대로 알려 주기
+
+### 2. Slack 어댑터 버전과 API 주소 설정
+
+```bash
+cd ~/nanoclaw
+node -e "console.log(require('./node_modules/@chat-adapter/slack/package.json').version)"
+grep -c "SLACK_API_URL" node_modules/@chat-adapter/slack/dist/index.js
+```
+
+예상 결과:
+
+```
+4.41.1
+1
+```
+
+- 버전이 다르면 그 값을, 두 번째 숫자가 `0`이면 그것도 알려 주기 (0이면 API 주소를 바꿀 수 없는 버전)
+
+### 3. 대화방에 instance 칸이 있는지
+
+```bash
+~/nanoclaw/bin/ncl messaging-groups list
+```
+
+예상 결과: 대화방마다 `instance` 값이 있고, 지금 나루 DM(`slack:D0CGZL9TWLS`)은 `slack`
+
+### 4. gcloud와 Compute Engine
+
+```bash
+gcloud --version | head -1
+gcloud config get-value project
+gcloud services list --enabled --filter="name:compute.googleapis.com" --format="value(name)"
+```
+
+예상 결과:
+
+```
+Google Cloud SDK 5xx.x.x
+naru-ai
+compute.googleapis.com
+```
+
+- `gcloud: command not found` → `brew install --cask google-cloud-sdk` → 새 터미널 → `gcloud auth login` → `gcloud config set project naru-ai`
+- 프로젝트가 `naru-ai`가 아니면 → `gcloud config set project naru-ai`
+- 마지막 줄이 비면 Compute Engine API가 꺼진 것 → `gcloud services enable compute.googleapis.com` (1~2분, 결제 계정이 연결돼 있어야 함 — Gemini Tier 1 결제와 같은 프로젝트라 연결돼 있음)
+
+### 5. (회사 맥) 회사망에서 sslip.io 주소에 닿는지
+
+회사망이 동적 DNS 주소를 막는지 미리 본다. **유선·회사 Wi-Fi 둘 다**:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://sslip.io
+nslookup 1-2-3-4.sslip.io | tail -2
+```
+
+예상 결과:
+
+```
+200
+Address: 1.2.3.4
+```
+
+- 첫 줄이 `403`이거나 `Could not resolve host`, 또는 둘째가 주소 없이 끝나면 → 회사망이 막음 → 도메인을 사서 쓰기로 (그 출력 그대로 알려 주기)
