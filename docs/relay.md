@@ -953,7 +953,7 @@ node scripts/naru.ts relay audit
 ### B. 회사에서
 
 **B-0. 먼저 확인할 것**
-- 회사 Slack에 앱 설치 — 관리자 승인이 필요할 수 있다. `slack/naru-shared-manifest.yaml`(DM 전용 권한 8개, Socket Mode)을 보여 주면 된다
+- 회사 Slack에 앱 설치 — 관리자 승인이 필요할 수 있다. `slack/naru-corp-manifest.yaml`(DM 전용 권한 8개, Socket Mode)을 보여 주면 된다
 - 회사 Slack 메시지가 **개인 GCP 프로젝트의 VM**을 지나간다(저장·로그는 안 함). 시연용으로 괜찮은지. 전사로 가면 회사 GCP·관리 계정으로 옮긴다 (decisions 10장)
 - 회사 맥은 유선 HTTPS 검사 때문에 **회사 Wi-Fi**로 (setup.md, OneCLI 게이트웨이)
 - 동료 한 명: 회사 Slack 공용 봇에 DM 몇 번 보내고 연결 코드를 알려 줄 사람
@@ -990,13 +990,20 @@ sudo naru-relay-switch status
 - `❌ … Slack 에 못 붙었습니다 … → 'naru-dev' 로 되돌립니다` → 토큰 붙여 넣기·앱 설치(Install App)·Socket Mode 확인 → `sudoedit` 다시 → `use corp` 다시
 - 이때부터 naru-dev 공용 봇은 대답하지 않는다 (개인봇은 그대로)
 
-**B-3. 회사 맥 나노클로에 패치** — R3-2 2~6번을 회사 맥에서 (`~/nanoclaw`): 마법사 Slack 파일 커밋(이미 커밋돼 있으면 건너뜀) → `git apply ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch` → 빌드 → 패치 커밋 → `pnpm exec tsx scripts/upgrade-state.ts set` → 재시작 → 기존 개인봇 DM 그대로인지
+**B-3. 회사 맥 나노클로에 패치** — 패치 파일은 11/24에 생겼으니 **회사 맥 naru-ai를 먼저 update**(회사 Wi-Fi):
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts update --dry-run   # 바뀐 것: naru-exec 몇 개 → service restart, 그 밖에(문서·relay·slack·scripts) 할 일 없음. 워크플로·지시문·compose 없음
+node scripts/naru.ts update             # yes → before-update 스냅샷 → ff → naru-exec 재시작 → doctor --mcp ✅
+```
+
+문제가 있으면 `node scripts/naru.ts rollback latest --only repo`. 그다음 R3-2 2~6번을 회사 맥에서 (`~/nanoclaw`): 마법사 Slack 파일 커밋(이미 커밋돼 있으면 건너뜀) → `git apply ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch` → 빌드 → 패치 커밋 → `pnpm exec tsx scripts/upgrade-state.ts set` → 재시작 → 기존 개인봇 DM 그대로인지
 
 **B-4. 회사 맥을 회사 공용 봇에 연결**
 
 ```bash
 cd ~/naru-ai
-node scripts/naru.ts update
 node scripts/naru.ts profile set relayUrl https://136-67-90-26.sslip.io
 ```
 
