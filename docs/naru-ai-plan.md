@@ -175,7 +175,7 @@
 | 11/24 (화) | R3-0: 준비 — 나노클로 Slack 어댑터 확인(API 주소·인스턴스·`--instance`), docs/relay.md, 계획 표, decisions 9·10장, 공용 앱 매니페스트 / 맥 확인 5가지(slack.ts 인스턴스, 어댑터 버전, instance 칸, gcloud·Compute API, 회사망 sslip.io) | Claude Code + 직접 | ✅ (맥 확인 5가지 통과 — naru-ai에 결제 계정이 없어 연결 후 Compute API 켬, 회사망 sslip.io 닿음) |
 | 11/25 (수) | R3-1: `relay/` 코드 — Slack Socket 중계, PC WebSocket(ticket·hello·ping), Web API 허용 목록·대화방 검사, 연결 코드·토큰 해시 저장, 설치·꺼짐 안내, 파일 업로드·내려받기 / 가짜 Slack·가짜 PC 시험 | Claude Code | ✅ (11/24에 당겨서 완료: relay/ 시험 23개 — PC는 @slack/socket-mode·web-api 그대로) |
 | 11/26 (목) | R3-2: PC 쪽 — 나노클로 `slack.ts` 패치(집 맥 빌드·시험 → naru-nanoclaw push → versions.json), `naru.ts relay pair/status/unpair`, profile `relayUrl`·`relayDmPlatformId`, doctor "공용 봇" 줄, setup·doctor DM 찾기를 기본 인스턴스만 | Claude Code + 직접 | ✅ (11/24에 당겨서 완료: 집 맥 Slack 설치 커밋 + 패치 커밋·빌드·시험, upgrade-state 기록, 개인봇 DM 정상) |
-| 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code || ✅ |
+| 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code | ✅ |
 | 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
 | 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 |  |
 | 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code |  |
