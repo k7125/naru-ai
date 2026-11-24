@@ -260,7 +260,7 @@ grep -n 'SLACK_API_URL' src/channels/slack.ts
 
 - `git apply --check`가 `patch does not apply`면 멈추고 알려 주기 (설치된 slack.ts가 다른 버전)
 
-### 4. 빌드·시험
+### 4. 빌드·시험 (패치는 아직 커밋하지 않은 상태)
 
 ```bash
 pnpm run build
@@ -269,34 +269,58 @@ pnpm exec vitest run src/channels/slack-registration.test.ts src/channels/slack-
 
 예상 결과: build는 오류 없이 끝남, vitest는 `Test Files  3 passed (3)`, `Tests  32 passed (32)`
 
-### 5. 나노클로 재시작 → 시연 DM 그대로인지
+### 5. 패치 커밋 → 나노클로에 지금 커밋 기록 (안 하면 시작 거부)
 
-```bash
-launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
-sleep 10
-launchctl list | grep nanoclaw
-```
-
-예상 결과: `<pid>  0  com.nanoclaw-v2-ad32e9f1` (첫 칸이 숫자 = 실행 중)
-
-그다음 Slack **개인봇(나루) DM**에서:
-- "오늘 일정 알려줘" → 일정으로 대답
-- "레포 동기화해줘" → 동기화 결과
-
-### 6. 패치 커밋 (naru-nanoclaw main에는 올리지 않음)
+나노클로는 정식 경로로 설치한 커밋을 `data/upgrade-state.json`에 적어 두고, 시작할 때 지금 코드와 다르면 **시작을 거부한다** (11/24 집 맥에서 겪음, troubleshooting 21번). 로컬 커밋은 확인·빌드·시험 뒤에 직접 기록한다 (upstream `docs/upgrade-recovery.md` "If you committed a local customization").
 
 ```bash
 cd ~/nanoclaw
 git add src/channels/slack.ts
 git commit -m "naru: slack 인스턴스별 API 주소 (공용 봇 중계, naru-ai docs/relay.md)"
-git log --oneline -4
+git status --short
+git log --oneline -3
+git show --stat --format='%h %s' HEAD
+```
+
+예상 결과: `git status --short`는 아무것도 안 나옴. log는 위에서부터 `naru: …`, `setup: apply add-slack`, `9cceb160 …`. 마지막은 `src/channels/slack.ts | 5 ++++-` 하나만
+
+```bash
+pnpm run build
+pnpm exec tsx scripts/upgrade-state.ts set
+pnpm exec tsx scripts/upgrade-state.ts get
+git rev-parse HEAD
+```
+
+예상 결과: `get`의 commit과 `git rev-parse HEAD`가 같음
+
+### 6. 나노클로 재시작 → 시연 DM 그대로인지
+
+```bash
+rm -f ~/nanoclaw/data/circuit-breaker.json
+launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
+sleep 15
+launchctl list | grep nanoclaw
+tail -n 100 ~/nanoclaw/logs/nanoclaw.log | grep -E "socket mode connected|tripwire" | tail -3
+```
+
+예상 결과: `<pid>  0  com.nanoclaw-v2-ad32e9f1` (가운데 `0`), nanoclaw.log에 `Slack socket mode connected`, tripwire 줄 없음
+
+- `circuit-breaker.json`은 연속 크래시 기록이다. 앞서 죽은 적이 있으면 지워야 바로 시작한다 (없어도 문제없음)
+
+그다음 Slack **개인봇(나루) DM**에서:
+- "오늘 일정 알려줘" → 일정으로 대답 (첫 대답은 컨테이너가 뜨느라 30초쯤 걸릴 수 있음)
+- "레포 동기화해줘" → 동기화 결과
+
+백업 가지로 올리기 (naru main에는 올리지 않음):
+
+```bash
 git push naru HEAD:refs/heads/home-mac
 ```
 
-예상 결과: log 맨 위 두 줄이 `naru: slack 인스턴스별 API 주소 …`, `setup: apply add-slack`, 그 아래 `9cceb160 …`. push는 `* [new branch] HEAD -> home-mac` (백업용 가지)
+예상 결과: `* [new branch] HEAD -> home-mac`
 
 - **`config/versions.json`은 바꾸지 않는다.** 고정값은 그대로 `9cceb160`(새 PC가 받는 기준)이고, 각 PC는 그 위에 마법사 커밋(`setup: apply …`)과 패치 커밋(`naru: …`)을 자기 쪽에서 만든다. doctor는 고정 커밋 위에 이 두 종류만 있으면 정상으로 본다 (11/24 doctor 수정)
-- naru main에 올리지 않는 이유: 새 PC는 main(= `9cceb160`)을 받아 마법사가 Slack을 직접 넣는다. main에 집 맥 Slack 커밋이 있으면 마법사 커밋과 겹친다. 회사 맥도 R3-4에서 같은 패치 파일을 `git apply` 한다
+- naru main에 올리지 않는 이유: 새 PC는 main(= `9cceb160`)을 받아 마법사가 Slack을 직접 넣는다. main에 집 맥 Slack 커밋이 있으면 마법사 커밋과 겹친다. 회사 맥도 R3-4에서 같은 패치 파일을 `git apply` 하고 **같은 기록 단계(5번)** 를 한다
 
 ### 7. 확인
 
@@ -308,7 +332,7 @@ node scripts/naru.ts doctor --mcp
 
 예상 결과: "나노클로 버전"이 `✅ v2026.11.0-beta.1-11-g9cceb160 + 이 PC 마법사 커밋 1개 + naru 패치 1개`, 나머지도 전부 ✅ (profile에 `relayUrl`이 아직 없어 "공용 봇" 줄은 안 나옴)
 
-**되돌리기**: 패치만 빼려면 `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build` → 나노클로 재시작 (`setup: apply add-slack` 커밋은 남겨 둔다 — 지금까지 쓰던 것과 같은 내용)
+**되돌리기**: 패치만 빼려면 `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build && pnpm exec tsx scripts/upgrade-state.ts set` → `rm -f data/circuit-breaker.json` → 나노클로 재시작 (`setup: apply add-slack` 커밋은 남겨 둔다 — 지금까지 쓰던 것과 같은 내용). 커밋이 바뀔 때마다 기록(`upgrade-state.ts set`)도 다시 한다
 
 ## 배포 (GCE e2-micro, R3-3)
 

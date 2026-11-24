@@ -502,3 +502,26 @@ docker network rm nanoclaw-egress          # 다시 켜면 나노클로가 새�
 3. 한 번 더 Execute → `Make Operations`에서 출력 없이 끝나면 다 들어간 것.
 
 **참고**: `clear` 모드는 시드를 한꺼번에 지운다. 지우기도 같은 제한에 걸리면(Delete Seed Event 403) 몇 분 뒤 다시 실행하면 남은 것만 지운다.
+
+## 21. 나노클로에 로컬 커밋을 한 뒤 DM에 대답이 없음 — "update did not go through the supported path" (2026-11-24)
+
+**증상**: `~/nanoclaw`에 커밋(R3-2 `setup: apply add-slack`·`naru: …` 패치)하고 재시작했더니 DM에 대답이 없다. `launchctl list | grep nanoclaw` 가운데 숫자가 `1`, `nanoclaw.error.log`에 `ERROR Upgrade tripwire: install not on the sanctioned path`와 `NanoClaw stopped: update did not go through the supported path`, 이어서 `Circuit breaker: delaying startup due to repeated crashes`(10초 → 30초 → 120초 → 300초 → 900초).
+
+**원인**: 나노클로는 정식 경로(`/setup`, `/update-nanoclaw`, `/migrate-nanoclaw`)로 마지막 설치한 커밋·tree를 `data/upgrade-state.json`에 적어 두고, 시작할 때 지금 코드와 비교한다. 로컬 커밋은 commit·tree가 바뀌므로 시작을 거부한다 (upstream `docs/upgrade-recovery.md`). 죽을 때마다 `data/circuit-breaker.json`의 시도 횟수가 늘어 시작이 점점 늦어진다.
+
+**해결** (upstream 문서 "If you committed a local customization"): 커밋 내용이 의도한 것뿐인지 확인 → 빌드·시험 → 지금 커밋을 정상으로 기록 → 크래시 방지 기록 지우고 재시작.
+
+```bash
+cd ~/nanoclaw
+git status --short                                   # 아무것도 없어야 함 (기록은 마지막 커밋 기준)
+git show --stat --format='%h %s' HEAD                # 의도한 파일만
+pnpm run build
+pnpm exec tsx scripts/upgrade-state.ts set
+pnpm exec tsx scripts/upgrade-state.ts get           # commit = git rev-parse HEAD
+rm -f data/circuit-breaker.json                       # 없으면 초기 상태 (안 지우면 다음 시작이 최대 15분 미뤄짐)
+launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
+```
+
+- 로그의 "CODING AGENT: … 자동으로 지워라"는 **정식 업그레이드를 막 끝낸 경우**용이다. 로컬 커밋은 위처럼 확인한 뒤에 기록한다
+- `upgrade-state.ts set`은 "이 설치는 지금 코드로 정상"이라는 선언이다. 커밋할 때마다(패치를 다시 넣거나 빼거나 되돌릴 때도) 다시 해야 한다
+- `git pull`로 upstream을 받은 경우에는 기록만 하지 말고 `/update-nanoclaw`를 쓴다 (마이그레이션·의존성·이미지 작업이 빠질 수 있음)
