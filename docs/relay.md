@@ -583,9 +583,56 @@ gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp re
 
 → 코드만 바뀌고 `relay.env`·연결 기록은 그대로. PC는 잠깐 끊겼다가 스스로 다시 붙는다 (R3-1 확인)
 
+## R3-7: 회사 워크스페이스로 옮기기 (회사에서)
+
+11/24 결정: 지금은 naru-dev에 **임시** 공용 봇을 만들어 중계를 시험하고(R3-3~R3-6), 회사에 가서 회사 Slack에 진짜 공용 봇을 만든 뒤 **같은 VM·같은 주소**에 다시 연결한다. 코드는 바꿀 것이 없다 — 중계는 워크스페이스를 토큰(`auth.test`)으로 정하고, PC는 연결 코드로 다시 등록하면 된다.
+
+| 바뀌는 것 | 그대로인 것 |
+|---|---|
+| 공용 앱(회사 Slack에 새로), VM의 토큰 2개, 연결 기록(`users.json`), PC 토큰(`*_RELAY`), 공용 봇 DM 대화방·연결, 회사 Slack에서의 내 사용자 ID | VM·중계 주소(sslip.io)·Caddy·서비스, 나노클로 패치, `naru.ts relay` 명령, 개인봇(naru-dev)과 시연 상태(`demo-v1`) |
+
+**먼저 확인할 것 (회사)**
+- 회사 Slack에 앱을 설치하려면 관리자 승인이 필요할 수 있다 (Socket Mode 앱, 권한은 DM 전용 8개 — 매니페스트를 그대로 보여 주면 된다)
+- 회사 Slack 메시지가 **개인 GCP 프로젝트의 VM**을 지나간다(저장·로그는 안 함). 시연용으로 괜찮은지 확인하고, 전사로 가면 회사 GCP·관리 계정으로 옮긴다 (decisions 10장 미결)
+
+**1. 회사 Slack에 공용 앱** — R3-3 2번과 같다 (워크스페이스만 회사). 앱 이름은 "나루"로 해도 된다(회사엔 개인봇이 없음)
+
+**2. VM: 토큰 바꾸고 연결 기록 비우기**
+
+```bash
+gcloud compute ssh naru-relay
+sudo systemctl stop naru-relay
+sudo mv /var/lib/naru-relay/users.json /var/lib/naru-relay/users.naru-dev.json
+sudoedit /etc/naru-relay/relay.env
+```
+
+`SLACK_BOT_TOKEN`·`SLACK_APP_TOKEN`을 회사 앱 것으로 바꾸고, `SLACK_TEAM_ID`는 비워 둔다(토큰의 워크스페이스를 씀). 저장 뒤:
+
+```bash
+sudo systemctl start naru-relay
+sleep 3
+sudo journalctl -u naru-relay -n 3 --no-pager -o cat
+exit
+```
+
+예상 결과: `{"kind":"start","team":"T…(회사)","bot":"U…","paired":0}`, `slack_socket connected`
+
+- 연결 기록을 비우면 naru-dev 때 발급한 PC 토큰은 모두 무효가 된다 (PC 쪽 공용 봇은 `invalid_auth`로 멈추고 개인봇은 그대로)
+- naru-dev로 되돌리기: 같은 순서로 토큰을 naru-dev 것으로, `users.naru-dev.json`을 `users.json`으로
+
+**3. 시연할 PC: 다시 연결**
+1. 나노클로 `.env`(에디터로 직접)에서 예전 `SLACK_INSTANCES=relay`·`SLACK_*_RELAY` 줄 4개를 지운다
+2. 회사 Slack에서 공용 봇 DM에 `연결` → `node scripts/naru.ts relay pair <코드> --name <PC 이름>` → R3-3 11번(붙이기·재시작)
+3. **회사 Slack의 내 사용자 ID를 나루 owner로**: 회사 Slack에서 내 프로필 → ⋮ → 멤버 ID 복사(`U…`) → `ncl roles grant --user slack:U… --role owner` (회사 맥 설치 때와 같은 방식, setup.md 문제 표) — 안 하면 `known` 연결이 내 메시지를 무시한다
+4. 공용 봇 DM에 `안녕` → `relay status`가 보여 주는 명령 두 개(strict, wirings create) → `✅ 모두 정상`
+5. 예전 naru-dev 공용 봇 대화방 연결은 남아 있어도 메시지가 오지 않아 무해하다. 정리하려면 `ncl wirings list`에서 그 연결 id로 `ncl wirings delete --id …`
+6. R3-3 13번 확인표 그대로 (회사 Slack 공용 봇 DM에서)
+
+- 알림까지 회사 Slack으로 받으려면 R3-5 `relay notify shared` (그 PC에서). 시연 PC의 개인봇(naru-dev)은 그대로라 언제든 `personal`로 되돌릴 수 있다
+
 ## 공용 Slack 앱
 
-`slack/naru-shared-manifest.yaml`로 naru-dev에 **"나루 공용"** 앱을 만든다 (기존 "나루"·회사 맥 앱과 헷갈리지 않게). DM 전용 권한, Socket Mode, 버튼용 interactivity. 만든 뒤 App-Level Token(`connections:write`)과 Bot Token은 VM의 `/etc/naru-relay/relay.env`(root 600)에만 넣는다 (R3-3 2·7번).
+`slack/naru-shared-manifest.yaml`로 naru-dev에 **"나루 공용"** 앱을 임시로 만든다(시험용, 회사 Slack 진짜 앱은 R3-7) (기존 "나루"·회사 맥 앱과 헷갈리지 않게). DM 전용 권한, Socket Mode, 버튼용 interactivity. 만든 뒤 App-Level Token(`connections:write`)과 Bot Token은 VM의 `/etc/naru-relay/relay.env`(root 600)에만 넣는다 (R3-3 2·7번).
 
 ## 단계
 
@@ -598,6 +645,7 @@ gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp re
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
 | R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림이 공용 봇 DM에, 개인봇 앱 없이 동작. 집 맥은 `personal` 그대로 |
 | R3-6 | 보안 점검(허용 목록 밖 거부, 남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, 문서·결정 정리 | 점검표 통과, decisions 갱신 |
+| R3-7 | (회사에서) 회사 Slack에 진짜 공용 앱 → VM 토큰 교체·연결 기록 비우기 → 시연 PC 다시 연결·owner 추가 | 회사 Slack 공용 봇 DM에서 내 계정으로 나루 시연 장면 동작, naru-dev 개인봇 그대로 |
 
 **되돌리기**: 나노클로 `.env`에서 `SLACK_INSTANCES`·`*_RELAY` 줄을 지우고 재시작하면 공용 봇만 빠지고 PC별 앱은 그대로다. 패치는 `SLACK_API_URL_*`가 없으면 아무 일도 하지 않는다. VM은 `gcloud compute instances delete naru-relay`.
 
