@@ -1,0 +1,47 @@
+# 나루 공용 봇 Slack 앱 매니페스트 — 회사 Slack용 (로드맵 3단계 R3-7, docs/relay.md "회사에서 하는 날" B-1)
+#
+# naru-shared-manifest.yaml(naru-dev 시험용)과 권한·설정은 똑같고 이름·설명만 다르다.
+# 회사 Slack에는 PC별 개인봇이 없으므로 이름은 그냥 "나루". 설명은 관리자 승인 화면에 보인다.
+# bot_user.display_name 이 워크스페이스에 이미 있으면 Slack이 거부한다 → naru-ai 등으로 바꿔 다시.
+#
+# 권한(DM 전용 8개): chat:write, im:history, im:read, im:write, users:read, reactions:write, files:read, files:write
+#   채널 권한(channels:*, groups:*, mpim:*, app_mentions:read)·채널 이벤트는 없다.
+# Socket Mode: 공개 주소(웹훅 URL)가 필요 없다. 중계 서버가 Slack에 나가는 연결만 한다.
+# App-Level Token(connections:write)은 앱 생성 후 Basic Information → App-Level Tokens 에서 직접 만든다.
+# 토큰 값은 중계 VM의 /etc/naru-relay/workspaces/corp.env 에만 넣는다 (저장소·채팅 금지).
+
+display_information:
+  name: 나루
+  description: 출근 전 업무 루틴(일정·메일·식단·레포 동기화)을 도와주는 AI 비서. DM 전용.
+  long_description: 나루는 각자 PC에서 도는 개인 AI 비서입니다. 이 앱은 DM만 쓰며, 메시지는 중계 서버를 거쳐 그 사람이 연결한 PC의 나루에게만 전달됩니다. 중계 서버는 메시지 내용을 저장하거나 기록하지 않습니다. 채널 메시지를 읽지 않고, 채널에 참여하거나 글을 쓰지 않습니다. 사용하려면 DM에서 '연결'을 보내 자기 PC를 등록합니다.
+
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: naru
+    always_online: false
+
+oauth_config:
+  scopes:
+    bot:
+      - chat:write
+      - im:history
+      - im:read
+      - im:write
+      - users:read
+      - reactions:write
+      - files:read
+      - files:write
+
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.im
+  interactivity:
+    is_enabled: true
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false
