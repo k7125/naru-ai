@@ -358,7 +358,7 @@ node scripts/naru.ts doctor --mcp
 |---|---|---|
 | R3-0 | 준비: 이 문서, 계획 표, 결정 문서, 공용 앱 매니페스트 / 맥에서 확인(아래) | 확인 5가지 결과 기록 |
 | R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | ✅ 11/24: 시험 23개 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
-| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 🔶 11/24 코드·시험(scripts 201개) 완료 → 집 맥: Slack 설치 파일 커밋 → 패치 빌드·시험·커밋 남음 (versions.json은 그대로) |
+| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | ✅ 11/24: 코드·시험(scripts 201개), 집 맥 `c427fe4a setup: apply add-slack` + `31f5e9cb naru: …` 패치 커밋·빌드·Slack 시험, upgrade-state 기록(troubleshooting 21번), 재시작 뒤 개인봇 DM 정상 (versions.json은 그대로) |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
 | R3-5 | (선택) 나가는 알림을 공용 봇으로: 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계 | 회사 맥에서 PC별 앱 없이 동작 |
