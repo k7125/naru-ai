@@ -16,7 +16,7 @@
 display_information:
   name: 나루 비서
   description: 나만의 루틴(나루) — 출근 전 업무 루틴(일정·메일·식단·레포 동기화)을 도와주는 AI 비서. DM 전용.
-  background_color: "#0f5c6e"
+  background_color: "#1d6f9e"
   long_description: 나루는 각자 PC에서 도는 개인 AI 비서입니다. 이 앱은 DM만 쓰며, 메시지는 중계 서버를 거쳐 그 사람이 연결한 PC의 나루에게만 전달됩니다. 중계 서버는 메시지 내용을 저장하거나 기록하지 않습니다. 채널 메시지를 읽지 않고, 채널에 참여하거나 글을 쓰지 않습니다. 사용하려면 DM에서 '연결'을 보내 자기 PC를 등록합니다.
 
 features:
