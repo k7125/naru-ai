@@ -683,6 +683,7 @@ node scripts/naru.ts doctor --mcp
 **6. 되돌리기 (집 맥은 시연 기준이라 personal로)**
 
 ```bash
+cd ~/naru-ai
 node scripts/naru.ts relay notify personal --yes
 node scripts/naru.ts relay notify
 node scripts/naru.ts doctor --mcp
