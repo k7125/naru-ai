@@ -184,7 +184,7 @@ export async function relayChecks(repoRoot: string, run: Runner = defaultRun): P
   checks.push(judgePatch(slackTs));
 
   if (existsSync(relayEnvFile())) {
-    checks.push({ level: 'warn', label: '공용 봇 토큰', detail: `${relayEnvFile()} 가 남아 있음`, hint: `cat ${relayEnvFile()} >> ${path.join(nanoclawDir, '.env')} && rm ${relayEnvFile()} → 나노클로 재시작` });
+    checks.push({ level: 'warn', label: '공용 봇 토큰', detail: `${relayEnvFile()} 가 남아 있음`, hint: `{ echo; cat ${relayEnvFile()}; } >> ${path.join(nanoclawDir, '.env')} && rm ${relayEnvFile()} → 나노클로 재시작` });
   }
 
   if (existsSync(ncl)) {
@@ -246,7 +246,7 @@ async function pair(repoRoot: string, args: string[]) {
     `   profile: relayUrl = ${relayUrl}, relayDmPlatformId = slack:${r.dmChannelId}`,
     '',
     '다음 (docs/relay.md R3-3):',
-    `  1. 나노클로 .env 에 붙이고 지우기:  cat ${file} >> ${path.join(nanoclawDir, '.env')} && rm ${file}`,
+    `  1. 나노클로 .env 에 붙이고 지우기:  { echo; cat ${file}; } >> ${path.join(nanoclawDir, '.env')} && rm ${file}`,
     '  2. 나노클로 재시작:  launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk \'/com\\.nanoclaw/{print $3; exit}\')',
     '  3. 공용 봇 DM에 아무 말이나 한 번 → 대화방이 생김 (아직 대답 없음이 정상)',
     '  4. node scripts/naru.ts relay status  → 나오는 명령으로 strict·나루 연결',

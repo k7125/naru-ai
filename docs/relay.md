@@ -139,7 +139,7 @@ SLACK_BOT_TOKEN_RELAY=xoxb-naru-…   # 중계가 발급한 PC 토큰
 SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 ```
 
-- 관리 명령은 나노클로 `.env`를 열지 않는다(2단계 원칙) → `relay pair`는 `~/.naru/relay.env`(600)에만 쓰고, 붙이는 것은 사람이 한다: `cat ~/.naru/relay.env >> ~/nanoclaw/.env && rm ~/.naru/relay.env`
+- 관리 명령은 나노클로 `.env`를 열지 않는다(2단계 원칙) → `relay pair`는 `~/.naru/relay.env`(600)에만 쓰고, 붙이는 것은 사람이 한다: `{ echo; cat ~/.naru/relay.env; } >> ~/nanoclaw/.env && rm ~/.naru/relay.env` (앞의 `echo`는 `.env` 마지막 줄에 줄바꿈이 없을 때 줄이 붙어 버리는 것을 막는다)
 - `relay pair`는 중계 응답 모양(토큰 형식, `apiUrl`이 중계 주소와 같은지)을 먼저 검사한다 — `.env` 줄에 다른 값이 끼어들지 않게
 - 나노클로 `.env` 읽기는 같은 키가 여러 번 있으면 **뒤의 것**을 쓴다(11/24 `src/env.ts` 확인) → 다시 연결할 때도 그대로 덧붙이면 된다
 
@@ -500,7 +500,7 @@ node scripts/naru.ts relay pair ABCD-EFGH --name home-mac
 
 ```
 ✅ 연결됨: Slack 사용자 U0CG6C8LUD7, 공용 봇 DM D0…, PC home-mac
-   PC 토큰은 /Users/youngbaekim/.naru/relay.env (권한 600)에만 썼습니다 (화면에 출력하지 않음)
+   PC 토큰은 /Users/<내 계정>/.naru/relay.env (권한 600)에만 썼습니다 (화면에 출력하지 않음)
 …
 ```
 
@@ -509,7 +509,7 @@ node scripts/naru.ts relay pair ABCD-EFGH --name home-mac
 ### 11. 나노클로 `.env`에 붙이기 → 재시작
 
 ```bash
-cat ~/.naru/relay.env >> ~/nanoclaw/.env && rm ~/.naru/relay.env
+{ echo; cat ~/.naru/relay.env; } >> ~/nanoclaw/.env && rm ~/.naru/relay.env
 grep -c '^SLACK_[A-Z_]*_RELAY=' ~/nanoclaw/.env
 grep -c '^SLACK_INSTANCES=relay$' ~/nanoclaw/.env
 launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
@@ -553,7 +553,8 @@ node scripts/naru.ts relay status
 | `안녕` | 공용 봇 이름으로 나루가 대답 |
 | `오늘 일정 알려줘` | n8n 도구로 일정 대답 |
 | `레포 동기화해줘` | 동기화 결과 |
-| `회의 줄여줘` | 차트 이미지 + 제안 + 목표 카드 [기억해줘]/[취소] → **[취소]** 누름 → 카드가 결과로 바뀜 |
+| `회의 분석해줘` | 차트 이미지(파일 업로드) + 줄일 제안 (숫자는 시드를 넣은 주에 따라 meeting-diet.md와 다를 수 있음) |
+| `2주 동안 회의 시간 20% 줄이기로 하자` | 버튼 카드 "회의 목표" [기억해줘]/[취소] → **[취소]** 누름 → 카드가 결과로 바뀜(버튼이 중계를 거쳐 PC로 오는지 확인, 목표는 안 만들어짐) |
 
 그리고 **개인봇(나루) DM**에서 `오늘 일정 알려줘` → 그대로 대답 (혼용 확인)
 

@@ -143,7 +143,7 @@ test('relay pair: 중계에 코드 보내기 → relay.env(600)에만 토큰, �
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(got, { code: 'ABCD-EFGH', pcName: 'home-mac' });
     assert.ok(!r.stdout.includes(goodResp.botToken) && !r.stdout.includes(goodResp.appToken), '토큰을 출력하지 않음');
-    assert.match(r.stdout, /cat .*relay\.env >> .*nanoclaw\/\.env && rm .*relay\.env/);
+    assert.match(r.stdout, /\{ echo; cat .*relay\.env; \} >> .*nanoclaw\/\.env && rm .*relay\.env/);
     const envFile = path.join(home, '.naru/relay.env');
     assert.equal((await stat(envFile)).mode & 0o777, 0o600);
     const env = await readFile(envFile, 'utf8');
