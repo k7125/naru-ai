@@ -753,7 +753,7 @@ exit
 | R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | ✅ 11/24: 코드·시험(scripts 201개), 집 맥 `c427fe4a setup: apply add-slack` + `31f5e9cb naru: …` 패치 커밋·빌드·Slack 시험, upgrade-state 기록(troubleshooting 21번), 재시작 뒤 개인봇 DM 정상 (versions.json은 그대로) |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | ✅ 11/24: VM naru-relay(us-west1-b, `https://136-67-90-26.sslip.io`), 집 맥 home-mac 연결, 공용 봇 DM에서 일정·동기화·회의 분석 차트·목표 카드 버튼, 개인봇 DM 그대로, doctor ✅, 중계 거부 0건 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
-| R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림이 공용 봇 DM에, 개인봇 앱 없이 동작. 집 맥은 `personal` 그대로 |
+| R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | 🔶 11/24: 코드·시험, 집 맥 shared(브리핑·충돌 카드 `via shared`·10분 전 알림 중계) → personal 되돌림 확인. 남은 것: 회사 맥 `shared`로 개인봇 앱 없이 동작 |
 | R3-6 | 보안 점검(허용 목록 밖 거부, 남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, 문서·결정 정리 | 점검표 통과, decisions 갱신 |
 | R3-7 | (회사에서) 회사 Slack에 진짜 공용 앱 → VM 토큰 교체·연결 기록 비우기 → 시연 PC 다시 연결·owner 추가 | 회사 Slack 공용 봇 DM에서 내 계정으로 나루 시연 장면 동작, naru-dev 개인봇 그대로 |
 
