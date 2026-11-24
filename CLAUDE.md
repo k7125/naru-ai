@@ -140,7 +140,7 @@
 - 나루의 메인 채널에는 나 혼자만 있는다.
 - AI 서비스의 로그인 계정을 다른 프로그램에 넘기지 않는다. 공식 클라이언트나 공식 API로만 쓴다.
 - Claude Code는 .env(루트, naru-exec/.env, relay/.env)를 열거나 내용을 출력하지 않는다(cat, grep 등 명령 포함). 필요한 변수 이름은 .env.example로 확인한다.
-- 공용 봇의 진짜 Slack 토큰은 중계 VM의 relay/.env에만 둔다. PC에는 중계가 발급한 PC 토큰(xoxb-naru-…, xapp-naru-…)만 가고, 중계는 허용 메서드·그 사람 DM만 통과시킨다. 메시지 내용은 중계에 저장·로그하지 않는다 (docs/relay.md).
+- 공용 봇의 진짜 Slack 토큰은 중계 VM의 /etc/naru-relay/relay.env(root 600, 로컬 개발은 relay/.env)에만 둔다. PC에는 중계가 발급한 PC 토큰(xoxb-naru-…, xapp-naru-…)만 가고, 중계는 허용 메서드·그 사람 DM만 통과시킨다. 메시지 내용은 중계에 저장·로그하지 않는다 (docs/relay.md).
 - git commit --no-verify로 훅을 우회하지 않는다.
 
 ---

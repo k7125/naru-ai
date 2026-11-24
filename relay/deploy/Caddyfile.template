@@ -1,0 +1,15 @@
+# Caddy — 나루 공용 봇 중계 서버 앞단 (docs/relay.md R3-3)
+# install.sh 가 __HOST__ 를 <외부 IP의 점을 대시로>.sslip.io 로 바꿔 /etc/caddy/Caddyfile 로 쓴다.
+# 443(HTTPS, Let's Encrypt 자동)·80(인증서 발급·https로 넘김)만 받는다. 접근 로그는 켜지 않는다.
+{
+	admin off
+}
+
+__HOST__ {
+	reverse_proxy 127.0.0.1:8791
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+}

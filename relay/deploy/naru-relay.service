@@ -1,0 +1,48 @@
+# naru-relay — 나루 공용 봇 중계 서버 (docs/relay.md R3-3)
+# install.sh 가 /etc/systemd/system/naru-relay.service 로 복사한다.
+# 비밀값은 /etc/naru-relay/relay.env (root 600)에만. systemd가 root로 읽어 환경 변수로 넘긴다.
+[Unit]
+Description=naru-relay (나루 공용 봇 중계 서버)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=naru-relay
+Group=naru-relay
+EnvironmentFile=/etc/naru-relay/relay.env
+WorkingDirectory=/opt/naru-relay
+ExecStart=/usr/local/bin/node src/main.ts
+Restart=always
+RestartSec=5
+# 로그는 journald (내용 없이 종류·사용자 ID·메서드·결과만 찍힘)
+StandardOutput=journal
+StandardError=journal
+
+# 보호 옵션: 코드는 읽기만, 쓰는 곳은 연결 기록 폴더 하나
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/naru-relay
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+# e2-micro 메모리 1GB — 중계는 수십 MB면 충분
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

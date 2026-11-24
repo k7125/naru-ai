@@ -91,7 +91,7 @@ Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나�
 
 ## 보안
 
-- 진짜 Bot Token·App Token은 **중계 VM의 `relay/.env`(600) 한 곳에만**. 저장소·문서·채팅에 값을 쓰지 않는다
+- 진짜 Bot Token·App Token은 **중계 VM의 `/etc/naru-relay/relay.env`(root 600) 한 곳에만** (로컬 개발은 `relay/.env`). 저장소·문서·채팅에 값을 쓰지 않는다
 - PC 토큰은 해시(SHA-256)로만 저장. 재등록·연결 해제 때 폐기. 새도 그 사람 DM에 봇 이름으로 말하는 것 이상은 못 한다
 - 공용 앱 권한은 **DM 전용**(`slack/naru-shared-manifest.yaml`): 채널 이벤트·권한 없음 (9장 "Slack 매니페스트를 DM 전용으로 … 공용 봇에도 동일 적용")
 - 워크스페이스(team id) 하나로 고정. 다른 워크스페이스·봇이 보낸 이벤트는 주인 찾기 없이 버린다
@@ -347,23 +347,245 @@ node scripts/naru.ts doctor --mcp
 
 **되돌리기**: 패치만 빼려면 `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build && pnpm exec tsx scripts/upgrade-state.ts set` → `rm -f data/circuit-breaker.json` → 나노클로 재시작 (`setup: apply add-slack` 커밋은 남겨 둔다 — 지금까지 쓰던 것과 같은 내용). 커밋이 바뀔 때마다 기록(`upgrade-state.ts set`)도 다시 한다
 
-## 배포 (GCE e2-micro, R3-3)
+## R3-3: 배포 — 공용 앱·중계 VM·집 맥 연결
 
-자세한 명령은 R3-3 때 이 절에 채운다. 큰 순서:
+배포 파일: `relay/deploy/install.sh`(VM에서 root로, 다시 실행하면 코드만 바꿈), `relay/deploy/naru-relay.service`(systemd, 보호 옵션), `relay/deploy/Caddyfile.template`(HTTPS, 접근 로그 없음).
 
-1. 집 맥 `gcloud`로 VM 만들기: `naru-relay`, `us-west1-b`, `e2-micro`, Debian 12, 표준 디스크 30GB, 네트워크 태그 `naru-relay` → 방화벽 규칙 tcp:80·443만 그 태그에
-2. VM에 Node 22(버전 고정)·Caddy 설치, 전용 사용자 `naru-relay`, unattended-upgrades
-3. `relay/` 폴더를 `gcloud compute scp`로 올림(VM에 GitHub 자격 증명을 두지 않음) → `npm ci --omit=dev`
-4. `relay/.env`는 VM에서 직접 만든다(600, 토큰은 Slack 앱 화면에서 복사)
-5. systemd 유닛 `naru-relay.service`, Caddyfile `<외부 IP의 점을 대시로>.sslip.io { reverse_proxy 127.0.0.1:8791 }`
-6. 집 맥에서 `curl https://<중계 주소>/healthz` → 200
+- 무료 등급 조건: `us-west1`·`us-central1`·`us-east1`의 e2-micro 1대, 표준 디스크 30GB, 외부 IP 청구 없음, 북미 밖으로 나가는 트래픽 월 1GB(대화·차트 수준이면 충분)
+- 외부 IP는 임시 IP다. **VM을 멈췄다 켜면(stop/start) 바뀔 수 있어** 중계 주소(sslip.io)도 바뀐다 → 멈추지 않는다. 재부팅(reboot)은 그대로
+- 진짜 Slack 토큰은 VM의 `/etc/naru-relay/relay.env`(root 600)에만 넣는다. 맥·저장소·채팅에 남기지 않는다
 
-- 무료 등급 조건: `us-west1`·`us-central1`·`us-east1`의 e2-micro 1대, 표준 디스크 30GB, 북미 밖으로 나가는 트래픽 월 1GB(대화·차트 수준이면 충분)
-- 회사망이 `sslip.io` 같은 주소를 막으면 도메인을 하나 사서 붙인다 (R3-0에서 회사 맥으로 확인)
+### 1. 저장소 받기
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts update
+```
+
+예상 결과: `relay/deploy/`·문서만 들어와 적용할 것 없이 doctor ✅
+
+### 2. 공용 Slack 앱 "나루 공용" 만들기 (naru-dev)
+
+1. https://api.slack.com/apps → **Create New App** → **From a manifest** → 워크스페이스 **naru-dev** → Next
+2. **YAML** 탭에 `~/naru-ai/slack/naru-shared-manifest.yaml` 내용을 통째로 붙여 넣기 → Next → **Create**
+3. 왼쪽 **Install App** → **Install to naru-dev** → **Allow**
+4. 왼쪽 **Basic Information** → **App-Level Tokens** → **Generate Token and Scopes** → 이름 `relay-socket`, **Add Scope** `connections:write` → **Generate** → 화면은 그대로 열어 둠 (`xapp-…`, 7번에서 복사)
+5. 확인만: **Socket Mode** = On, **Interactivity & Shortcuts** = On, **App Home** → Messages Tab 켜짐·"Allow users to send Slash commands and messages from the messages tab" 체크
+
+- Bot Token(`xoxb-…`)은 **OAuth & Permissions** → Bot User OAuth Token. 둘 다 7번에서 VM에 직접 붙여 넣는다
+
+### 3. VM 만들기
+
+```bash
+gcloud config set compute/zone us-west1-b
+gcloud compute instances create naru-relay \
+  --machine-type=e2-micro \
+  --image-family=debian-12 --image-project=debian-cloud \
+  --boot-disk-size=30GB --boot-disk-type=pd-standard \
+  --tags=naru-relay
+```
+
+예상 결과 (1분쯤):
+
+```
+Created [https://www.googleapis.com/compute/v1/projects/naru-ai/zones/us-west1-b/instances/naru-relay].
+NAME        ZONE        MACHINE_TYPE  PREEMPTIBLE  INTERNAL_IP  EXTERNAL_IP    STATUS
+naru-relay  us-west1-b  e2-micro                   10.138.0.2   34.xx.xx.xx    RUNNING
+```
+
+- `The resource 'projects/naru-ai/global/networks/default' was not found` → `gcloud compute networks create default --subnet-mode=auto` 뒤 다시
+
+### 4. 방화벽 (80·443만 이 VM에)
+
+```bash
+gcloud compute firewall-rules create naru-relay-web \
+  --network=default --direction=INGRESS --action=ALLOW \
+  --rules=tcp:80,tcp:443 --target-tags=naru-relay --source-ranges=0.0.0.0/0
+gcloud compute instances describe naru-relay --format='get(networkInterfaces[0].accessConfigs[0].natIP)'
+```
+
+예상 결과: `Creating firewall...done.` 그리고 외부 IP 한 줄(예: `34.82.10.20`) → **중계 주소는 `https://34-82-10-20.sslip.io`** (점을 대시로)
+
+- SSH(22)는 프로젝트 기본 규칙(`default-allow-ssh`)으로 열려 있고 `gcloud compute ssh`(구글 계정 + 키)로만 들어간다. 더 좁히는 것은 R3-6 보안 점검에서
+
+### 5. 중계 코드 올리기·설치
+
+```bash
+cd ~/naru-ai
+git archive -o /tmp/naru-relay.tgz HEAD relay
+gcloud compute scp /tmp/naru-relay.tgz naru-relay:/tmp/
+gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
+```
+
+- 처음 `gcloud compute scp`는 SSH 키(`~/.ssh/google_compute_engine`)를 만든다 → 암호 물으면 Enter 두 번(빈 암호) 또는 원하는 암호
+
+예상 결과 (2~4분, 마지막 몇 줄):
+
+```
+== 중계 주소: https://34-82-10-20.sslip.io
+…
+v22.23.4
+v2.x.x …
+…
+⚠️  /etc/naru-relay/relay.env 에 값이 비어 있음: SLACK_BOT_TOKEN SLACK_APP_TOKEN
+   sudoedit /etc/naru-relay/relay.env 로 채운 뒤: sudo systemctl restart naru-relay
+```
+
+- `Node 체크섬 불일치` → 멈추고 알려 주기 (내려받은 파일이 이상함)
+
+### 6. (처음 한 번) 중계 주소 확인
+
+```bash
+curl -s https://34-82-10-20.sslip.io/healthz; echo
+```
+
+예상 결과: `502` 응답 또는 빈 줄 (Caddy·인증서는 됐고 중계는 아직 토큰이 없어 안 뜸) — `curl: (60) SSL certificate problem`·`Could not resolve host`면 30초 뒤 다시, 계속이면 알려 주기
+
+### 7. 토큰 넣기 (VM에서)
+
+```bash
+gcloud compute ssh naru-relay
+sudoedit /etc/naru-relay/relay.env
+```
+
+편집기(nano)에서 두 줄의 `=` 뒤에 붙여 넣기 (따옴표 없이):
+- `SLACK_BOT_TOKEN=` ← 2번 OAuth & Permissions 의 `xoxb-…`
+- `SLACK_APP_TOKEN=` ← 2번 4단계의 `xapp-…`
+- 나머지 줄(`RELAY_PUBLIC_URL=https://…sslip.io` 등)은 그대로. 저장: Ctrl+O → Enter → Ctrl+X
+
+```bash
+sudo systemctl restart naru-relay
+sleep 3
+sudo journalctl -u naru-relay -n 5 --no-pager -o cat
+curl -s http://127.0.0.1:8791/healthz; echo
+exit
+```
+
+예상 결과:
+
+```
+{"t":"…","kind":"listen","host":"127.0.0.1","port":8791}
+{"t":"…","kind":"start","team":"T0…","bot":"U0…","paired":0}
+{"t":"…","kind":"slack_socket","state":"connected"}
+{"ok":true,"slack":true}
+```
+
+- `설정 오류: SLACK_BOT_TOKEN이 없거나 xoxb- 형식이 아님` → 붙여 넣기가 잘못됨(앞뒤 공백·따옴표) → 다시 sudoedit
+- `auth.test 실패: invalid_auth` → 토큰이 다른 앱 것이거나 앱을 설치(2번 3단계) 안 함
+
+### 8. 맥에서 중계 확인·주소 저장
+
+```bash
+curl -s https://34-82-10-20.sslip.io/healthz; echo
+cd ~/naru-ai
+node scripts/naru.ts profile set relayUrl https://34-82-10-20.sslip.io
+```
+
+예상 결과: `{"ok":true,"slack":true}`, `저장: relayUrl → …/.naru/profile.json`
+
+### 9. 공용 봇 DM에서 연결 코드 받기
+
+Slack(개인 계정) → 왼쪽 **앱** → **나루 공용** → **메시지** 탭에 `연결` 보내기
+
+예상 결과: 공용 봇이 ``연결 코드: `ABCD-EFGH` (10분 동안 한 번만 쓸 수 있어요)``와 PC에서 칠 명령으로 대답
+
+### 10. 집 맥 등록
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts relay pair ABCD-EFGH --name home-mac
+```
+
+예상 결과:
+
+```
+✅ 연결됨: Slack 사용자 U0CG6C8LUD7, 공용 봇 DM D0…, PC home-mac
+   PC 토큰은 /Users/youngbaekim/.naru/relay.env (권한 600)에만 썼습니다 (화면에 출력하지 않음)
+…
+```
+
+공용 봇 DM에는 "PC `home-mac`와 연결됐어요"
+
+### 11. 나노클로 `.env`에 붙이기 → 재시작
+
+```bash
+cat ~/.naru/relay.env >> ~/nanoclaw/.env && rm ~/.naru/relay.env
+grep -c '^SLACK_[A-Z_]*_RELAY=' ~/nanoclaw/.env
+grep -c '^SLACK_INSTANCES=relay$' ~/nanoclaw/.env
+launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
+sleep 15
+launchctl list | grep nanoclaw
+tail -n 80 ~/nanoclaw/logs/nanoclaw.log | grep -E "socket mode connected|tripwire" | tail -5
+```
+
+예상 결과: `3`, `1`, `<pid>  0  com.nanoclaw-v2-ad32e9f1`, 로그에 `Slack socket mode connected`가 이번 재시작 시각으로 **두 줄**(개인봇·공용 봇), tripwire 줄 없음
+
+- 한 줄뿐이면: 중계 journal(아래)에 `pc_socket` 줄이 있는지, `relay status`의 중계 서버·패치 줄
+
+- `.env`만 바뀌고 코드는 그대로라 tripwire(troubleshooting 21번)는 걸리지 않는다
+- 중계 쪽 확인: `gcloud compute ssh naru-relay --command='sudo journalctl -u naru-relay -n 5 --no-pager -o cat'` → `{"kind":"pc_socket","state":"connected","user":"U0CG6C8LUD7"}`
+
+### 12. 공용 봇 DM 대화방을 나루에 연결
+
+공용 봇 DM에 `안녕` 한 번 보내기 → 나노클로가 공용 봇 대화방을 만든다 (아직 대답 없음 또는 "등록되지 않음" 안내가 정상. **등록 카드가 와도 누르지 않는다** — Reject하면 대화방이 거절됨)
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts relay status
+```
+
+예상 결과: `공용 봇 DM … unknown_sender_policy <strict가 아닌 값>` 실패 줄과 `❌ 공용 봇 연결 나루 그룹에 연결 안 됨`, 각 줄 아래 `→` 명령 두 개 (`… messaging-groups update --id mg-… --unknown-sender-policy strict`, `… wirings create --messaging-group-id mg-… --agent-group-id ag-… --sender-scope known …`)
+
+→ **나온 명령 두 개를 그대로** 차례로 실행 → 다시:
+
+```bash
+node scripts/naru.ts relay status
+```
+
+예상 결과: `✅ 중계 서버`, `✅ 공용 봇 패치`, `✅ 공용 봇 DM … strict`, `✅ 공용 봇 연결 나루 그룹, known…` → `✅ 모두 정상`
+
+- `⚠️ 공용 봇 DM 대화방 없음` → 11번 재시작 뒤 DM을 보냈는지, 중계 journal에 `pc_socket connected`가 있는지
+
+### 13. 공용 봇 DM에서 확인
+
+| 보낼 것 | 확인 |
+|---|---|
+| `안녕` | 공용 봇 이름으로 나루가 대답 |
+| `오늘 일정 알려줘` | n8n 도구로 일정 대답 |
+| `레포 동기화해줘` | 동기화 결과 |
+| `회의 줄여줘` | 차트 이미지 + 제안 + 목표 카드 [기억해줘]/[취소] → **[취소]** 누름 → 카드가 결과로 바뀜 |
+
+그리고 **개인봇(나루) DM**에서 `오늘 일정 알려줘` → 그대로 대답 (혼용 확인)
+
+### 14. 점검
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts doctor --mcp
+gcloud compute ssh naru-relay --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -o '\"method\":\"[a-zA-Z.]*\"' | sort | uniq -c"
+gcloud compute ssh naru-relay --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -c naru_relay_"
+```
+
+예상 결과: doctor 전부 ✅(공용 봇 줄 포함), 메서드 목록은 `auth.test`·`chat.postMessage`·`users.info`·`chat.update`·`files.getUploadURLExternal`·`files.completeUploadExternal`·`apps.connections.open` 정도, 마지막 줄 `0`(거부된 요청 없음)
+
+- 0이 아니면 그 줄을 보여 주기 (허용 목록에 빠진 메서드가 있다는 뜻 → R3-3에서 맞춘다)
+
+**되돌리기**: 나노클로 `.env`에서 `SLACK_INSTANCES=relay`·`*_RELAY` 줄을 지우고 재시작 → 개인봇만 남음. 중계는 `gcloud compute instances stop naru-relay`(주소가 바뀔 수 있음) 또는 `delete`
+
+### 다시 배포 (코드 바꾼 뒤)
+
+```bash
+cd ~/naru-ai && node scripts/naru.ts update
+git archive -o /tmp/naru-relay.tgz HEAD relay
+gcloud compute scp /tmp/naru-relay.tgz naru-relay:/tmp/
+gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
+```
+
+→ 코드만 바뀌고 `relay.env`·연결 기록은 그대로. PC는 잠깐 끊겼다가 스스로 다시 붙는다 (R3-1 확인)
 
 ## 공용 Slack 앱
 
-`slack/naru-shared-manifest.yaml`로 naru-dev에 **"나루 공용"** 앱을 만든다 (기존 "나루"·회사 맥 앱과 헷갈리지 않게). DM 전용 권한, Socket Mode, 버튼용 interactivity. 만든 뒤 App-Level Token(`connections:write`)과 Bot Token은 VM의 `relay/.env`에만 넣는다.
+`slack/naru-shared-manifest.yaml`로 naru-dev에 **"나루 공용"** 앱을 만든다 (기존 "나루"·회사 맥 앱과 헷갈리지 않게). DM 전용 권한, Socket Mode, 버튼용 interactivity. 만든 뒤 App-Level Token(`connections:write`)과 Bot Token은 VM의 `/etc/naru-relay/relay.env`(root 600)에만 넣는다 (R3-3 2·7번).
 
 ## 단계
 

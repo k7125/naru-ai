@@ -37,7 +37,7 @@ Slack 공용 봇("나루 공용") 하나로 온 DM·버튼을 **보낸 사람의
 npm ci                 # 처음 한 번 (중계 VM에서는 npm ci --omit=dev)
 npm test               # 단위 + 통합 시험 (가짜 Slack, PC는 @slack/socket-mode·@slack/web-api 그대로)
 npm run typecheck
-npm start              # relay/.env 필요
+npm start              # relay/.env 필요 (로컬 개발용)
 ```
 
 ## 파일
@@ -55,3 +55,7 @@ npm start              # relay/.env 필요
 | `src/pairing.ts` | 연결 코드, 실패 제한, 안내 간격 |
 | `src/slack-api.ts` | 진짜 Slack 호출 |
 | `test/fake-slack.ts` | 시험용 가짜 Slack (Web API·소켓·업로드·파일) |
+
+## 배포 (GCE e2-micro)
+
+`deploy/install.sh`를 VM에서 root로 실행한다 (Node 22.23.4 공식 tarball·SHA256 확인, Caddy 공식 apt, 자동 보안 업데이트, 사용자 `naru-relay`, 코드 `/opt/naru-relay`, 연결 기록 `/var/lib/naru-relay`, 비밀값 `/etc/naru-relay/relay.env` root 600, systemd `naru-relay.service`, HTTPS 주소 `<외부 IP 대시>.sslip.io`). 다시 실행하면 코드만 바뀐다. 절차는 [docs/relay.md](../docs/relay.md) R3-3.
