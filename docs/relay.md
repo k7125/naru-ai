@@ -114,7 +114,7 @@ PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음
    });
 ```
 
-- 집 맥에서 패치 → 나노클로 시험·빌드 → `naru` 원격에 push → `config/versions.json` 고정값 갱신 → 회사 맥은 update로 같은 커밋
+- 각 PC에서 패치 파일을 `git apply` → 빌드·시험 → `naru: …` 커밋 (고정값 `9cceb160`은 그대로, doctor가 고정 커밋 위의 `setup: apply …`·`naru: …` 커밋을 정상으로 봄). naru main에는 올리지 않는다 (11/24: 집 맥 Slack 파일이 커밋 안 된 채였고, 새 PC는 마법사가 Slack을 직접 넣으므로)
 - 스킬 재적용(`/add-slack`)이 `slack.ts`를 덮어쓰면 패치가 사라진다 → doctor가 패치가 있는지 본다
 
 ### 나노클로 `.env`에 붙는 줄 (`relay pair`가 `~/.naru/relay.env`로 만들어 줌)
@@ -212,18 +212,33 @@ node scripts/naru.ts snapshot before-relay-patch
 
 예상 결과: update는 관리 명령(`scripts/naru*`)·문서만 들어와 적용할 것 없이 doctor ✅, snapshot은 `~/naru-backups/<시각>-before-relay-patch/` 를 만들고 ⚠️ 없이 끝남
 
-### 2. 나노클로 상태 확인
+### 2. 나노클로 상태 확인 → Slack 설치 파일을 먼저 커밋
+
+11/24 확인: 집 맥 `~/nanoclaw`에는 설치 마법사가 넣은 **Slack 채널 파일이 커밋 안 된 채로** 있다(`src/channels/slack*.ts`, `src/provisioning/`, `container/skills/slack-formatting/`, `package.json`·`pnpm-lock.yaml`·`src/channels/index.ts` 수정). 고정 커밋 `9cceb160`에는 onecli·opencode만 커밋돼 있다. 회사 맥은 마법사가 `setup: apply add-slack` 커밋을 만들었으므로 **집 맥도 같은 이름으로 커밋**한 뒤 패치를 그 위에 얹는다 (패치와 섞이지 않게).
 
 ```bash
 cd ~/nanoclaw
 git status --short
-git log --oneline -1
-git describe --tags --always --match 'v*'
+git diff --stat
 ```
 
-예상 결과: 첫 명령은 **아무것도 안 나옴**(바뀐 파일 없음), 마지막은 `v2026.11.0-beta.1-11-g9cceb160`
+예상 결과: `M package.json`, `M pnpm-lock.yaml`, `M src/channels/index.ts`와 `?? src/channels/slack….ts` 8개, `?? src/provisioning/`, `?? container/skills/slack-formatting/`. `git diff --stat`은 위 3파일만
 
-- 바뀐 파일이 있으면 멈추고 그 목록을 알려 주기 (패치와 섞이지 않게)
+- 이 목록 밖의 파일이 있으면 멈추고 알려 주기
+
+```bash
+git diff src/channels/index.ts
+```
+
+예상 결과: `+import './slack.js';`, `+import './slack-a2a-guard.js';` 두 줄 추가뿐
+
+```bash
+git add package.json pnpm-lock.yaml src/channels/index.ts src/channels/slack*.ts src/provisioning container/skills/slack-formatting
+git commit -m "setup: apply add-slack"
+git status --short
+```
+
+예상 결과: commit은 `… files changed`, 마지막 `git status --short`는 **아무것도 안 나옴**
 
 ### 3. 패치 넣기
 
@@ -252,7 +267,7 @@ pnpm run build
 pnpm exec vitest run src/channels/slack-registration.test.ts src/channels/slack-instances-registration.test.ts src/channels/slack-lib.test.ts
 ```
 
-예상 결과: build는 오류 없이 끝남, vitest는 `Test Files  3 passed (3)`
+예상 결과: build는 오류 없이 끝남, vitest는 `Test Files  3 passed (3)`, `Tests  32 passed (32)`
 
 ### 5. 나노클로 재시작 → 시연 DM 그대로인지
 
@@ -268,30 +283,32 @@ launchctl list | grep nanoclaw
 - "오늘 일정 알려줘" → 일정으로 대답
 - "레포 동기화해줘" → 동기화 결과
 
-### 6. 나노클로 커밋·push
+### 6. 패치 커밋 (naru-nanoclaw main에는 올리지 않음)
 
 ```bash
 cd ~/nanoclaw
 git add src/channels/slack.ts
 git commit -m "naru: slack 인스턴스별 API 주소 (공용 봇 중계, naru-ai docs/relay.md)"
-git push naru main
-git describe --tags --always --match 'v*'
+git log --oneline -4
+git push naru HEAD:refs/heads/home-mac
 ```
 
-예상 결과: push는 `main -> main`, 마지막 줄은 `v2026.11.0-beta.1-12-g<새 해시>`
+예상 결과: log 맨 위 두 줄이 `naru: slack 인스턴스별 API 주소 …`, `setup: apply add-slack`, 그 아래 `9cceb160 …`. push는 `* [new branch] HEAD -> home-mac` (백업용 가지)
 
-- **마지막 줄 값을 알려 주면** `config/versions.json` 고정값을 바꿔 push한다. 그 전까지 doctor의 "나노클로 버전"은 ⚠️ (고정값과 다름)가 정상
+- **`config/versions.json`은 바꾸지 않는다.** 고정값은 그대로 `9cceb160`(새 PC가 받는 기준)이고, 각 PC는 그 위에 마법사 커밋(`setup: apply …`)과 패치 커밋(`naru: …`)을 자기 쪽에서 만든다. doctor는 고정 커밋 위에 이 두 종류만 있으면 정상으로 본다 (11/24 doctor 수정)
+- naru main에 올리지 않는 이유: 새 PC는 main(= `9cceb160`)을 받아 마법사가 Slack을 직접 넣는다. main에 집 맥 Slack 커밋이 있으면 마법사 커밋과 겹친다. 회사 맥도 R3-4에서 같은 패치 파일을 `git apply` 한다
 
 ### 7. 확인
 
 ```bash
 cd ~/naru-ai
+node scripts/naru.ts update
 node scripts/naru.ts doctor --mcp
 ```
 
-예상 결과: 나노클로 버전 ⚠️ 하나 말고 전부 ✅ (profile에 `relayUrl`이 아직 없어 "공용 봇" 줄은 안 나옴)
+예상 결과: "나노클로 버전"이 `✅ v2026.11.0-beta.1-11-g9cceb160 + 이 PC 마법사 커밋 1개 + naru 패치 1개`, 나머지도 전부 ✅ (profile에 `relayUrl`이 아직 없어 "공용 봇" 줄은 안 나옴)
 
-**되돌리기**: `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build` → 나노클로 재시작 (push 전이면). push 뒤라면 `git revert HEAD`
+**되돌리기**: 패치만 빼려면 `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build` → 나노클로 재시작 (`setup: apply add-slack` 커밋은 남겨 둔다 — 지금까지 쓰던 것과 같은 내용)
 
 ## 배포 (GCE e2-micro, R3-3)
 
@@ -317,7 +334,7 @@ node scripts/naru.ts doctor --mcp
 |---|---|---|
 | R3-0 | 준비: 이 문서, 계획 표, 결정 문서, 공용 앱 매니페스트 / 맥에서 확인(아래) | 확인 5가지 결과 기록 |
 | R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | ✅ 11/24: 시험 23개 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
-| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 🔶 11/24 코드·시험(scripts 201개) 완료 → 집 맥 패치 빌드·시험, naru-nanoclaw push, versions.json 남음 |
+| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 🔶 11/24 코드·시험(scripts 201개) 완료 → 집 맥: Slack 설치 파일 커밋 → 패치 빌드·시험·커밋 남음 (versions.json은 그대로) |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
 | R3-5 | (선택) 나가는 알림을 공용 봇으로: 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계 | 회사 맥에서 PC별 앱 없이 동작 |

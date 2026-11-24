@@ -74,9 +74,12 @@ export function judgeNanoclawVersion(describe: string, code: number, wantTag: st
   const now = describe.trim();
   const dirty = dirtyCount ? `, 바뀐 파일 ${dirtyCount}개` : '';
   if (!wantTag) return { level: 'warn', label: '나노클로 버전', detail: `${now}${dirty} — 고정값 없음`, hint: `config/versions.json 의 nanoclaw.tag 에 "${now}" 를 적는다` };
-  // 고정 커밋 위에 이 PC 설치 마법사가 만든 커밋(setup: apply …)만 더 있으면 정상 (11/23 회사 맥)
-  if (now !== wantTag && extraLocal?.length && extraLocal.every((s) => /^setup: apply /.test(s))) {
-    return { level: 'ok', label: '나노클로 버전', detail: `${wantTag} + 이 PC 마법사 커밋 ${extraLocal.length}개${dirty}` };
+  // 고정 커밋 위에 이 PC 설치 마법사가 만든 커밋(setup: apply …)과 우리 패치 커밋(naru: …)만 더 있으면 정상
+  // (11/23 회사 맥 마법사 커밋, 11/24 공용 봇 패치 — 패치 내용은 relay 점검의 '공용 봇 패치' 줄이 따로 본다)
+  if (now !== wantTag && extraLocal?.length && extraLocal.every((s) => /^(setup: apply |naru: )/.test(s))) {
+    const wiz = extraLocal.filter((s) => s.startsWith('setup: apply ')).length;
+    const ours = extraLocal.length - wiz;
+    return { level: 'ok', label: '나노클로 버전', detail: `${wantTag} + 이 PC 마법사 커밋 ${wiz}개${ours ? ` + naru 패치 ${ours}개` : ''}${dirty}` };
   }
   if (now !== wantTag) return { level: 'warn', label: '나노클로 버전', detail: `${now}${dirty}, 고정값 ${wantTag}`, hint: '나노클로를 올렸으면 versions.json 도 함께 바꾼다' };
   return { level: 'ok', label: '나노클로 버전', detail: `${now}${dirty}` };

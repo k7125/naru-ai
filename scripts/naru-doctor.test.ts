@@ -156,5 +156,8 @@ test('judgeNanoclawVersion: 고정값 위에 마법사 커밋(setup: apply …)�
   const tag = 'v2026.11.0-beta.1-11-g9cceb160';
   assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0, ['setup: apply add-slack', 'setup: apply add-x']).level, 'ok');
   assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0, ['setup: apply add-slack', 'fix: something']).level, 'warn');
+  const withPatch = judgeNanoclawVersion('v2026.11.0-beta.1-13-gaaaaaaa', 0, tag, 0, ['naru: slack 인스턴스별 API 주소', 'setup: apply add-slack']);
+  assert.equal(withPatch.level, 'ok', '우리 패치 커밋(naru: …)도 정상');
+  assert.match(withPatch.detail, /마법사 커밋 1개 \+ naru 패치 1개/);
   assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gec605a5e', 0, tag, 0).level, 'warn');
 });
