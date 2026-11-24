@@ -366,7 +366,13 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     checks.push({ level: 'info', label: 'n8n MCP 도구', detail: '건너뜀 (--mcp 로 확인)' });
   }
 
-  // 9. 로그 크기
+  // 9. 공용 봇 (profile relayUrl 이 있을 때만, 로드맵 3단계)
+  if (readProfileSync().relayUrl) {
+    const { relayChecks } = await import('./relay.ts');
+    checks.push(...(await relayChecks(repoRoot, run)));
+  }
+
+  // 10. 로그 크기
   for (const f of ['naru-exec.log', 'naru-exec.err.log']) {
     const p = path.join(ep.logDir, f);
     try {

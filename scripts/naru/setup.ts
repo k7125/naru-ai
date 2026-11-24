@@ -93,12 +93,12 @@ export function idsFromList(out: string): string[] {
 }
 
 export interface NclGroup { id: string; name?: string; folder?: string }
-export interface NclMg { id: string; channel_type?: string; platform_id?: string; is_group?: number | boolean; unknown_sender_policy?: string; denied_at?: string | null }
+export interface NclMg { id: string; channel_type?: string; platform_id?: string; instance?: string; is_group?: number | boolean; unknown_sender_policy?: string; denied_at?: string | null }
 export interface NclDest { agent_group_id?: string; local_name?: string; target_type?: string; target_id?: string }
 
-/** 나루 DM 후보: slack DM(slack:D…), 거절 안 됨, 1:1 */
+/** 나루 DM 후보: 기본 Slack 앱(PC별 앱, instance slack)의 DM(slack:D…), 거절 안 됨, 1:1. 공용 봇(instance slack-relay) DM은 빼고 relay status 가 따로 본다 */
 export function dmCandidates(mgs: NclMg[]): NclMg[] {
-  return mgs.filter((m) => m.channel_type === 'slack' && /^slack:D/.test(m.platform_id ?? '') && !m.denied_at && !m.is_group);
+  return mgs.filter((m) => m.channel_type === 'slack' && (m.instance ?? 'slack') === 'slack' && /^slack:D/.test(m.platform_id ?? '') && !m.denied_at && !m.is_group);
 }
 
 /** 나루 그룹 후보: folder naru 가 있으면 그것, 없으면 이름이 나루인 것 (시험용 ping_test 등은 제외) */

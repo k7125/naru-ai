@@ -4,7 +4,7 @@
 // 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
 //
 // node scripts/naru.ts profile show
-// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig)
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig, relayUrl, relayDmPlatformId)
 // node scripts/naru.ts profile unset <키>
 //
 // 비밀값은 넣지 않는다 (id·경로만).
@@ -35,6 +35,8 @@ export interface Profile {
   caCert?: string; // 회사 HTTPS 검사 망: 회사 루트 인증서 pem (예: ~/.naru/corp-ca.pem). 없으면 해당 없음
   groupFolder?: string; // 나루 그룹 폴더 이름 (~/nanoclaw/groups/<이것>). 없으면 naru. 새 마법사는 dm-with-… 로 만듦
   reposConfig?: string; // 이 PC 동기화 레포 목록 (저장소 밖, 예: ~/.naru/repos.json). 없으면 config/repos.demo.json
+  relayUrl?: string; // 공용 봇 중계 서버 주소 (로드맵 3단계, https://…sslip.io). 없으면 공용 봇 안 씀
+  relayDmPlatformId?: string; // 공용 봇과의 DM (slack:D…, relay pair 가 채움)
 }
 
 export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
@@ -50,6 +52,8 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   caCert: { re: /^(~\/|\/)[^\0\n]{1,300}\.pem$/, hint: '~/ 또는 / 로 시작하는 .pem 경로 (예: ~/.naru/corp-ca.pem)' },
   groupFolder: { re: /^[a-z0-9][a-z0-9_-]{0,63}$/, hint: '나노클로 groups/ 아래 폴더 이름 (ncl groups list 의 folder, 예: dm-with-unnamed)' },
   reposConfig: { re: /^(~\/|\/)[^\0\n]{1,300}\.json$/, hint: '~/ 또는 / 로 시작하는 .json 경로 (예: ~/.naru/repos.json, 저장소 밖에 둘 것)' },
+  relayUrl: { re: /^(https:\/\/[A-Za-z0-9.-]{1,253}|http:\/\/127\.0\.0\.1)(:[0-9]{2,5})?$/, hint: '중계 서버 주소 https://호스트 (경로 없이, 예: https://34-1-2-3.sslip.io)' },
+  relayDmPlatformId: { re: /^slack:D[A-Z0-9]{6,20}$/, hint: '공용 봇과의 DM (slack:D…, relay pair 가 채움)' },
 };
 
 /** 그룹 설정의 provider 가 profile 에서 고른 모델과 맞는지 (profile 에 없으면 claude) */
@@ -147,6 +151,8 @@ export async function profileMain(repoRoot: string, args: string[]) {
     row('caCert', p.caCert ?? '-', !!p.caCert);
     row('groupFolder', p.groupFolder ?? 'naru', !!p.groupFolder);
     row('reposConfig', p.reposConfig ?? 'config/repos.demo.json', !!p.reposConfig);
+    row('relayUrl', p.relayUrl ?? '- (공용 봇 안 씀)', !!p.relayUrl);
+    if (p.relayUrl || p.relayDmPlatformId) row('relayDmPlatformId', p.relayDmPlatformId ?? '-', !!p.relayDmPlatformId);
     return;
   }
   if (sub === 'set' || sub === 'unset') {

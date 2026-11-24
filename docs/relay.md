@@ -91,7 +91,7 @@ PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음
 
 ## PC 쪽 변경
 
-### 나노클로 `src/channels/slack.ts` 패치 (naru-nanoclaw에 커밋)
+### 나노클로 `src/channels/slack.ts` 패치 (naru-nanoclaw에 커밋) — 파일 `scripts/naru/nanoclaw-patches/slack-instance-api-url.patch`
 
 인스턴스별 API 주소를 `.env`에서 읽어 어댑터에 넘긴다. 기본 앱(접미사 없음)은 `SLACK_API_URL`이 없으니 지금과 같다.
 
@@ -127,6 +127,7 @@ SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 ```
 
 - 관리 명령은 나노클로 `.env`를 열지 않는다(2단계 원칙) → `relay pair`는 `~/.naru/relay.env`(600)에만 쓰고, 붙이는 것은 사람이 한다: `cat ~/.naru/relay.env >> ~/nanoclaw/.env && rm ~/.naru/relay.env`
+- `relay pair`는 중계 응답 모양(토큰 형식, `apiUrl`이 중계 주소와 같은지)을 먼저 검사한다 — `.env` 줄에 다른 값이 끼어들지 않게
 - 나노클로 `.env` 읽기는 같은 키가 여러 번 있으면 **뒤의 것**을 쓴다(11/24 `src/env.ts` 확인) → 다시 연결할 때도 그대로 덧붙이면 된다
 
 ### 연결(wiring)
@@ -137,10 +138,12 @@ SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 
 | 바꿀 것 | 내용 |
 |---|---|
-| `naru.ts relay pair <코드> \| status \| unpair` | 중계에 등록·상태·해제. 토큰은 `~/.naru/relay.env`에만 쓰고 출력하지 않는다 |
-| profile | `relayUrl`(중계 주소), `relayDmPlatformId`(공용 봇 DM, R3-5에서 씀) |
-| doctor | "공용 봇" 줄: 중계 `/healthz`, `slack.ts` 패치 있음, `slack-relay` 대화방이 나루에 strict·known으로 연결됨 |
-| setup·doctor의 Slack DM 찾기 | 기본 인스턴스(`instance = slack`)만 보게 (지금은 channelType만 봐서 공용 봇 DM이 생기면 "DM이 2개"로 멈춤) |
+| `naru.ts relay pair <코드> [--url https://…] [--name <PC>]` | ✅ 중계에 등록. PC 이름은 `--name` 또는 호스트 이름(영문·숫자·`.-_`). 토큰은 `~/.naru/relay.env`(600)에만, 화면에 안 나옴. profile `relayUrl`·`relayDmPlatformId`를 채움(`name`은 안 건드림 — 집 맥이 새 PC로 보이지 않게) |
+| `naru.ts relay status` | ✅ 중계 `/healthz`(Slack 소켓 연결 여부), `slack.ts` 패치, `relay.env`가 남았는지, 공용 봇 DM 대화방(instance `slack-relay`)이 strict인지·나루에 known으로 연결됐는지. 안 됐으면 **기본 DM 연결과 같은 설정**으로 만드는 `ncl` 명령을 보여 줌 (접근 설정은 사람이 직접) |
+| `naru.ts relay unpair` | ✅ 해제 순서만 보여 줌 (DM `연결 해제` → 나노클로 `.env`의 `*_RELAY` 줄 지우기 → 재시작 → profile 지우기) |
+| profile | ✅ `relayUrl`(https://호스트), `relayDmPlatformId`(slack:D…) |
+| doctor | ✅ profile에 `relayUrl`이 있으면 `relay status`와 같은 줄을 덧붙임 |
+| setup의 Slack DM 찾기 | ✅ 기본 인스턴스(`instance = slack`)만 봄 → 공용 봇 DM이 생겨도 "DM이 2개"로 멈추지 않음 |
 | (R3-5 선택) 나가는 알림 | 아침 브리핑 destination, naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage` |
 
 ## 중계 서버 코드 (`relay/`, R3-1 — 11/24 완료)
@@ -182,6 +185,114 @@ naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). �
 - 반대로 `invalid_auth`(연결 해제된 토큰)는 "복구 불가"라 PC가 다시 시도하지 않는다 → 해제 뒤 다시 쓰려면 새 코드로 연결하고 나노클로 재시작
 - 같은 사람의 두 번째 연결이 오면 앞의 것을 닫는다(4000 replaced). 한 사람 PC 하나 원칙과 맞다
 
+## R3-2: 집 맥에서 할 것 (나노클로 패치)
+
+### 맥에 가기 전에 여기서 확인한 것 (11/24)
+
+나노클로 `df750f67`(집 맥 고정 커밋의 upstream 부분) + channels 판 Slack 파일(집 맥과 같은 줄 번호 168·243)로 작업 공간에서 빌드해 봤다.
+
+| 확인 | 결과 |
+|---|---|
+| 패치 적용 | `git apply --check` 통과, 4줄 추가·1줄 바꿈 |
+| 나노클로 Slack 시험 | 패치 전·후 모두 `Test Files 3 passed`, `Tests 32 passed` (slack-registration·slack-instances-registration·slack-lib) |
+| 빌드 | `pnpm run build`(tsc) 오류 없음 |
+| **진짜 어댑터 ↔ 중계 ↔ 가짜 Slack** | 패치한 `slackInstanceBridgeFactory('relay')`를 `.env`의 `*_RELAY` 줄로 띄움 → ① 중계로 auth·Socket Mode 연결(instance `slack-relay`) ② DM → `onInbound`(`slack:DAAAAA1`) ③ `deliver` → 진짜 Bot Token으로 그 DM에 chat.postMessage ④ 버튼(`ncq:<질문>:<번호>`) → `onAction`(instance `slack-relay`) + 카드 수정 chat.update ⑤ 차트 파일 → 업로드·그 DM에 공유 |
+| 어댑터가 실제로 부른 메서드 | `auth.test`, `chat.postMessage`, `users.info`, `chat.update`, `files.getUploadURLExternal`, `files.completeUploadExternal` — 모두 허용 목록 안 |
+
+
+코드(관리 명령·패치 파일·시험 201개)는 11/24에 끝났다. 맥에서는 **나노클로에 패치를 넣고, 시연 DM이 그대로인지 확인한 뒤, naru-nanoclaw에 올린다.** 공용 봇은 아직 켜지지 않는다(`.env`에 `*_RELAY` 줄이 없으면 패치는 아무 일도 하지 않음).
+
+### 1. 저장소 받기·스냅샷
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts update
+node scripts/naru.ts snapshot before-relay-patch
+```
+
+예상 결과: update는 관리 명령(`scripts/naru*`)·문서만 들어와 적용할 것 없이 doctor ✅, snapshot은 `~/naru-backups/<시각>-before-relay-patch/` 를 만들고 ⚠️ 없이 끝남
+
+### 2. 나노클로 상태 확인
+
+```bash
+cd ~/nanoclaw
+git status --short
+git log --oneline -1
+git describe --tags --always --match 'v*'
+```
+
+예상 결과: 첫 명령은 **아무것도 안 나옴**(바뀐 파일 없음), 마지막은 `v2026.11.0-beta.1-11-g9cceb160`
+
+- 바뀐 파일이 있으면 멈추고 그 목록을 알려 주기 (패치와 섞이지 않게)
+
+### 3. 패치 넣기
+
+```bash
+git apply --check ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch
+git apply ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch
+git diff --stat
+grep -n 'SLACK_API_URL' src/channels/slack.ts
+```
+
+예상 결과:
+
+```
+ src/channels/slack.ts | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+…:    // naru-ai: 인스턴스별 Slack API 주소 (공용 봇 중계 서버, docs/relay.md). 없으면 slack.com 그대로
+…:    apiUrl: `SLACK_API_URL${suffix}`,
+```
+
+- `git apply --check`가 `patch does not apply`면 멈추고 알려 주기 (설치된 slack.ts가 다른 버전)
+
+### 4. 빌드·시험
+
+```bash
+pnpm run build
+pnpm exec vitest run src/channels/slack-registration.test.ts src/channels/slack-instances-registration.test.ts src/channels/slack-lib.test.ts
+```
+
+예상 결과: build는 오류 없이 끝남, vitest는 `Test Files  3 passed (3)`
+
+### 5. 나노클로 재시작 → 시연 DM 그대로인지
+
+```bash
+launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
+sleep 10
+launchctl list | grep nanoclaw
+```
+
+예상 결과: `<pid>  0  com.nanoclaw-v2-ad32e9f1` (첫 칸이 숫자 = 실행 중)
+
+그다음 Slack **개인봇(나루) DM**에서:
+- "오늘 일정 알려줘" → 일정으로 대답
+- "레포 동기화해줘" → 동기화 결과
+
+### 6. 나노클로 커밋·push
+
+```bash
+cd ~/nanoclaw
+git add src/channels/slack.ts
+git commit -m "naru: slack 인스턴스별 API 주소 (공용 봇 중계, naru-ai docs/relay.md)"
+git push naru main
+git describe --tags --always --match 'v*'
+```
+
+예상 결과: push는 `main -> main`, 마지막 줄은 `v2026.11.0-beta.1-12-g<새 해시>`
+
+- **마지막 줄 값을 알려 주면** `config/versions.json` 고정값을 바꿔 push한다. 그 전까지 doctor의 "나노클로 버전"은 ⚠️ (고정값과 다름)가 정상
+
+### 7. 확인
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts doctor --mcp
+```
+
+예상 결과: 나노클로 버전 ⚠️ 하나 말고 전부 ✅ (profile에 `relayUrl`이 아직 없어 "공용 봇" 줄은 안 나옴)
+
+**되돌리기**: `cd ~/nanoclaw && git reset --hard HEAD~1 && pnpm run build` → 나노클로 재시작 (push 전이면). push 뒤라면 `git revert HEAD`
+
 ## 배포 (GCE e2-micro, R3-3)
 
 자세한 명령은 R3-3 때 이 절에 채운다. 큰 순서:
@@ -206,7 +317,7 @@ naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). �
 |---|---|---|
 | R3-0 | 준비: 이 문서, 계획 표, 결정 문서, 공용 앱 매니페스트 / 맥에서 확인(아래) | 확인 5가지 결과 기록 |
 | R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | ✅ 11/24: 시험 23개 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
-| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 집 맥 패치 빌드·시험, naru-nanoclaw push, 관리 명령 시험 |
+| R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 🔶 11/24 코드·시험(scripts 201개) 완료 → 집 맥 패치 빌드·시험, naru-nanoclaw push, versions.json 남음 |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
 | R3-5 | (선택) 나가는 알림을 공용 봇으로: 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계 | 회사 맥에서 PC별 앱 없이 동작 |
