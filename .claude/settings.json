@@ -3,7 +3,8 @@
     "deny": [
       "Read(./.env)",
       "Read(**/.env)",
-      "Read(./naru-exec/.env)"
+      "Read(./naru-exec/.env)",
+      "Read(./relay/.env)"
     ]
   }
 }

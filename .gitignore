@@ -4,6 +4,9 @@
 .env.*.local
 # naru-exec 전용 환경 변수 (위 .env 줄로도 걸리지만 명시)
 naru-exec/.env
+# 중계 서버 비밀값·연결 기록 (중계 VM에만)
+relay/.env
+relay/data/
 
 # PC별 compose 덧붙임 (setup 이 만듦: 회사 인증서 마운트 등)
 docker-compose.override.yml

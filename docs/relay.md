@@ -51,7 +51,7 @@ Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나�
 | 내가 파일을 올림 | 이벤트 안 파일 주소(`url_private` 등)를 중계 주소 `/files/<id>`로 바꿔 넘김 → PC가 중계에서 내려받음(그 DM에 올라온 파일만) |
 | 등록 안 한 사람이 DM | 중계가 설치 안내 한 줄로 대답 (같은 사람에게 1시간에 한 번) |
 | 등록했는데 PC가 꺼짐·끊김 | 중계가 "PC가 꺼져 있거나 연결이 끊겨 있어요. PC를 켠 뒤 다시 보내 주세요" (1시간에 한 번). 메시지를 쌓아 두지 않는다 |
-| 등록(연결 코드) | 공용 봇 DM에 `연결` → 중계가 일회용 코드(8자, 10분, 한 번, 5번 틀리면 잠금) → PC에서 `naru.ts relay pair <코드>` → 중계가 그 사용자에 PC 토큰 2개 발급(이전 것 폐기) → `~/.naru/relay.env`에 저장 → 사람이 나노클로 `.env`에 붙임 → 나노클로 재시작 |
+| 등록(연결 코드) | 공용 봇 DM에 `연결` → 중계가 일회용 코드(8자, 10분, 한 번) → PC에서 `naru.ts relay pair <코드>` → 중계가 그 사용자에 PC 토큰 2개 발급(이전 것 폐기) → `~/.naru/relay.env`에 저장 → 사람이 나노클로 `.env`에 붙임 → 나노클로 재시작 |
 | 연결 해제 | 공용 봇 DM에 `연결 해제` 또는 PC에서 `naru.ts relay unpair` → 토큰 폐기 |
 
 PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음에는 **기존 PC별 앱 그대로** 둔다. 공용 봇으로 옮기는 것은 R3-5(선택)에서 한다.
@@ -86,7 +86,7 @@ PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음
 - 중계는 메시지가 지나가는 곳이라 Slack만큼 믿을 수 있어야 한다 → 전사 단계는 회사 서버·회사 관리 계정으로
 - VM: 열린 포트는 80·443만(Caddy), SSH는 `gcloud compute ssh`(구글 계정 인증), 자동 보안 업데이트(unattended-upgrades), Node 22 버전 고정, 실행 의존성은 `ws` 하나(정확한 버전)
 - 중계 프로세스는 전용 사용자·systemd 보호 옵션(`ProtectSystem=strict`, `NoNewPrivileges` 등), 127.0.0.1에만 바인딩하고 Caddy가 앞에서 받는다
-- 연결 코드는 DM에서만 발급, 8자(혼동 문자 뺀 base32), 10분, 한 번, 같은 사람 5번 틀리면 1시간 잠금
+- 연결 코드는 DM에서만 발급, 8자(혼동 문자 I·L·O·0·1을 뺀 31자), 10분, 한 번, 새로 받으면 이전 코드 무효. `/pair`는 IP마다 10분에 10번 틀리면 429 (코드를 받는 곳이 PC라 "같은 사람"을 알 수 없어 IP로 셈, 11/24 R3-1)
 - 설치·꺼짐 안내 문구는 고정 문구(사용자 입력을 넣지 않음)
 
 ## PC 쪽 변경
@@ -143,21 +143,44 @@ SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 | setup·doctor의 Slack DM 찾기 | 기본 인스턴스(`instance = slack`)만 보게 (지금은 channelType만 봐서 공용 봇 DM이 생기면 "DM이 2개"로 멈춤) |
 | (R3-5 선택) 나가는 알림 | 아침 브리핑 destination, naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage` |
 
-## 중계 서버 코드 (`relay/`, R3-1)
+## 중계 서버 코드 (`relay/`, R3-1 — 11/24 완료)
 
-naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). 실행 의존성은 PC용 WebSocket 서버 `ws` 하나(Slack 쪽 연결은 Node 22 내장 WebSocket).
+naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). 실행 의존성은 `ws` 하나(Slack 쪽·PC 쪽 WebSocket 모두). 파일별 설명·경로 표는 [relay/README.md](../relay/README.md).
 
 | 파일 | 하는 일 |
 |---|---|
-| `src/slack-socket.ts` | Slack Socket Mode 연결(진짜 App Token), 봉투 받기·즉시 ack, 끊기면 다시 연결 |
-| `src/router.ts` | 봉투 → 주인 찾기(대화방 id → 사용자 ID 순), `연결`·`연결 해제` 명령, 설치·꺼짐 안내 |
-| `src/pc-socket.ts` | PC WebSocket 서버(ticket 확인, hello, ping, 한 사람 한 연결) |
-| `src/web-api.ts` | `/api/<메서드>` 허용 목록·대화방 검사·토큰 바꾸기, 파일 업로드·내려받기 |
-| `src/store.ts` | 사용자 ↔ PC 토큰 해시·DM id·PC 이름 (`$RELAY_DATA_DIR/users.json`, 600) |
-| `src/pairing.ts` | 연결 코드 발급·확인·잠금, `POST /pair` |
-| `test/` | 가짜 Slack(Web API·소켓)과 가짜 PC로 라우팅·거부·안내·파일 시험 |
+| `src/slack-socket.ts` | Slack Socket Mode 연결(진짜 App Token), 봉투 받자마자 ack, 15초 ping·45초 pong 없으면·`disconnect` 오면 다시 연결(1초부터 30초까지 늘림) |
+| `src/router.ts` | 봉투 → 주인 찾기(DM 대화방 → 사용자 ID), `연결`·`연결 해제` 명령, 설치·꺼짐 안내, 워크스페이스·채널 이벤트 버림 |
+| `src/pc-hub.ts` | PC WebSocket 서버(ticket 한 번·30초, hello, 10초 ping, 한 사람 한 연결) |
+| `src/web-api.ts` | `/api/<메서드>` 허용 목록·대화방 검사·토큰 바꾸기 (폼·JSON 둘 다) |
+| `src/files.ts` | 업로드 주소·파일 주소를 중계로 (그 사람만) |
+| `src/store.ts` | 사용자 ↔ PC 토큰 해시·DM id·PC 이름 (`$RELAY_DATA_DIR/users.json`, 600, 바꿔 쓰기) |
+| `src/pairing.ts` | 연결 코드, `/pair` 실패 제한, 안내 간격 |
+| `src/slack-api.ts`, `src/server.ts`, `src/main.ts` | 진짜 Slack 호출, HTTP 경로·조립, 시작 |
+| `test/` | 단위 9개 + 통합 14개: 가짜 Slack(Web API·소켓·업로드·파일)과, **나노클로 Slack 어댑터가 쓰는 `@slack/socket-mode` 2.0.7·`@slack/web-api` 7.19.0을 그대로 쓴 "PC" 둘** |
 
-환경 변수(`relay/.env`, 이름만 `relay/.env.example`): `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_TEAM_ID`, `RELAY_PUBLIC_URL`, `RELAY_PORT`(기본 8791), `RELAY_DATA_DIR`.
+환경 변수(`relay/.env`, 이름만 `relay/.env.example`): `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_TEAM_ID`(선택), `RELAY_PUBLIC_URL`, `RELAY_PORT`(기본 8791), `RELAY_DATA_DIR`, `RELAY_INSTALL_URL`(선택).
+
+### R3-1에서 확인한 것 (11/24)
+
+| 확인 | 결과 |
+|---|---|
+| 두 사람 라우팅 | 같은 공용 봇에 A·B가 DM → A 메시지는 A PC에만, B는 B PC에만. Slack에는 받자마자 ack |
+| PC 대답 | 자기 DM은 진짜 Bot Token으로 Slack에(본문에 PC 토큰 안 남음). 남의 DM·채널·허용 밖 메서드(`conversations.list` 등)·남의 `users.info`는 거부되고 Slack에 안 감 |
+| 토큰 | PC 앱 토큰으로 API 호출 안 됨, 가짜 토큰 `invalid_auth`, 틀린·한 번 쓴 ticket은 WebSocket 401 |
+| 파일 | `files.uploadV2`(차트) → 업로드 주소가 중계로 바뀌고 바이트 그대로 Slack에, 공유는 그 DM만. 올라온 파일 이벤트·응답의 `url_private(_download)`는 중계 `/files/<id>`로, 다른 사람 토큰으로는 404 |
+| 버튼 | 클릭은 그 사람 PC로, `response_url` 지움. 남의 DM에서 온 것처럼 꾸민 클릭은 버림 |
+| 꺼짐·미등록 | PC가 끊기면 꺼짐 안내 한 번(1시간), 그동안 메시지는 쌓지 않음 → 다시 켜면 그다음 메시지부터. 미등록 사람은 설치 안내 한 번 |
+| 해제 | `연결 해제`·`/unpair` → 토큰 폐기·연결 끊김, 그 뒤 설치 안내 |
+| 다시 연결 | Slack이 `disconnect`를 보내면 중계가 새로 연결 |
+| 로그 | 메시지 내용·파일 바이트·토큰이 로그에 없음 |
+| 의존성 | `ws` 8.18.x는 보안 권고(GHSA-58qx-3vcg-4xpx 등)가 있어 **8.23.0**으로, `npm audit` 0건 |
+
+알아 둘 동작 (`@slack/socket-mode` 2.0.7 소스, 11/24):
+
+- 중계가 재시작·잠깐 꺼져도 PC는 `apps.connections.open`을 다시 시도한다(자동 재연결일 때 재시도 100번·간격 1.3배씩, HTTP 502도 재시도). 그래서 중계 재배포는 PC 재시작 없이 된다
+- 반대로 `invalid_auth`(연결 해제된 토큰)는 "복구 불가"라 PC가 다시 시도하지 않는다 → 해제 뒤 다시 쓰려면 새 코드로 연결하고 나노클로 재시작
+- 같은 사람의 두 번째 연결이 오면 앞의 것을 닫는다(4000 replaced). 한 사람 PC 하나 원칙과 맞다
 
 ## 배포 (GCE e2-micro, R3-3)
 
@@ -182,7 +205,7 @@ naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). �
 | 단계 | 하는 일 | 완료 기준 |
 |---|---|---|
 | R3-0 | 준비: 이 문서, 계획 표, 결정 문서, 공용 앱 매니페스트 / 맥에서 확인(아래) | 확인 5가지 결과 기록 |
-| R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | 시험 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
+| R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | ✅ 11/24: 시험 23개 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
 | R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | 집 맥 패치 빌드·시험, naru-nanoclaw push, 관리 명령 시험 |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
