@@ -54,7 +54,20 @@ Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나�
 | 등록(연결 코드) | 공용 봇 DM에 `연결` → 중계가 일회용 코드(8자, 10분, 한 번) → PC에서 `naru.ts relay pair <코드>` → 중계가 그 사용자에 PC 토큰 2개 발급(이전 것 폐기) → `~/.naru/relay.env`에 저장 → 사람이 나노클로 `.env`에 붙임 → 나노클로 재시작 |
 | 연결 해제 | 공용 봇 DM에 `연결 해제` 또는 PC에서 `naru.ts relay unpair` → 토큰 폐기 |
 
-PC에서 나가는 알림(아침 브리핑, 충돌 알림, n8n 알림)은 처음에는 **기존 PC별 앱 그대로** 둔다. 공용 봇으로 옮기는 것은 R3-5(선택)에서 한다.
+### 개인봇·공용 봇 혼용 (11/24 결정)
+
+나노클로 하나가 개인봇(`slack`)과 공용 봇(`slack-relay`)을 **함께** 띄운다. 회사 정책에 따라 어느 쪽이든, 둘 다든 쓸 수 있다는 것을 보여 주는 것이 목표다.
+
+| 구성 | 쓰는 곳 | 대화 | 나루가 먼저 보내는 것 |
+|---|---|---|---|
+| ① 개인봇만 | 파일럿·소규모 (사람마다 Slack 앱) | 개인봇 DM | 개인봇 DM |
+| ② 공용 봇만 | 전사 (앱 하나 + 중계, 앱 설치 승인 한 번) | 공용 봇 DM | 공용 봇 DM (`notifyVia shared`) |
+| ③ 혼용 | 전환 기간 | 둘 다 | 설정한 한쪽 (`notifyVia personal` 기본 / `shared`) |
+
+- 두 DM은 같은 나루 그룹이라 기억·회의 목표·지시문을 공유하고, 대화 흐름(세션)만 따로다
+- 먼저 보내는 것(아침 브리핑, 충돌 알림·버튼 카드, 10분 전 알림, 오류 알림)은 **한쪽으로만** 보낸다 — 양쪽이면 두 번 오고, 충돌 버튼은 알림이 간 DM의 대화에서만 이어진다
+- `notifyVia`는 PC별 설정(profile). `naru.ts relay notify personal|shared`가 세 곳(브리핑 destination, naru-exec 충돌 알림 `--instance`, n8n notify-slack)을 함께 바꾸고 되돌린다 (R3-5)
+- 이번 범위: 집 맥(시연 기준)은 ③ 혼용 + `personal`, 회사 맥은 R3-5에서 `shared`로 → 회사 맥에서 ②처럼 개인봇 없이 전부 되는지 확인
 
 ## 중계가 흉내 내는 Slack 범위
 
@@ -144,7 +157,7 @@ SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 | profile | ✅ `relayUrl`(https://호스트), `relayDmPlatformId`(slack:D…) |
 | doctor | ✅ profile에 `relayUrl`이 있으면 `relay status`와 같은 줄을 덧붙임 |
 | setup의 Slack DM 찾기 | ✅ 기본 인스턴스(`instance = slack`)만 봄 → 공용 봇 DM이 생겨도 "DM이 2개"로 멈추지 않음 |
-| (R3-5 선택) 나가는 알림 | 아침 브리핑 destination, naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage` |
+| (R3-5) 알림 받을 봇 `notifyVia` | `naru.ts relay notify personal\|shared`: 아침 브리핑 destination(공용 봇 DM 대화방 이름), naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 `shared`일 때만 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage`(n8n Slack 노드는 API 주소를 못 바꿈, update·setup이 profile대로 바꿔 가져옴) |
 
 ## 중계 서버 코드 (`relay/`, R3-1 — 11/24 완료)
 
@@ -361,7 +374,7 @@ node scripts/naru.ts doctor --mcp
 | R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | ✅ 11/24: 코드·시험(scripts 201개), 집 맥 `c427fe4a setup: apply add-slack` + `31f5e9cb naru: …` 패치 커밋·빌드·Slack 시험, upgrade-state 기록(troubleshooting 21번), 재시작 뒤 개인봇 DM 정상 (versions.json은 그대로) |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | 집 맥 나루가 공용 봇 DM으로 시연 3장면 중 대화형 장면 동작, demo-v1 DM 정상 |
 | R3-4 | 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내(연결 해제 후 DM), PC 꺼짐 안내(회사 맥 나노클로 멈춤) | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
-| R3-5 | (선택) 나가는 알림을 공용 봇으로: 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계 | 회사 맥에서 PC별 앱 없이 동작 |
+| R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림이 공용 봇 DM에, 개인봇 앱 없이 동작. 집 맥은 `personal` 그대로 |
 | R3-6 | 보안 점검(허용 목록 밖 거부, 남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, 문서·결정 정리 | 점검표 통과, decisions 갱신 |
 
 **되돌리기**: 나노클로 `.env`에서 `SLACK_INSTANCES`·`*_RELAY` 줄을 지우고 재시작하면 공용 봇만 빠지고 PC별 앱은 그대로다. 패치는 `SLACK_API_URL_*`가 없으면 아무 일도 하지 않는다. VM은 `gcloud compute instances delete naru-relay`.
