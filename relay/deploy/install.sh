@@ -43,6 +43,14 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 CONF
+systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
+
+# ---------- 쓰지 않는 바깥 포트 끄기 (systemd-resolved 의 LLMNR 5355, R3-6) ----------
+if systemctl is-active --quiet systemd-resolved; then
+  mkdir -p /etc/systemd/resolved.conf.d
+  printf '[Resolve]\nLLMNR=no\nMulticastDNS=no\n' > /etc/systemd/resolved.conf.d/naru-relay.conf
+  systemctl restart systemd-resolved
+fi
 
 # ---------- Node (버전 고정, SHA256 확인) ----------
 if [ "$(/usr/local/bin/node --version 2>/dev/null || true)" != "v$NODE_VERSION" ]; then

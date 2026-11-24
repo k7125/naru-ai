@@ -763,6 +763,7 @@ gcloud compute ssh naru-relay --command='sudo bash -s' < relay/deploy/audit.sh
 
 - `⚠️ 밀린 보안 업데이트 N개` → 하루 안에 자동 적용됨. 바로 하려면 `gcloud compute ssh naru-relay --command='sudo unattended-upgrade -v'`
 - `⚠️ 재부팅 필요` → `gcloud compute ssh naru-relay --command='sudo reboot'` (IP 그대로, 중계·Caddy 자동 시작, PC는 다시 붙음). **stop/start는 하지 않는다**
+- `❌ 바깥에 열린 TCP … 5355=systemd-resolve` (11/24 집 맥 VM): Debian GCE 이미지의 systemd-resolved가 LLMNR(5355)을 모든 주소에 연다. GCP 방화벽이 막고 있어 바깥에서는 닿지 않지만 VM에서도 끈다 → install.sh 다시 실행(LLMNR·mDNS 끄는 설정 추가됨, "다시 배포" 명령)
 - ❌ 줄은 그대로 보여 주기
 - (4번을 마친 뒤에는 이 명령들에도 `--tunnel-through-iap`를 붙인다)
 

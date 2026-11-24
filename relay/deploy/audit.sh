@@ -41,7 +41,11 @@ while read -r addr; do
 done < <(ss -H -ltn | awk '{print $4}')
 pub=$(echo "$pub" | tr ' ' '\n' | sed '/^$/d' | sort -un | tr '\n' ' ')
 extra=$(echo "$pub" | tr ' ' '\n' | sed '/^$/d' | grep -vxE '22|80|443' | tr '\n' ' ')
-if [ -z "$extra" ]; then ok "바깥에 열린 TCP" "${pub:-없음} (22·80·443만)"; else bad "바깥에 열린 TCP" "$pub — 뜻밖의 포트: $extra"; fi
+if [ -z "$extra" ]; then ok "바깥에 열린 TCP" "${pub:-없음} (22·80·443만)"; else
+  who=""
+  for p in $extra; do who="$who $p=$(ss -H -ltnp "sport = :$p" 2>/dev/null | grep -oE 'users:\(\("[^"]+' | head -1 | sed 's/users:(("//')"; done
+  bad "바깥에 열린 TCP" "$pub — 뜻밖의 포트:$who (GCP 방화벽이 막고 있어도 VM에서 끈다)"
+fi
 if [ "$loc8791" = 1 ]; then ok "중계 8791" "127.0.0.1 에만 (Caddy 뒤)"; else bad "중계 8791" "127.0.0.1:8791 이 아님 (ss -ltn 확인)"; fi
 if [ "$admin" = 0 ]; then ok "Caddy 관리 포트" "꺼짐 (admin off)"; else bad "Caddy 관리 포트" "2019 열림"; fi
 
@@ -91,7 +95,11 @@ jsize=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMG]' | head -1)
 info "journald 크기" "${jsize:-?} (systemd 기본 한도: 디스크 10%)"
 
 echo; echo "== 보안 업데이트·SSH"
-if systemctl is-enabled --quiet unattended-upgrades 2>/dev/null && apt-config dump 2>/dev/null | grep -q 'APT::Periodic::Unattended-Upgrade "1"'; then ok "자동 보안 업데이트" "켜짐"; else bad "자동 보안 업데이트" "꺼짐 (install.sh 다시)"; fi
+uu=""; ul=""
+eval "$(apt-config shell uu APT::Periodic::Unattended-Upgrade ul APT::Periodic::Update-Package-Lists 2>/dev/null)"
+timer=$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)
+if [ "$uu" = 1 ] && [ "$ul" = 1 ] && [ "$timer" = active ] && command -v unattended-upgrade >/dev/null; then ok "자동 보안 업데이트" "켜짐 (apt-daily-upgrade.timer, Unattended-Upgrade=1)"
+else bad "자동 보안 업데이트" "Unattended-Upgrade=${uu:-없음}, Update-Package-Lists=${ul:-없음}, timer=${timer:-?} (install.sh 다시)"; fi
 last=$(ls -t /var/log/unattended-upgrades/unattended-upgrades.log* 2>/dev/null | head -1)
 [ -n "$last" ] && info "마지막 자동 업데이트" "$(grep -oE '^[0-9-]+ [0-9:]+' "$last" | tail -1)"
 up=$(apt list --upgradable 2>/dev/null | grep -c -- '-security' || true)
