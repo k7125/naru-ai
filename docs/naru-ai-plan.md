@@ -170,7 +170,7 @@
 
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
-| 11/24 (화) | R3-0: 준비 — 나노클로 Slack 어댑터 확인(API 주소·인스턴스·`--instance`), docs/relay.md, 계획 표, decisions 9·10장, 공용 앱 매니페스트 / 맥 확인 5가지(slack.ts 인스턴스, 어댑터 버전, instance 칸, gcloud·Compute API, 회사망 sslip.io) | Claude Code + 직접 | 🔶 (문서 완료, 맥 확인 남음) |
+| 11/24 (화) | R3-0: 준비 — 나노클로 Slack 어댑터 확인(API 주소·인스턴스·`--instance`), docs/relay.md, 계획 표, decisions 9·10장, 공용 앱 매니페스트 / 맥 확인 5가지(slack.ts 인스턴스, 어댑터 버전, instance 칸, gcloud·Compute API, 회사망 sslip.io) | Claude Code + 직접 | ✅ (맥 확인 5가지 통과 — naru-ai에 결제 계정이 없어 연결 후 Compute API 켬, 회사망 sslip.io 닿음) |
 | 11/25 (수) | R3-1: `relay/` 코드 — Slack Socket 중계, PC WebSocket(ticket·hello·ping), Web API 허용 목록·대화방 검사, 연결 코드·토큰 해시 저장, 설치·꺼짐 안내, 파일 업로드·내려받기 / 가짜 Slack·가짜 PC 시험 | Claude Code |  |
 | 11/26 (목) | R3-2: PC 쪽 — 나노클로 `slack.ts` 패치(집 맥 빌드·시험 → naru-nanoclaw push → versions.json), `naru.ts relay pair/status/unpair`, profile `relayUrl`·`relayDmPlatformId`, doctor "공용 봇" 줄, setup·doctor DM 찾기를 기본 인스턴스만 | Claude Code + 직접 |  |
 | 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code |  |

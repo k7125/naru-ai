@@ -195,6 +195,18 @@ naru-exec처럼 TypeScript, Node 22가 `.ts`를 바로 실행(빌드 없음). �
 
 아무것도 바꾸지 않는 확인만이다. 결과를 알려 주면 R3-1·R3-2에 반영한다.
 
+### 결과 (11/24)
+
+| 확인 | 결과 |
+|---|---|
+| 1. slack.ts 인스턴스 기능 | ✅ 집 맥 `createSlackBridge`(168줄)·`SLACK_INSTANCES` 반복(243줄) 있음, `SLACK_API_URL` 없음 → 위 패치 그대로 |
+| 2. 어댑터 버전 | ✅ `@chat-adapter/slack` 4.41.1, `SLACK_API_URL` 1곳 |
+| 3. instance 칸 | ✅ 나루 DM `slack:D0CGZL9TWLS` = instance `slack`·strict. 다른 DM 2개·채널 1개는 거절됨(denied_at) |
+| 4. gcloud·Compute API | ✅ gcloud 설치(SDK 594.0.1), 프로젝트 naru-ai. 처음에는 **naru-ai에 결제 계정이 연결돼 있지 않아** `services enable`이 `UREQ_PROJECT_BILLING_NOT_FOUND`로 실패 → 열린 결제 계정(My Billing Account)을 `gcloud billing projects link`로 연결한 뒤 compute.googleapis.com 켬. 닫힌 결제 계정(내 결제 계정, OPEN False)이 하나 더 있음 |
+| 5. 회사망 sslip.io | ✅ 회사 맥 `https://sslip.io` → 301(닿음, 리디렉트), `1-2-3-4.sslip.io` → 1.2.3.4 → 도메인 안 사도 됨 |
+
+- 무료 VM도 결제 계정 연결이 필요하다(무료 등급 안이면 청구 없음). 예산 알림($5, 50%·100%)을 naru-ai에 건다
+
 ### 1. 집 맥 나노클로가 Slack 인스턴스 기능을 가졌는지
 
 ```bash
