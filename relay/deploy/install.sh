@@ -102,7 +102,8 @@ rm -rf "$APP_DIR.old"
 mv "$APP_DIR.new" "$APP_DIR"
 
 # ---------- systemd·Caddy ----------
-say "systemd 유닛, Caddyfile"
+say "systemd 유닛, Caddyfile, naru-relay-switch"
+install -m 755 -o root -g root "$APP_DIR/deploy/switch.sh" /usr/local/sbin/naru-relay-switch
 install -m 644 "$APP_DIR/deploy/naru-relay.service" /etc/systemd/system/naru-relay.service
 sed "s/__HOST__/$HOST/" "$APP_DIR/deploy/Caddyfile.template" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null

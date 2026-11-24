@@ -8,6 +8,7 @@
 //   연결이 안 됐으면 기본 DM 연결과 같은 설정으로 만드는 ncl 명령을 보여 준다 (접근 설정은 사람이 직접)
 // node scripts/naru.ts relay notify [personal|shared] [--dry-run] [--yes] [--no-snapshot]
 //   나루가 먼저 보내는 알림(브리핑·충돌 알림·10분 전·오류)을 받을 봇을 고른다 (R3-5, notify-via.ts)
+// node scripts/naru.ts relay test-pc <코드> [--name …]   시험용 PC (나루 없이 정해진 문구로만 대답, R3-4, relay-test-pc.ts)
 // node scripts/naru.ts relay audit      공용 봇 중계 보안 점검 (막혀야 하는 요청을 보내 봄, R3-6, relay-audit.ts)
 // node scripts/naru.ts relay unpair
 //   해제 순서를 보여 준다 (공용 봇 DM에 `연결 해제` → 나노클로 .env의 *_RELAY 줄 지우기 → 재시작)
@@ -292,6 +293,22 @@ export async function relayMain(repoRoot: string, args: string[], run: Runner = 
     console.log(s.text);
     if (s.failed) process.exitCode = 1;
     return;
+  }
+  if (sub === 'test-pc') {
+    const { testPcMain } = await import('./relay-test-pc.ts');
+    let url = readProfileSync().relayUrl;
+    let name = 'test-pc';
+    let code: string | undefined;
+    for (let i = 0; i < rest.length; i++) {
+      const a = rest[i]!;
+      if (a === '--url') url = rest[++i];
+      else if (a === '--name') name = rest[++i] ?? '';
+      else if (!a.startsWith('--') && !code) code = a;
+      else throw new UsageError(`알 수 없는 인자: ${a}`);
+    }
+    if (!code) throw new UsageError('사용법: node scripts/naru.ts relay test-pc <연결 코드> [--url https://…] [--name test-pc]');
+    if (!url) throw new UsageError('중계 주소가 없습니다 — --url https://… 또는 profile relayUrl');
+    return testPcMain(normalizeRelayUrl(url), code, name);
   }
   if (sub === 'audit') {
     const { auditRelay, auditSummary, relayTokensFromEnv } = await import('./relay-audit.ts');

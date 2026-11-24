@@ -11,6 +11,8 @@ Type=simple
 User=naru-relay
 Group=naru-relay
 EnvironmentFile=/etc/naru-relay/relay.env
+# 지금 쓰는 워크스페이스 묶음 (naru-relay-switch, 토큰·RELAY_DATA_DIR 을 덮어씀). 없으면 relay.env 만
+EnvironmentFile=-/etc/naru-relay/active.env
 WorkingDirectory=/opt/naru-relay
 ExecStart=/usr/local/bin/node src/main.ts
 Restart=always

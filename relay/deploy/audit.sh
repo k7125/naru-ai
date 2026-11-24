@@ -58,15 +58,25 @@ chk() { # 경로 기대(소유자:그룹 권한)
 chk "$ENVF" "root:root 600"
 chk "/etc/naru-relay" "root:root 700"
 chk "$DATA" "naru-relay:naru-relay 700"
-if [ -f "$DATA/users.json" ]; then chk "$DATA/users.json" "naru-relay:naru-relay 600"; else info "$DATA/users.json" "없음 (연결한 사람 0)"; fi
+USERS=()
+[ -f "$DATA/users.json" ] && USERS+=("$DATA/users.json")
+for f in "$DATA"/workspaces/*/users.json; do [ -f "$f" ] && USERS+=("$f"); done
+if [ -L /etc/naru-relay/active.env ]; then
+  ok "워크스페이스 묶음" "지금 $(basename "$(readlink /etc/naru-relay/active.env)" .env) (naru-relay-switch)"
+  chk "/etc/naru-relay/workspaces" "root:root 700"
+  for f in /etc/naru-relay/workspaces/*.env; do [ -f "$f" ] && chk "$f" "root:root 600"; done
+  for d in "$DATA"/workspaces/*/; do [ -d "$d" ] && chk "${d%/}" "naru-relay:naru-relay 700"; done
+fi
+if [ "${#USERS[@]}" = 0 ]; then info "users.json" "없음 (연결한 사람 0)"; fi
+for f in "${USERS[@]}"; do chk "$f" "naru-relay:naru-relay 600"; done
 if runuser -u naru-relay -- test -w "$APP/src/main.ts" 2>/dev/null; then bad "코드 쓰기" "naru-relay 가 $APP 를 고칠 수 있음"; else ok "코드 쓰기" "naru-relay 는 $APP 읽기만"; fi
-if runuser -u naru-relay -- test -r "$ENVF" 2>/dev/null; then bad "비밀값 읽기" "naru-relay 가 relay.env 를 직접 읽을 수 있음"; else ok "비밀값 읽기" "relay.env 는 root만 (systemd가 넘김)"; fi
+if runuser -u naru-relay -- test -r "$ENVF" 2>/dev/null || runuser -u naru-relay -- test -r /etc/naru-relay/active.env 2>/dev/null; then bad "비밀값 읽기" "naru-relay 가 토큰 파일을 직접 읽을 수 있음"; else ok "비밀값 읽기" "토큰 파일은 root만 (systemd가 넘김)"; fi
 
 echo; echo "== 비밀값·내용이 남지 않는지"
-if [ -f "$DATA/users.json" ]; then
-  n=$(grep -cE 'xox[abp]-|xapp-' "$DATA/users.json" || true)
-  if [ "$n" = 0 ]; then ok "연결 기록 토큰" "원문 없음 (해시만)"; else bad "연결 기록 토큰" "토큰 원문 모양 ${n}줄"; fi
-fi
+for f in "${USERS[@]}"; do
+  n=$(grep -cE 'xox[abp]-|xapp-' "$f" || true)
+  if [ "$n" = 0 ]; then ok "연결 기록 토큰" "원문 없음 (해시만) — ${f#"$DATA"/}"; else bad "연결 기록 토큰" "${f}: 토큰 원문 모양 ${n}줄"; fi
+done
 jr=$(journalctl -u naru-relay --no-pager -o cat 2>/dev/null)
 lines=$(printf '%s\n' "$jr" | grep -c . || true)
 n=$(printf '%s\n' "$jr" | grep -cE 'xox[abp]-[A-Za-z0-9]|xapp-[A-Za-z0-9]' || true)
