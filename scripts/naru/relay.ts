@@ -8,6 +8,7 @@
 //   연결이 안 됐으면 기본 DM 연결과 같은 설정으로 만드는 ncl 명령을 보여 준다 (접근 설정은 사람이 직접)
 // node scripts/naru.ts relay notify [personal|shared] [--dry-run] [--yes] [--no-snapshot]
 //   나루가 먼저 보내는 알림(브리핑·충돌 알림·10분 전·오류)을 받을 봇을 고른다 (R3-5, notify-via.ts)
+// node scripts/naru.ts relay audit      공용 봇 중계 보안 점검 (막혀야 하는 요청을 보내 봄, R3-6, relay-audit.ts)
 // node scripts/naru.ts relay unpair
 //   해제 순서를 보여 준다 (공용 봇 DM에 `연결 해제` → 나노클로 .env의 *_RELAY 줄 지우기 → 재시작)
 
@@ -290,6 +291,21 @@ export async function relayMain(repoRoot: string, args: string[], run: Runner = 
     const s = summarize(await relayChecks(repoRoot, run));
     console.log(s.text);
     if (s.failed) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'audit') {
+    const { auditRelay, auditSummary, relayTokensFromEnv } = await import('./relay-audit.ts');
+    const prof = readProfileSync();
+    if (!prof.relayUrl) throw new UsageError('profile 에 relayUrl 이 없습니다 — node scripts/naru.ts profile set relayUrl https://…');
+    const cfg = await loadBriefingConfig(repoRoot);
+    let envText = '';
+    try { envText = await readFile(path.join(expandHome(cfg.nanoclawDir), '.env'), 'utf8'); } catch { envText = ''; }
+    const tokens = relayTokensFromEnv(envText);
+    envText = '';
+    console.log(`공용 봇 중계 점검: ${prof.relayUrl} (막혀야 하는 요청만 보냄, 토큰은 출력하지 않음)\n`);
+    const checks = await auditRelay(prof.relayUrl, tokens, { ownDm: prof.relayDmPlatformId?.replace(/^slack:/, '') });
+    console.log(auditSummary(checks));
+    if (checks.some((c) => c.level === 'fail')) process.exitCode = 1;
     return;
   }
   if (sub === 'notify') {

@@ -97,7 +97,7 @@ Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나�
 - 워크스페이스(team id) 하나로 고정. 다른 워크스페이스·봇이 보낸 이벤트는 주인 찾기 없이 버린다
 - **로그에 내용 금지**: 시각, 사용자 ID, 메서드, 결과 코드, 바이트 수만
 - 중계는 메시지가 지나가는 곳이라 Slack만큼 믿을 수 있어야 한다 → 전사 단계는 회사 서버·회사 관리 계정으로
-- VM: 열린 포트는 80·443만(Caddy), SSH는 `gcloud compute ssh`(구글 계정 인증), 자동 보안 업데이트(unattended-upgrades), Node 22 버전 고정, 실행 의존성은 `ws` 하나(정확한 버전)
+- VM: 열린 포트는 80·443만(Caddy), SSH는 IAP 터널로만(`gcloud compute ssh --tunnel-through-iap`, 구글 계정 인증, 22번은 인터넷에 열지 않음), 자동 보안 업데이트(unattended-upgrades), Node 22 버전 고정, 실행 의존성은 `ws` 하나(정확한 버전)
 - 중계 프로세스는 전용 사용자·systemd 보호 옵션(`ProtectSystem=strict`, `NoNewPrivileges` 등), 127.0.0.1에만 바인딩하고 Caddy가 앞에서 받는다
 - 연결 코드는 DM에서만 발급, 8자(혼동 문자 I·L·O·0·1을 뺀 31자), 10분, 한 번, 새로 받으면 이전 코드 무효. `/pair`는 IP마다 10분에 10번 틀리면 429 (코드를 받는 곳이 PC라 "같은 사람"을 알 수 없어 IP로 셈, 11/24 R3-1)
 - 설치·꺼짐 안내 문구는 고정 문구(사용자 입력을 넣지 않음)
@@ -406,15 +406,27 @@ gcloud compute instances describe naru-relay --format='get(networkInterfaces[0].
 
 예상 결과: `Creating firewall...done.` 그리고 외부 IP 한 줄(예: `34.82.10.20`) → **중계 주소는 `https://34-82-10-20.sslip.io`** (점을 대시로)
 
-- SSH(22)는 프로젝트 기본 규칙(`default-allow-ssh`)으로 열려 있고 `gcloud compute ssh`(구글 계정 + 키)로만 들어간다. 더 좁히는 것은 R3-6 보안 점검에서
+SSH(22)는 처음부터 **구글 IAP 터널로만** 연다 (R3-6 결정: 인터넷 전체에서 22번에 닿지 않게). 프로젝트 기본 규칙 `default-allow-ssh`(22, 전 세계)·`default-allow-rdp`(3389)는 지운다:
+
+```bash
+gcloud services enable iap.googleapis.com
+gcloud compute firewall-rules create naru-relay-ssh-iap \
+  --network=default --direction=INGRESS --action=ALLOW \
+  --rules=tcp:22 --target-tags=naru-relay --source-ranges=35.235.240.0/20
+gcloud compute firewall-rules delete default-allow-ssh default-allow-rdp --quiet
+```
+
+- `35.235.240.0/20`은 구글 IAP가 VM에 들어올 때 쓰는 주소대. 콘솔의 브라우저 **SSH** 버튼도 이 길로 들어간다
+- 이후 `gcloud compute ssh`·`scp`에는 늘 `--tunnel-through-iap`를 붙인다 (이 문서의 명령은 모두 붙어 있음)
+- 이미 R3-3을 지난 VM(11/24 집 맥)은 R3-6 4번에서 같은 일을 한다
 
 ### 5. 중계 코드 올리기·설치
 
 ```bash
 cd ~/naru-ai
 git archive -o /tmp/naru-relay.tgz HEAD relay
-gcloud compute scp /tmp/naru-relay.tgz naru-relay:/tmp/
-gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
+gcloud compute scp --tunnel-through-iap /tmp/naru-relay.tgz naru-relay:/tmp/
+gcloud compute ssh naru-relay --tunnel-through-iap --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
 ```
 
 - 처음 `gcloud compute scp`는 SSH 키(`~/.ssh/google_compute_engine`)를 만든다 → 암호 물으면 Enter 두 번(빈 암호) 또는 원하는 암호
@@ -444,7 +456,7 @@ curl -s https://34-82-10-20.sslip.io/healthz; echo
 ### 7. 토큰 넣기 (VM에서)
 
 ```bash
-gcloud compute ssh naru-relay
+gcloud compute ssh naru-relay --tunnel-through-iap
 sudoedit /etc/naru-relay/relay.env
 ```
 
@@ -523,7 +535,7 @@ tail -n 80 ~/nanoclaw/logs/nanoclaw.log | grep -E "socket mode connected|tripwir
 - 한 줄뿐이면: 중계 journal(아래)에 `pc_socket` 줄이 있는지, `relay status`의 중계 서버·패치 줄
 
 - `.env`만 바뀌고 코드는 그대로라 tripwire(troubleshooting 21번)는 걸리지 않는다
-- 중계 쪽 확인: `gcloud compute ssh naru-relay --command='sudo journalctl -u naru-relay -n 5 --no-pager -o cat'` → `{"kind":"pc_socket","state":"connected","user":"U0CG6C8LUD7"}`
+- 중계 쪽 확인: `gcloud compute ssh naru-relay --tunnel-through-iap --command='sudo journalctl -u naru-relay -n 5 --no-pager -o cat'` → `{"kind":"pc_socket","state":"connected","user":"U0CG6C8LUD7"}`
 
 ### 12. 공용 봇 DM 대화방을 나루에 연결
 
@@ -563,8 +575,8 @@ node scripts/naru.ts relay status
 ```bash
 cd ~/naru-ai
 node scripts/naru.ts doctor --mcp
-gcloud compute ssh naru-relay --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -o '\"method\":\"[a-zA-Z.]*\"' | sort | uniq -c"
-gcloud compute ssh naru-relay --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -c naru_relay_"
+gcloud compute ssh naru-relay --tunnel-through-iap --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -o '\"method\":\"[a-zA-Z.]*\"' | sort | uniq -c"
+gcloud compute ssh naru-relay --tunnel-through-iap --command="sudo journalctl -u naru-relay --since '30 min ago' --no-pager -o cat | grep -c naru_relay_"
 ```
 
 예상 결과: doctor 전부 ✅(공용 봇 줄 포함), 메서드 목록은 `auth.test`·`chat.postMessage`·`users.info`·`chat.update`·`files.getUploadURLExternal`·`files.completeUploadExternal`·`apps.connections.open` 정도, 마지막 줄 `0`(거부된 요청 없음)
@@ -578,8 +590,8 @@ gcloud compute ssh naru-relay --command="sudo journalctl -u naru-relay --since '
 ```bash
 cd ~/naru-ai && node scripts/naru.ts update
 git archive -o /tmp/naru-relay.tgz HEAD relay
-gcloud compute scp /tmp/naru-relay.tgz naru-relay:/tmp/
-gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
+gcloud compute scp --tunnel-through-iap /tmp/naru-relay.tgz naru-relay:/tmp/
+gcloud compute ssh naru-relay --tunnel-through-iap --command='tar -xzf /tmp/naru-relay.tgz -C /tmp relay/deploy/install.sh && sudo bash /tmp/relay/deploy/install.sh /tmp/naru-relay.tgz'
 ```
 
 → 코드만 바뀌고 `relay.env`·연결 기록은 그대로. PC는 잠깐 끊겼다가 스스로 다시 붙는다 (R3-1 확인)
@@ -693,6 +705,196 @@ node scripts/naru.ts doctor --mcp
 
 - n8n 자격 증명 `naru-relay-bot`은 남겨 둬도 된다 (personal이면 쓰지 않음)
 
+## R3-6: 보안 점검·되돌리기 리허설
+
+두 점검 도구 (둘 다 읽기만, 비밀값을 출력하지 않음):
+
+| 도구 | 어디서 | 보는 것 |
+|---|---|---|
+| `node scripts/naru.ts relay audit` | 맥 | 이 PC의 공용 봇 PC 토큰으로 **막혀야 하는 요청**을 중계에 보내 막히는지: 토큰 없음·가짜 토큰·Slack 토큰 모양·앱/봇 토큰 바꿔 쓰기·가짜 소켓 ticket·틀린 연결 코드, 허용 목록 밖 메서드(채널 목록·사용자 목록·채널 참여), 남의 채널·DM에 보내기·읽기·고치기·DM 열기·사용자 정보, 20MB 파일, 파일을 다른 채널에도 공유, 모르는 파일·업로드 주소, HTTPS 머리말·http→https. 막히는 요청은 Slack까지 가지 않는다(가짜 id만 씀). 연결 해제 뒤에 돌리면 "PC 토큰 폐기됨" |
+| `relay/deploy/audit.sh` | VM (맥에서 ssh로 넘김) | 서비스가 root 아닌 naru-relay로 도는지, 바깥에 열린 TCP가 22·80·443뿐인지, 8791은 127.0.0.1만·Caddy 관리 포트 꺼짐, 비밀값·연결 기록·데이터 폴더 권한, naru-relay가 코드를 못 고치고 relay.env를 못 읽는지, 연결 기록·로그에 토큰 원문·메시지 본문 칸이 없는지, Caddy 접근 로그 없음, 자동 보안 업데이트·밀린 업데이트·재부팅 필요, SSH 암호·root 로그인 |
+
+`relay audit`의 통합 시험(`relay/test/audit.test.ts`)이 진짜 중계 코드에 대고 같은 점검을 돌려 "모두 막힘 + Slack에 간 요청은 auth.test뿐 + 연결 해제 뒤 폐기"를 확인한다.
+
+### 1. 받기
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts update
+```
+
+예상 결과: scripts·relay·문서만 바뀜, doctor ✅
+
+### 2. PC 쪽 점검
+
+```bash
+node scripts/naru.ts relay audit
+```
+
+예상 결과 (25줄쯤, 끝줄이 중요):
+
+```
+공용 봇 중계 점검: https://136-67-90-26.sslip.io (막혀야 하는 요청만 보냄, 토큰은 출력하지 않음)
+
+✅ 중계 응답          healthz ok, Slack 소켓 연결됨 (인증서 정상)
+✅ HTTPS 머리말        HSTS 있음, Server 숨김
+✅ http → https       HTTP 308 → https
+✅ 토큰 없이 API       거부됨 (invalid_auth)
+…
+✅ PC 토큰            살아 있음 (auth.test ok)
+✅ 남의 DM에 보내기    거부됨 (naru_relay_channel_not_allowed)
+…
+✅ 모르는 업로드 주소   404
+
+✅ 모두 막힘 (중계 점검 통과)
+```
+
+- ❌가 하나라도 있으면 그 줄을 보여 주기 (특히 "통과됨 — 막혀야 하는 요청")
+- ⚠️ `기대 …, 실제 …`는 막히긴 했는데 다른 이유일 수 있음 → 그 줄을 보여 주기
+
+### 3. VM 쪽 점검 (지금은 아직 22번이 열려 있으니 IAP 없이도 됨 — 4번 뒤에 한 번 더)
+
+```bash
+cd ~/naru-ai
+gcloud compute ssh naru-relay --command='sudo bash -s' < relay/deploy/audit.sh
+```
+
+예상 결과: `== 서비스`·`== 열린 포트`·`== 파일 권한`·`== 비밀값·내용이 남지 않는지`·`== 보안 업데이트·SSH`·`== 버전` 아래 ✅ 줄들, 끝에 `✅ VM 점검 통과` 또는 `⚠️ 실패 없음, 확인할 것 N개`
+
+- `⚠️ 밀린 보안 업데이트 N개` → 하루 안에 자동 적용됨. 바로 하려면 `gcloud compute ssh naru-relay --command='sudo unattended-upgrade -v'`
+- `⚠️ 재부팅 필요` → `gcloud compute ssh naru-relay --command='sudo reboot'` (IP 그대로, 중계·Caddy 자동 시작, PC는 다시 붙음). **stop/start는 하지 않는다**
+- ❌ 줄은 그대로 보여 주기
+- (4번을 마친 뒤에는 이 명령들에도 `--tunnel-through-iap`를 붙인다)
+
+### 4. SSH를 IAP 터널로만 (인터넷 전체에 열린 22·3389 닫기)
+
+지금 프로젝트 기본 규칙 `default-allow-ssh`가 22번을 **전 세계**에, `default-allow-rdp`가 3389번을 열어 두고 있다 (3389는 이 VM에서 듣는 것이 없지만 규칙은 남아 있음). 구글 IAP 주소대에서만 22번을 받게 바꾼다.
+
+**4-1. 지금 규칙·VM 보기**
+
+```bash
+gcloud compute instances list --format='table(name,zone.basename(),status)'
+gcloud compute firewall-rules list --format='table(name,sourceRanges.list():label=SRC,allowed[].map().firewall_rule().list():label=ALLOW,targetTags.list():label=TAGS)'
+```
+
+예상 결과: VM은 `naru-relay` 하나. 규칙은 `default-allow-icmp`·`default-allow-internal`·`default-allow-rdp`(0.0.0.0/0 tcp:3389)·`default-allow-ssh`(0.0.0.0/0 tcp:22)·`naru-relay-web`(tcp:80,tcp:443, naru-relay)
+
+- VM이 둘 이상이면 멈추고 알려 주기 (기본 규칙은 프로젝트의 모든 VM에 걸림)
+
+**4-2. IAP 켜고 IAP 주소대만 22번 허용**
+
+```bash
+gcloud services enable iap.googleapis.com
+gcloud compute firewall-rules create naru-relay-ssh-iap \
+  --network=default --direction=INGRESS --action=ALLOW \
+  --rules=tcp:22 --target-tags=naru-relay --source-ranges=35.235.240.0/20
+```
+
+예상 결과: `Operation "operations/…" finished successfully.`, `Creating firewall...done.`
+
+**4-3. IAP로 들어가지는지 먼저 확인** (닫기 전에)
+
+```bash
+gcloud compute ssh naru-relay --tunnel-through-iap --command='echo iap-ok'
+```
+
+예상 결과: `iap-ok` (처음엔 수십 초, `consider installing NumPy` 경고는 무시)
+
+- `failed to connect to backend` / `4033 'not authorized'` → 4-2 규칙 이름·태그 확인, 1분 뒤 다시. **4-4로 넘어가지 않는다**
+
+**4-4. 전 세계에 열린 규칙 지우기**
+
+```bash
+gcloud compute firewall-rules delete default-allow-ssh default-allow-rdp --quiet
+nc -vz -G 5 136.67.90.26 22
+gcloud compute ssh naru-relay --tunnel-through-iap --command='echo still-ok'
+```
+
+예상 결과: `Deleted …default-allow-ssh`, `Deleted …default-allow-rdp`, `nc: connectx to 136.67.90.26 port 22 (tcp) failed: Operation timed out` (인터넷에서 22번에 안 닿음 = 정상), `still-ok`
+
+- 이제부터 ssh·scp는 늘 `--tunnel-through-iap` (이 문서의 명령은 모두 붙어 있음). 콘솔 **SSH** 버튼도 그대로 된다
+- 회사망에서 IAP가 인증서 오류로 안 되면: `gcloud config set core/custom_ca_certs_file ~/.naru/corp-ca.pem` (회사 맥 corp-ca 단계에서 만든 파일)
+- 되돌리기(문제가 생기면): `gcloud compute firewall-rules create default-allow-ssh --network=default --allow=tcp:22 --source-ranges=0.0.0.0/0`
+
+**4-5. VM 점검 한 번 더 (IAP로)**
+
+```bash
+gcloud compute ssh naru-relay --tunnel-through-iap --command='sudo bash -s' < relay/deploy/audit.sh
+```
+
+### 5. 토큰 폐기·되돌리기 리허설 (공용 봇 빼기 → 다시 붙이기)
+
+공용 봇 연결을 끊었을 때 PC 토큰이 바로 무효가 되는지, 공용 봇을 빼도 개인봇은 그대로인지(① 개인봇만 구성), 다시 붙이면 원래대로 되는지 본다.
+
+**5-1. 연결 해제** — 공용 봇 DM에 `연결 해제`
+
+예상 결과: "연결을 해제했어요. 다시 연결하려면 `연결`이라고 보내 주세요."
+
+**5-2. 토큰이 폐기됐는지**
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts relay audit
+```
+
+예상 결과: `ℹ️ PC 토큰 폐기됨 (invalid_auth) — 연결 해제 뒤라면 정상…`, `✅ 폐기된 앱 토큰으로 소켓 주소 거부됨 (invalid_auth)`, 끝줄 ✅
+
+그리고 공용 봇 DM에 `안녕` → 공용 봇이 "연결된 PC 나루가 없어요…" 안내 (1시간에 한 번), **개인봇(나루) DM**에 `오늘 일정 알려줘` → 그대로 대답
+
+**5-3. 나노클로에서 공용 봇 빼기 (① 개인봇만)**
+
+```bash
+cp ~/nanoclaw/.env ~/nanoclaw/.env.before-r36
+sed -i '' -e '/^SLACK_INSTANCES=relay$/d' -e '/^SLACK_[A-Z_]*_RELAY=/d' -e '/^# 나루 공용 봇 (/d' ~/nanoclaw/.env
+grep -c 'RELAY' ~/nanoclaw/.env
+launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')
+sleep 15
+launchctl list | grep nanoclaw
+```
+
+예상 결과: `0`, `<pid>  0  com.nanoclaw-v2-…` → 개인봇 DM에 `오늘 일정 알려줘` → 대답
+
+- `.env.before-r36`은 되돌릴 때 쓰는 사본 (내용은 열지 않는다). 리허설이 끝나면 `rm ~/nanoclaw/.env.before-r36`
+- 이때 `relay status`·`doctor`의 공용 봇 줄은 ❌가 정상 (빼 놓았으므로)
+
+**5-4. 다시 붙이기** — R3-3 9~11번과 같다
+
+1. 공용 봇 DM에 `연결` → 코드
+2. `node scripts/naru.ts relay pair <코드> --name home-mac`
+3. `{ echo; cat ~/.naru/relay.env; } >> ~/nanoclaw/.env && rm ~/.naru/relay.env` → 나노클로 재시작(5-3의 kickstart 두 줄)
+4. `node scripts/naru.ts relay status` → `✅ 모두 정상` (같은 사람·같은 봇이라 DM 대화방·연결은 그대로 남아 있어 12번은 필요 없음)
+5. 공용 봇 DM에 `안녕` → 나루가 대답
+
+**5-5. n8n 자격 증명을 새 PC 토큰으로** (다시 연결하면 토큰이 바뀜. 지금 personal이라 당장 쓰지는 않지만 맞춰 둠)
+
+```bash
+grep '^SLACK_BOT_TOKEN_RELAY=' ~/nanoclaw/.env | cut -d= -f2- | tr -d '\n' | pbcopy
+```
+
+→ n8n → **Credentials** → `naru-relay-bot` → Bearer Token 칸을 지우고 ⌘V → **Save**
+
+**5-6. 마무리 확인**
+
+```bash
+node scripts/naru.ts relay audit
+node scripts/naru.ts doctor --mcp
+rm ~/nanoclaw/.env.before-r36
+```
+
+예상 결과: `✅ PC 토큰 살아 있음`, `✅ 모두 막힘`, doctor 전부 ✅ (알림 받을 봇 personal)
+
+### R3-6 점검표 (결과를 여기에 기록)
+
+| # | 항목 | 기준 | 결과 |
+|---|---|---|---|
+| S1 | 허용 목록 밖 메서드 | `relay audit` 3줄 `naru_relay_method_not_allowed` |  |
+| S2 | 남의 채널·DM | 보내기·읽기·고치기·DM 열기·사용자 정보·파일 공유 모두 거부 |  |
+| S3 | 토큰 | 없음·가짜·Slack 모양·앱/봇 바꿔 쓰기·가짜 ticket 거부, 연결 해제 → PC 토큰 폐기 |  |
+| S4 | 로그·저장 | VM 점검: 토큰 원문 0, 본문 칸 없음, 접근 로그 없음, users.json 해시만 |  |
+| S5 | VM | naru-relay(root 아님)·코드 읽기만·relay.env root 600, 바깥 TCP 22·80·443, 자동 보안 업데이트 |  |
+| S6 | SSH | 22번은 IAP 주소대만 (`nc` 시간 초과), RDP 규칙 없음 |  |
+| S7 | 되돌리기 | 공용 봇 빼도 개인봇 정상, 다시 붙이면 relay status ✅ |  |
+
 ## R3-7: 회사 워크스페이스로 옮기기 (회사에서)
 
 11/24 결정: 지금은 naru-dev에 **임시** 공용 봇을 만들어 중계를 시험하고(R3-3~R3-6), 회사에 가서 회사 Slack에 진짜 공용 봇을 만든 뒤 **같은 VM·같은 주소**에 다시 연결한다. 코드는 바꿀 것이 없다 — 중계는 워크스페이스를 토큰(`auth.test`)으로 정하고, PC는 연결 코드로 다시 등록하면 된다.
@@ -710,7 +912,7 @@ node scripts/naru.ts doctor --mcp
 **2. VM: 토큰 바꾸고 연결 기록 비우기**
 
 ```bash
-gcloud compute ssh naru-relay
+gcloud compute ssh naru-relay --tunnel-through-iap
 sudo systemctl stop naru-relay
 sudo mv /var/lib/naru-relay/users.json /var/lib/naru-relay/users.naru-dev.json
 sudoedit /etc/naru-relay/relay.env

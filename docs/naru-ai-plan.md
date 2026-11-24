@@ -178,7 +178,7 @@
 | 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code | ✅ |
 | 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
 | 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 | 🔶 (11/24 코드·시험, 집 맥 shared로 브리핑·충돌 카드·10분 전 알림 모두 공용 봇 DM 확인 → personal 되돌림 ✅. 회사 맥 shared는 R3-4 뒤) |
-| 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code |  |
+| 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), SSH IAP만, 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code | 🔶 (11/24 점검 도구 relay audit·audit.sh·절차 완료, 맥 점검 S1~S7 남음) |
 | 회사 출근일 | R3-7: 회사 Slack에 진짜 공용 앱(관리자 승인·정책 확인) → VM 토큰 교체·연결 기록 비우기 → 시연 PC 다시 연결·회사 Slack 내 ID owner → 공용 봇 DM으로 시연 | 직접 + Claude Code |  |
 
 ---
