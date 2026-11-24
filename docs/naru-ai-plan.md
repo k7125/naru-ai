@@ -167,6 +167,7 @@
 - 절차·설계: [docs/relay.md](relay.md)
 - 11/24 결정: 중계는 **GCE e2-micro 무료 VM**(us-west1, Caddy + sslip.io, Cloud Run은 상시 1 vCPU ≈ 월 $45라 기각), 중계가 **Slack API·Socket Mode를 흉내**(나노클로 Slack 어댑터의 API 주소 설정 이용), PC는 **기존 앱 옆에 `slack-relay` 인스턴스 추가**(`slack.ts` 몇 줄 패치), 본인 확인은 **DM 연결 코드**, 시험은 **집 맥 + 회사 맥**
 - 11/24 결정: **개인봇·공용 봇 혼용 가능** — 대화는 양쪽 다, 나루가 먼저 보내는 알림은 PC별 설정 `notifyVia`(personal/shared)로 한쪽. 회사 정책에 따라 개인봇만·공용 봇만·혼용 중 고를 수 있음을 보여 준다 (decisions 9장 메신저)
+- 11/24 결정: naru-dev의 공용 봇은 **시험용 임시**. 회사에 가서 회사 Slack에 진짜 공용 봇을 만들고 같은 중계 VM에 다시 연결해 내 계정으로 시연한다 (R3-7, docs/relay.md)
 - 12/1(화)부터 미뤄 둔 11/28~30 작업(연속 테스트·대본·영상)으로 돌아간다 (11/22 결정 그대로)
 
 | 날짜 | 할 일 | 누가 | 상태 |
@@ -178,6 +179,7 @@
 | 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
 | 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 |  |
 | 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code |  |
+| 회사 출근일 | R3-7: 회사 Slack에 진짜 공용 앱(관리자 승인·정책 확인) → VM 토큰 교체·연결 기록 비우기 → 시연 PC 다시 연결·회사 Slack 내 ID owner → 공용 봇 DM으로 시연 | 직접 + Claude Code |  |
 
 ---
 
