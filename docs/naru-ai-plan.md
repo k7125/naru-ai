@@ -180,7 +180,7 @@
 | 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
 | 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 | 🔶 (11/24 코드·시험, 집 맥 shared로 브리핑·충돌 카드·10분 전 알림 모두 공용 봇 DM 확인 → personal 되돌림 ✅. 회사 맥 shared는 R3-4 뒤) |
 | 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), SSH IAP만, 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code | ✅ (11/24 relay audit·VM audit.sh 통과, LLMNR 5355 끔, SSH IAP만, 연결 해제 → 공용 봇 빼기 → 다시 붙이기 리허설 성공) |
-| 11/25~ (집) | R3-7 준비: update·다시 배포(naru-relay-switch 설치) → `naru-relay-switch init naru-dev` → 집 맥 relay status·audit ✅ (relay.md "회사에서 하는 날" A) | 직접 |  |
+| 11/24 (집) | R3-7 준비: update·다시 배포(naru-relay-switch 설치) → `naru-relay-switch init naru-dev` → 집 맥 relay status·audit ✅ (relay.md "회사에서 하는 날" A) | 직접 | ✅ (11/24 A-1~A-4 모두 통과, 지금 묶음 naru-dev) |
 | 회사 출근일 | 회사에서 하는 날 (relay.md B): 회사 Slack 공용 앱 → 콘솔 SSH `naru-relay-switch add corp`·`use corp` → 회사 맥 나노클로 패치·relay pair·owner(회사 Slack ID) → 대화 확인 → R3-5 shared → R3-4 동료(설치 없이 `relay test-pc`로 두 사람 라우팅·설치/꺼짐 안내) | 직접 + Claude Code |  |
 
 ---

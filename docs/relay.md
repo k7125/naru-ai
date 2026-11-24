@@ -907,7 +907,7 @@ rm ~/nanoclaw/.env.before-r36
 |---|---|
 | 지금 쓰는 묶음(naru-dev ↔ corp), 회사 맥의 공용 봇 연결(회사 Slack 계정), 회사 Slack에서의 내 사용자 ID | VM·중계 주소·Caddy·중계 코드, 집 맥 설정, 개인봇(naru-dev)과 시연 상태(`demo-v1`) |
 
-### A. 집에서 미리 (한 번, 10분)
+### A. 집에서 미리 (한 번, 10분) — ✅ 11/24 완료 (지금 묶음 naru-dev, 집 맥 연결 그대로)
 
 **A-1. 받기·다시 배포** (스위치 스크립트 `naru-relay-switch` 설치, systemd가 묶음 파일을 읽게)
 
