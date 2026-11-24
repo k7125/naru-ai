@@ -10,7 +10,7 @@ import { InputError, runAction } from './actions.ts';
 import { loadConfig } from './config.ts';
 import { configPathFromEnv, notifyConfigPathFromEnv } from './env.ts';
 import { buildGitEnv } from './git.ts';
-import { NotifyError, buildNclEnv, loadNotifyConfig } from './notify.ts';
+import { NotifyError, buildNclEnv, defaultRouteFile, loadNotifyConfig } from './notify.ts';
 
 const USAGE = `사용법:
   node src/cli.ts check-config             설정 검증 후 등록된 레포 출력
@@ -70,7 +70,7 @@ async function main(): Promise<number> {
     const notify = await loadNotifyConfig(notifyPath);
     const input: unknown = values.file ? JSON.parse(await readFile(path.resolve(values.file), 'utf8')) : sampleConflict();
     try {
-      const result = await runAction('notify_conflict', input, { config: EMPTY_CONFIG, gitEnv: {}, notify, nclEnv: buildNclEnv(process.env) });
+      const result = await runAction('notify_conflict', input, { config: EMPTY_CONFIG, gitEnv: {}, notify, nclEnv: buildNclEnv(process.env), routeFile: defaultRouteFile() });
       console.log(JSON.stringify(result, null, 2));
       return 0;
     } catch (e) {

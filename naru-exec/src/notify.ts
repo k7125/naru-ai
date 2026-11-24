@@ -123,6 +123,45 @@ export async function loadNotifyConfig(file: string, home = os.homedir()): Promi
   };
 }
 
+// ── 알림 받을 봇 (로드맵 3단계 R3-5, docs/relay.md) ──
+//
+// ~/.naru/notify-route.json 이 있으면 그 PC는 충돌 알림을 공용 봇(중계) DM으로 보낸다.
+// `node scripts/naru.ts relay notify shared|personal` 이 쓰고 지운다. 알림마다 다시 읽으므로 재시작이 필요 없다.
+// 모양: {"via":"shared","instance":"slack-relay","platformId":"slack:D…","senderId":"U…"(선택)}
+// 파일이 깨졌으면 오류(route_invalid)로 → n8n watch-conflicts 가 "전달 실패"로 Slack에 직접 알린다.
+
+export const defaultRouteFile = (home = os.homedir()) => path.join(home, '.naru', 'notify-route.json');
+
+export type NotifyVia = 'personal' | 'shared';
+
+export async function applyNotifyRoute(cfg: NotifyConfig, file: string | undefined): Promise<{ cfg: NotifyConfig; via: NotifyVia }> {
+  if (!file) return { cfg, via: 'personal' };
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { cfg, via: 'personal' };
+    throw new NotifyError('route_invalid', `알림 경로 파일을 읽을 수 없음 (${path.basename(file)})`);
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new NotifyError('route_invalid', `알림 경로 파일이 JSON이 아님 (${path.basename(file)})`);
+  }
+  const bad = (why: string) => new NotifyError('route_invalid', `알림 경로 파일 오류: ${why} — node scripts/naru.ts relay notify shared|personal 로 다시 만들기`);
+  if (!isPlainObject(raw)) throw bad('최상위는 객체');
+  for (const k of Object.keys(raw)) if (!['via', 'instance', 'platformId', 'senderId'].includes(k)) throw bad(`알 수 없는 키 ${k.slice(0, 30)}`);
+  if (raw.via !== 'shared') throw bad('via 는 shared');
+  const instance = raw.instance;
+  const platformId = raw.platformId;
+  const senderId = raw.senderId;
+  if (typeof instance !== 'string' || !/^[A-Za-z0-9:_.-]{1,60}$/.test(instance)) throw bad('instance 형식');
+  if (typeof platformId !== 'string' || !/^slack:D[A-Z0-9]{6,20}$/.test(platformId)) throw bad('platformId 는 slack:D…');
+  if (senderId !== undefined && (typeof senderId !== 'string' || !/^U[A-Z0-9]{6,20}$/.test(senderId))) throw bad('senderId 는 U…');
+  return { cfg: { ...cfg, instance, platformId, ...(senderId ? { senderId } : {}) }, via: 'shared' };
+}
+
 // ── 입력 ──
 
 export interface ConflictEvent {
@@ -265,6 +304,8 @@ export function nclArgs(cfg: NotifyConfig, text: string): string[] {
 export interface NotifyResult {
   action: 'notify_conflict';
   status: 'sent';
+  /** 알림을 보낸 봇: personal(PC별 앱) / shared(공용 봇) */
+  via: NotifyVia;
   sentAt: string;
   movable: 'changed' | 'other';
   movableEventId: string;
@@ -288,8 +329,9 @@ export function runNcl(cfg: NotifyConfig, args: string[], env: NodeJS.ProcessEnv
   });
 }
 
-export async function notifyConflict(cfg: NotifyConfig, input: unknown, env: NodeJS.ProcessEnv): Promise<NotifyResult> {
+export async function notifyConflict(base: NotifyConfig, input: unknown, env: NodeJS.ProcessEnv, routeFile?: string): Promise<NotifyResult> {
   const conflict = parseConflictInput(input);
+  const { cfg, via } = await applyNotifyRoute(base, routeFile);
   const r = await runNcl(cfg, nclArgs(cfg, buildMessage(conflict)), env);
   if (r.code === 'TIMEOUT') throw new NotifyError('ncl_timeout', `ncl 응답 시간(${cfg.timeoutMs / 1000}초) 초과`);
   if (r.code === 'ENOENT' || r.code === 'EACCES') throw new NotifyError('ncl_not_found', `ncl을 실행할 수 없음 (${r.code})`);
@@ -308,6 +350,7 @@ export async function notifyConflict(cfg: NotifyConfig, input: unknown, env: Nod
   return {
     action: 'notify_conflict',
     status: 'sent',
+    via,
     sentAt: new Date().toISOString(),
     movable: conflict.movable,
     movableEventId: movableEvent.id,

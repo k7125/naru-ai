@@ -157,7 +157,7 @@ SLACK_APP_TOKEN_RELAY=xapp-naru-…   # 중계가 발급한 PC 토큰
 | profile | ✅ `relayUrl`(https://호스트), `relayDmPlatformId`(slack:D…) |
 | doctor | ✅ profile에 `relayUrl`이 있으면 `relay status`와 같은 줄을 덧붙임 |
 | setup의 Slack DM 찾기 | ✅ 기본 인스턴스(`instance = slack`)만 봄 → 공용 봇 DM이 생겨도 "DM이 2개"로 멈추지 않음 |
-| (R3-5) 알림 받을 봇 `notifyVia` | `naru.ts relay notify personal\|shared`: 아침 브리핑 destination(공용 봇 DM 대화방 이름), naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 `shared`일 때만 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage`(n8n Slack 노드는 API 주소를 못 바꿈, update·setup이 profile대로 바꿔 가져옴) |
+| (R3-5 ✅ 코드) 알림 받을 봇 `notifyVia` | `naru.ts relay notify personal\|shared` (아래 R3-5 절): 아침 브리핑 destination(공용 봇 DM 대화방 이름), naru-exec notify_conflict `ncl messaging-groups send --instance slack-relay`(11/24 확인: `--instance` 지원), n8n notify-slack은 `shared`일 때만 Slack 노드 대신 HTTP Request → 중계 `/api/chat.postMessage`(n8n Slack 노드는 API 주소를 못 바꿈, update·setup이 profile대로 바꿔 가져옴) |
 
 ## 중계 서버 코드 (`relay/`, R3-1 — 11/24 완료)
 
@@ -584,6 +584,114 @@ gcloud compute ssh naru-relay --command='tar -xzf /tmp/naru-relay.tgz -C /tmp re
 
 → 코드만 바뀌고 `relay.env`·연결 기록은 그대로. PC는 잠깐 끊겼다가 스스로 다시 붙는다 (R3-1 확인)
 
+## R3-5: 알림 받을 봇 `notifyVia` (personal ↔ shared)
+
+대화는 개인봇·공용 봇 DM 어느 쪽에서나 된다. 나루가 **먼저** 보내는 것만 한쪽으로 모은다. `node scripts/naru.ts relay notify personal|shared` 한 명령이 세 곳을 함께 바꾸고 되돌린다 (먼저 스냅샷 `*-before-notify-<봇>`).
+
+| 알림 | personal (기본) | shared | 바꾸는 방법 |
+|---|---|---|---|
+| 아침 브리핑, 회의 목표 결과 보고, 대화로 만든 루틴 | 개인봇 DM (`destination`) | 공용 봇 DM (`relayDestination`) | profile → `briefing.ts sync`가 지시문의 보낼 곳을 다시 씀 → 그룹 재시작 |
+| 충돌 알림 버튼 카드 (naru-exec notify_conflict) | 개인봇 DM 세션 | 공용 봇 DM 세션 (`--instance slack-relay`) | `~/.naru/notify-route.json` (알림마다 읽음, 재시작 없음) |
+| n8n 직접 알림 (10분 전, 오류, 알림만, 전달 실패) | Slack 노드 (`naru-slack-bot`) | HTTP Request → 중계 `/api/chat.postMessage` (`naru-relay-bot`) | `notify-slack`만 profile대로 바꿔 가져오기·게시 → n8n 재시작 |
+
+- 저장소의 `notify-slack.json`은 Slack 노드 그대로 둔다. shared인 PC에서만 `renderWorkflow`가 바꿔 가져온다(update·setup도 같은 규칙)
+- n8n이 중계에 보낼 때 쓰는 것은 그 PC의 **공용 봇 PC 토큰**(`xoxb-naru-…`, 나노클로 `.env`의 `SLACK_BOT_TOKEN_RELAY`). 중계는 그 사람 DM으로만 보내게 한다
+- 이미 만든 회의 목표 보고·루틴 예약 작업은 만들 때의 보낼 곳을 그대로 쓴다 (`ncl tasks list`, 바꾸려면 다시 만들기)
+- `relay pair`로 다시 연결하면(R3-7 포함) 공용 봇 DM·PC 토큰이 바뀐다 → n8n `naru-relay-bot` 자격 증명을 새 토큰으로 바꾸고 `relay notify shared`를 다시 실행 (`relay status`가 어긋남을 ❌로 알려 줌)
+
+### 집 맥에서 확인 (shared로 바꿨다가 personal로 되돌리기)
+
+집 맥은 시연 기준이라 확인이 끝나면 personal로 되돌린다. 회사 맥은 R3-4 연결 뒤 같은 순서로 shared로 두고 끝낸다.
+
+**1. 받기**
+
+```bash
+cd ~/naru-ai
+node scripts/naru.ts update
+```
+
+예상 결과: `naru-exec 재시작`(충돌 알림 경로 기능), doctor ✅
+
+**2. n8n 자격 증명 `naru-relay-bot` 만들기** (토큰을 화면에 띄우지 않고 클립보드로)
+
+```bash
+grep '^SLACK_BOT_TOKEN_RELAY=' ~/nanoclaw/.env | cut -d= -f2- | tr -d '\n' | pbcopy
+```
+
+→ n8n(http://localhost:5678) → **Overview → Credentials → Create credential** → **Bearer Auth** 검색 → 이름 `naru-relay-bot`(그대로), **Bearer Token** 칸에 ⌘V → **Save**
+
+- 출력은 없다(클립보드로만). 붙여 넣은 뒤 다른 것을 한 번 복사해 클립보드를 덮어 두면 좋다
+
+**3. 바꾸기 전에 계획 보기**
+
+```bash
+node scripts/naru.ts relay notify shared --dry-run
+```
+
+예상 결과:
+
+```
+알림 받을 봇을 공용 봇(shared)으로 바꿉니다:
+  1. 브리핑·목표 보고·루틴 보낼 곳  slack-mg-17944 → slack-mg-…  (지시문 sync, 나루 그룹 재시작)
+  2. 충돌 알림 버튼 카드            ~/.naru/notify-route.json 에 instance slack-relay, slack:D0…
+  3. n8n 알림(10분 전·오류·알림만)  notify-slack 을 중계 https://136-67-90-26.sslip.io/api/chat.postMessage 로 (…)
+ℹ️  --dry-run: 바꾸지 않음
+```
+
+- `n8n 자격 증명 naru-relay-bot … 이 필요합니다` → 2번
+- `공용 봇 연결이 아직 정상이 아닙니다` → `relay status`의 ❌ 줄부터
+- `destination 이 나루 그룹에 없습니다` → `ncl destinations list` 출력을 보여 주기
+
+**4. 바꾸기**
+
+```bash
+node scripts/naru.ts relay notify shared
+```
+
+→ `진행하려면 yes:`에 `yes`. 예상 결과 (1~2분, 스냅샷·n8n 재시작 포함):
+
+```
+→ 스냅샷 before-notify-shared
+→ profile notifyVia=shared, relayDestination=slack-mg-…
+→ 충돌 알림 → 공용 봇 DM
+→ n8n notify-slack → 공용 봇 중계
+→ n8n 재시작
+→ n8n 응답 확인
+→ 지시문 sync (보낼 곳)
+→ 나루 그룹 재시작
+ℹ️  이미 만들어 둔 회의 목표 보고·대화로 만든 루틴은 …
+```
+
+```bash
+node scripts/naru.ts relay notify
+node scripts/naru.ts doctor --mcp
+```
+
+예상 결과: `✅ 알림 받을 봇: 공용 봇 (shared): 브리핑 slack-mg-…, 충돌 알림 slack:D0…, n8n 알림 중계`, doctor 전부 ✅
+
+**5. 세 가지 알림이 공용 봇 DM으로 오는지**
+
+| 하는 것 | 공용 봇 DM에 오는 것 | 개인봇 DM |
+|---|---|---|
+| `node scripts/briefing.ts run` | 아침 브리핑 (1~2분) | 안 옴 |
+| `cd ~/naru-ai/naru-exec && npm run notify -- --sample` | "일정 재조정" 카드 [옮겨줘]/[그대로 둬] → **[그대로 둬]** → "그대로 둘게요." (가짜 일정이라 [옮겨줘]는 not_found) | 안 옴 |
+| 구글 캘린더 "나루 데모"에 **지금부터 12분 뒤** 시작하는 회의 하나 만들기 | 2분쯤 뒤 `⏰ 10분 뒤 *…*` (n8n → 중계) | 안 옴 |
+
+- `npm run notify` 결과에 `"via": "shared"`가 보인다
+- 10분 전 알림이 안 오면: n8n → Executions에서 `notify-slack` 실행의 `Send to Naru DM`·`Done` 오류를 보기 (`naru_relay_…`면 중계 로그도), 끝난 뒤 만든 회의는 지운다
+
+**6. 되돌리기 (집 맥은 시연 기준이라 personal로)**
+
+```bash
+node scripts/naru.ts relay notify personal --yes
+node scripts/naru.ts relay notify
+node scripts/naru.ts doctor --mcp
+```
+
+예상 결과: `✅ 알림 받을 봇: 개인봇 (personal, 기본)`, doctor ✅. 확인으로 `npm run notify -- --sample`(naru-exec 폴더) → 카드가 **개인봇** DM에 (`"via": "personal"`) → [그대로 둬]
+
+- n8n 자격 증명 `naru-relay-bot`은 남겨 둬도 된다 (personal이면 쓰지 않음)
+
 ## R3-7: 회사 워크스페이스로 옮기기 (회사에서)
 
 11/24 결정: 지금은 naru-dev에 **임시** 공용 봇을 만들어 중계를 시험하고(R3-3~R3-6), 회사에 가서 회사 Slack에 진짜 공용 봇을 만든 뒤 **같은 VM·같은 주소**에 다시 연결한다. 코드는 바꿀 것이 없다 — 중계는 워크스페이스를 토큰(`auth.test`)으로 정하고, PC는 연결 코드로 다시 등록하면 된다.
@@ -629,7 +737,7 @@ exit
 5. 예전 naru-dev 공용 봇 대화방 연결은 남아 있어도 메시지가 오지 않아 무해하다. 정리하려면 `ncl wirings list`에서 그 연결 id로 `ncl wirings delete --id …`
 6. R3-3 13번 확인표 그대로 (회사 Slack 공용 봇 DM에서)
 
-- 알림까지 회사 Slack으로 받으려면 R3-5 `relay notify shared` (그 PC에서). 시연 PC의 개인봇(naru-dev)은 그대로라 언제든 `personal`로 되돌릴 수 있다
+- 알림까지 회사 Slack으로 받으려면 R3-5 `relay notify shared` (그 PC에서). 이미 shared였던 PC는 다시 연결하면 PC 토큰·공용 봇 DM이 바뀌므로 n8n `naru-relay-bot` 자격 증명을 새 토큰으로 바꾸고(R3-5 2번) `relay notify shared`를 다시 실행. 시연 PC의 개인봇(naru-dev)은 그대로라 언제든 `personal`로 되돌릴 수 있다
 
 ## 공용 Slack 앱
 

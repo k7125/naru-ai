@@ -21,6 +21,8 @@ export interface ActionContext {
   notify?: NotifyConfig;
   /** ncl에 넘길 환경 변수 (허용 목록만) */
   nclEnv?: NodeJS.ProcessEnv;
+  /** 알림 받을 봇 파일 (~/.naru/notify-route.json, R3-5). 없으면 늘 PC별 앱(personal) */
+  routeFile?: string;
 }
 
 const MAX_REPO_ARGS = 20;
@@ -68,7 +70,7 @@ export async function runAction(name: ActionName, input: unknown, ctx: ActionCon
       }
       case 'notify_conflict': {
         if (!ctx.notify) throw new NotConfiguredError('notify_conflict 설정이 없음 (NARU_EXEC_NOTIFY_CONFIG)');
-        return await notifyConflict(ctx.notify, input, ctx.nclEnv ?? {});
+        return await notifyConflict(ctx.notify, input, ctx.nclEnv ?? {}, ctx.routeFile);
       }
     }
   } finally {

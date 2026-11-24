@@ -5,7 +5,7 @@ import { ConfigError, loadConfig } from './config.ts';
 import { configPathFromEnv, notifyConfigPathFromEnv, portFromEnv } from './env.ts';
 import { buildGitEnv } from './git.ts';
 import { HOST, createServer, listen } from './http.ts';
-import { buildNclEnv, loadNotifyConfig } from './notify.ts';
+import { buildNclEnv, defaultRouteFile, loadNotifyConfig } from './notify.ts';
 
 async function main(): Promise<void> {
   const token = validateToken(process.env.NARU_EXEC_TOKEN);
@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const notifyPath = notifyConfigPathFromEnv();
   const notify = notifyPath ? await loadNotifyConfig(notifyPath) : undefined;
 
-  const server = createServer({ token, config, gitEnv, notify, nclEnv: buildNclEnv(process.env) });
+  const server = createServer({ token, config, gitEnv, notify, nclEnv: buildNclEnv(process.env), routeFile: defaultRouteFile() });
   server.requestTimeout = config.timeouts.totalMs + 30_000;
   const addr = await listen(server, port);
   console.log(

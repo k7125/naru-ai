@@ -150,7 +150,7 @@ test('relay pair: 중계에 코드 보내기 → relay.env(600)에만 토큰, �
     assert.ok(env.includes(`SLACK_BOT_TOKEN_RELAY=${goodResp.botToken}`));
     assert.ok(env.includes(`SLACK_API_URL_RELAY=${base}/api/`));
     const prof = JSON.parse(await readFile(path.join(home, '.naru/profile.json'), 'utf8')) as Record<string, string>;
-    assert.deepEqual(prof, { relayUrl: base, relayDmPlatformId: 'slack:D0RELAY001' });
+    assert.deepEqual(prof, { relayUrl: base, relayDmPlatformId: 'slack:D0RELAY001', relayUserId: 'U0CG6C8LUD7' });
     assert.equal(prof.name, undefined, 'name 을 넣지 않음 (집 맥이 새 PC로 보이면 안 됨)');
   } finally {
     server.close();

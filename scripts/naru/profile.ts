@@ -4,7 +4,7 @@
 // 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
 //
 // node scripts/naru.ts profile show
-// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig, relayUrl, relayDmPlatformId)
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig, relayUrl, relayDmPlatformId, relayUserId, notifyVia, relayDestination)
 // node scripts/naru.ts profile unset <키>
 //
 // 비밀값은 넣지 않는다 (id·경로만).
@@ -37,6 +37,9 @@ export interface Profile {
   reposConfig?: string; // 이 PC 동기화 레포 목록 (저장소 밖, 예: ~/.naru/repos.json). 없으면 config/repos.demo.json
   relayUrl?: string; // 공용 봇 중계 서버 주소 (로드맵 3단계, https://…sslip.io). 없으면 공용 봇 안 씀
   relayDmPlatformId?: string; // 공용 봇과의 DM (slack:D…, relay pair 가 채움)
+  relayUserId?: string; // 공용 봇 워크스페이스에서 내 Slack 사용자 ID (U…, relay pair 가 채움. 회사 Slack 이면 slackOwnerId 와 다름)
+  notifyVia?: string; // 나루가 먼저 보내는 알림을 받을 봇: personal(기본, PC별 앱) | shared(공용 봇). relay notify 가 바꿈 (R3-5)
+  relayDestination?: string; // 공용 봇 DM 대화방 이름 (ncl destinations, relay notify shared 가 채움)
 }
 
 export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
@@ -54,6 +57,9 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   reposConfig: { re: /^(~\/|\/)[^\0\n]{1,300}\.json$/, hint: '~/ 또는 / 로 시작하는 .json 경로 (예: ~/.naru/repos.json, 저장소 밖에 둘 것)' },
   relayUrl: { re: /^(https:\/\/[A-Za-z0-9.-]{1,253}|http:\/\/127\.0\.0\.1)(:[0-9]{2,5})?$/, hint: '중계 서버 주소 https://호스트 (경로 없이, 예: https://34-1-2-3.sslip.io)' },
   relayDmPlatformId: { re: /^slack:D[A-Z0-9]{6,20}$/, hint: '공용 봇과의 DM (slack:D…, relay pair 가 채움)' },
+  relayUserId: { re: /^U[A-Z0-9]{6,20}$/, hint: '공용 봇 워크스페이스의 내 Slack 사용자 ID (U…, relay pair 가 채움)' },
+  notifyVia: { re: /^(personal|shared)$/, hint: 'personal 또는 shared — 직접 바꾸지 말고 node scripts/naru.ts relay notify personal|shared' },
+  relayDestination: { re: /^[A-Za-z0-9_.-]{1,64}$/, hint: '공용 봇 DM 대화방 이름 (relay notify shared 가 채움)' },
 };
 
 /** 그룹 설정의 provider 가 profile 에서 고른 모델과 맞는지 (profile 에 없으면 claude) */
@@ -83,7 +89,7 @@ export function readProfileSync(file = profileFile()): Profile {
   return validateProfile(raw);
 }
 
-async function writeProfile(p: Profile, file = profileFile()) {
+export async function writeProfile(p: Profile, file = profileFile()) {
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.tmp-${process.pid}`;
   await writeFile(tmp, `${JSON.stringify(p, null, 2)}\n`, { mode: 0o600 });
@@ -103,6 +109,8 @@ export function applyProfile<T extends BriefingLike>(cfg: T, p: Profile): T {
   if (p.groupFolder) out.groupDir = path.posix.join(out.nanoclawDir, 'groups', p.groupFolder);
   if (p.agentGroupId) out.agentGroupId = p.agentGroupId;
   if (p.destination) out.destination = p.destination;
+  // 알림 받을 봇이 공용 봇이면 브리핑·목표 보고·루틴이 보내는 곳(destination)도 공용 봇 DM (R3-5)
+  if (p.notifyVia === 'shared' && p.relayDestination) out.destination = p.relayDestination;
   return out;
 }
 
@@ -118,8 +126,70 @@ export function renderWorkflow(text: string, p: Profile): { text: string; replac
   swap(REPO_VALUES.calendarId, p.calendarId);
   swap(encodeURIComponent(REPO_VALUES.calendarId), p.calendarId && encodeURIComponent(p.calendarId));
   swap(REPO_VALUES.slackOwnerId, p.slackOwnerId);
+  if (p.notifyVia === 'shared') {
+    const r = toRelayNotifySlack(text, p);
+    if (r !== text) { text = r; replaced += 1; }
+  }
   return { text, replaced };
 }
+
+export const RELAY_CREDENTIAL = { name: 'naru-relay-bot', type: 'httpBearerAuth' } as const;
+
+/**
+ * notify-slack 워크플로만: Slack 노드(PC별 앱 토큰) 대신 공용 봇 중계로 보내는 HTTP Request (R3-5, docs/relay.md)
+ * - POST <relayUrl>/api/chat.postMessage, 자격 증명 naru-relay-bot (Bearer = 이 PC의 공용 봇 PC 토큰 xoxb-naru-…)
+ * - 받는 곳은 공용 봇 DM(D…) 고정. 중계도 그 사람 DM 밖으로는 보내지 않는다
+ * - Done 은 중계 응답 ok 가 아니면 오류로 (Slack 노드가 실패하면 오류가 나던 것과 같게)
+ * 다른 워크플로·personal 이면 그대로 돌려준다. 저장소 파일은 Slack 노드 그대로 둔다
+ */
+export function toRelayNotifySlack(text: string, p: Profile): string {
+  let wf: { name?: string; nodes?: Record<string, unknown>[] };
+  try { wf = JSON.parse(text); } catch { return text; }
+  if (wf?.name !== 'notify-slack' || !Array.isArray(wf.nodes)) return text;
+  if (!p.relayUrl || !p.relayDmPlatformId) throw new UsageError('notifyVia=shared 인데 profile 에 relayUrl·relayDmPlatformId 가 없습니다 — node scripts/naru.ts relay pair 먼저');
+  const send = wf.nodes.find((n) => n.name === 'Send to Naru DM');
+  const done = wf.nodes.find((n) => n.name === 'Done');
+  if (!send || !done) throw new UsageError('notify-slack 워크플로 모양이 바뀜 (Send to Naru DM·Done 노드가 없음) — toRelayNotifySlack 을 맞춰야 함');
+  if (send.type === 'n8n-nodes-base.httpRequest') return text; // 이미 바뀜
+  const channel = p.relayDmPlatformId.slice('slack:'.length);
+  const replacement: Record<string, unknown> = {
+    parameters: {
+      method: 'POST',
+      url: `${p.relayUrl}/api/chat.postMessage`,
+      authentication: 'genericCredentialType',
+      genericAuthType: 'httpBearerAuth',
+      sendBody: true,
+      specifyBody: 'json',
+      jsonBody: `={{ JSON.stringify({ channel: '${channel}', text: $json.text }) }}`,
+      options: { timeout: 15000 },
+    },
+    type: 'n8n-nodes-base.httpRequest',
+    typeVersion: 4.2,
+    position: send.position,
+    id: send.id,
+    name: send.name,
+    credentials: { httpBearerAuth: { id: 'naruRelayBot0001', name: RELAY_CREDENTIAL.name } },
+  };
+  wf.nodes = wf.nodes.map((n) => {
+    if (n === send) return replacement;
+    if (n === done) return { ...n, parameters: { ...(n.parameters as object), jsCode: RELAY_DONE_CODE } };
+    if (n.type === 'n8n-nodes-base.stickyNote') {
+      const prm = n.parameters as { content?: string };
+      return { ...n, parameters: { ...prm, content: `${prm.content ?? ''}\n\n**이 PC는 공용 봇(shared)**: Slack 노드 대신 중계 ${p.relayUrl} 로 보냄, 자격 증명 ${RELAY_CREDENTIAL.name} (node scripts/naru.ts relay notify, docs/relay.md R3-5)` } };
+    }
+    return n;
+  });
+  return `${JSON.stringify(wf, null, 2)}\n`;
+}
+
+const RELAY_DONE_CODE = [
+  '// 공용 봇 중계(chat.postMessage) 응답: ok 가 아니면 오류로 (error-alert·호출한 워크플로가 알게)',
+  'return $input.all().map((item, i) => {',
+  '  if (item.json.ok !== true) throw new Error(`중계 chat.postMessage 실패: ${String(item.json.error ?? \'unknown\').slice(0, 100)}`);',
+  '  return { json: { ok: true }, pairedItem: { item: i } };',
+  '});',
+  '',
+].join('\n');
 
 /** naru-exec notify_conflict 설정: 저장소 config/naru-notify.json 위에 profile */
 export function renderNotifyConfig(repoNotify: Record<string, unknown>, p: Profile): Record<string, unknown> {
@@ -153,6 +223,9 @@ export async function profileMain(repoRoot: string, args: string[]) {
     row('reposConfig', p.reposConfig ?? 'config/repos.demo.json', !!p.reposConfig);
     row('relayUrl', p.relayUrl ?? '- (공용 봇 안 씀)', !!p.relayUrl);
     if (p.relayUrl || p.relayDmPlatformId) row('relayDmPlatformId', p.relayDmPlatformId ?? '-', !!p.relayDmPlatformId);
+    if (p.relayUserId) row('relayUserId', p.relayUserId, true);
+    row('notifyVia', p.notifyVia ?? 'personal', !!p.notifyVia);
+    if (p.relayDestination) row('relayDestination', p.relayDestination, true);
     return;
   }
   if (sub === 'set' || sub === 'unset') {

@@ -6,6 +6,8 @@
 // node scripts/naru.ts relay status
 //   중계 /healthz, slack.ts 패치, relay.env 남아 있는지, 공용 봇 DM 대화방(instance slack-relay)이 나루에 strict·known으로 연결됐는지.
 //   연결이 안 됐으면 기본 DM 연결과 같은 설정으로 만드는 ncl 명령을 보여 준다 (접근 설정은 사람이 직접)
+// node scripts/naru.ts relay notify [personal|shared] [--dry-run] [--yes] [--no-snapshot]
+//   나루가 먼저 보내는 알림(브리핑·충돌 알림·10분 전·오류)을 받을 봇을 고른다 (R3-5, notify-via.ts)
 // node scripts/naru.ts relay unpair
 //   해제 순서를 보여 준다 (공용 봇 DM에 `연결 해제` → 나노클로 .env의 *_RELAY 줄 지우기 → 재시작)
 
@@ -26,6 +28,31 @@ export const PATCH_MARKER = 'apiUrl: `SLACK_API_URL${suffix}`';
 const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 export const relayEnvFile = () => path.join(os.homedir(), '.naru', 'relay.env');
 const profileFile = () => path.join(os.homedir(), '.naru', 'profile.json');
+/** naru-exec 가 충돌 알림마다 읽는 파일 (naru-exec/src/notify.ts defaultRouteFile 과 같은 곳) */
+export const notifyRouteFile = () => path.join(os.homedir(), '.naru', 'notify-route.json');
+
+/** 공용 봇으로 알림을 보낼 때 naru-exec 에 줄 내용. senderId 는 공용 봇 워크스페이스의 내 ID */
+export function notifyRouteFor(p: Profile): { via: 'shared'; instance: string; platformId: string; senderId?: string } {
+  if (!p.relayDmPlatformId) throw new UsageError('profile 에 relayDmPlatformId 가 없습니다 — relay pair 먼저');
+  const senderId = p.relayUserId ?? p.slackOwnerId;
+  return { via: 'shared', instance: RELAY_INSTANCE, platformId: p.relayDmPlatformId, ...(senderId ? { senderId } : {}) };
+}
+
+/** 알림 받을 봇 설정이 profile·경로 파일·destination 과 맞는지 */
+export function judgeNotifyVia(p: Profile, routeText: string | undefined): Check {
+  const label = '알림 받을 봇';
+  const fix = (v: string) => `node scripts/naru.ts relay notify ${v}`;
+  if (p.notifyVia !== 'shared') {
+    if (routeText !== undefined) return { level: 'warn', label, detail: `개인봇(personal)인데 ${notifyRouteFile()} 가 남아 있어 충돌 알림이 공용 봇으로 감`, hint: fix('personal') };
+    return { level: 'ok', label, detail: '개인봇 (personal, 기본)' };
+  }
+  let route: { platformId?: string; instance?: string } | undefined;
+  try { route = routeText === undefined ? undefined : JSON.parse(routeText); } catch { route = undefined; }
+  if (!route) return { level: 'fail', label, detail: `공용 봇(shared)인데 ${notifyRouteFile()} 가 없거나 깨짐 — 충돌 알림이 개인봇으로 감`, hint: fix('shared') };
+  if (route.platformId !== p.relayDmPlatformId || route.instance !== RELAY_INSTANCE) return { level: 'fail', label, detail: `충돌 알림 대상(${route.platformId ?? '-'})이 공용 봇 DM(${p.relayDmPlatformId ?? '-'})과 다름`, hint: fix('shared') };
+  if (!p.relayDestination) return { level: 'fail', label, detail: '공용 봇(shared)인데 relayDestination 이 없음 — 브리핑이 개인봇으로 감', hint: fix('shared') };
+  return { level: 'ok', label, detail: `공용 봇 (shared): 브리핑 ${p.relayDestination}, 충돌 알림 ${route.platformId}, n8n 알림 중계` };
+}
 
 // ---------- 순수 함수 (시험 대상) ----------
 
@@ -196,6 +223,9 @@ export async function relayChecks(repoRoot: string, run: Runner = defaultRun): P
   } else {
     checks.push({ level: 'fail', label: '공용 봇 DM', detail: `${ncl} 없음` });
   }
+  let route: string | undefined;
+  try { route = await readFile(notifyRouteFile(), 'utf8'); } catch { route = undefined; }
+  checks.push(judgeNotifyVia(prof, route));
   return checks;
 }
 
@@ -236,7 +266,7 @@ async function pair(repoRoot: string, args: string[]) {
   const file = relayEnvFile();
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   await writeFile(file, relayEnvText(r, pcName, new Date()), { mode: 0o600 });
-  await saveProfileKeys({ relayUrl, relayDmPlatformId: `slack:${r.dmChannelId}` });
+  await saveProfileKeys({ relayUrl, relayDmPlatformId: `slack:${r.dmChannelId}`, relayUserId: r.userId });
 
   const cfg = await loadBriefingConfig(repoRoot);
   const nanoclawDir = expandHome(cfg.nanoclawDir);
@@ -262,11 +292,16 @@ export async function relayMain(repoRoot: string, args: string[], run: Runner = 
     if (s.failed) process.exitCode = 1;
     return;
   }
+  if (sub === 'notify') {
+    const { notifyMain } = await import('./notify-via.ts');
+    return notifyMain(repoRoot, rest, run);
+  }
   if (sub === 'unpair') {
     const cfg = await loadBriefingConfig(repoRoot);
     const env = path.join(expandHome(cfg.nanoclawDir), '.env');
     console.log([
       '공용 봇 연결 해제 순서 (관리 명령은 나노클로 .env를 열지 않으므로 직접):',
+      '  0. 알림 받을 봇이 공용 봇이면 먼저 되돌리기:  node scripts/naru.ts relay notify personal',
       '  1. 공용 봇 DM에 `연결 해제` → 중계가 이 PC 토큰을 폐기',
       `  2. ${env} 에서 SLACK_INSTANCES=relay 와 *_RELAY 줄 지우기 (에디터로)`,
       '  3. 나노클로 재시작 → PC별 앱(기본 Slack)만 남음',

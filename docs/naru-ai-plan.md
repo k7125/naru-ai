@@ -177,7 +177,7 @@
 | 11/26 (목) | R3-2: PC 쪽 — 나노클로 `slack.ts` 패치(집 맥 빌드·시험 → naru-nanoclaw push → versions.json), `naru.ts relay pair/status/unpair`, profile `relayUrl`·`relayDmPlatformId`, doctor "공용 봇" 줄, setup·doctor DM 찾기를 기본 인스턴스만 | Claude Code + 직접 | ✅ (11/24에 당겨서 완료: 집 맥 Slack 설치 커밋 + 패치 커밋·빌드·시험, upgrade-state 기록, 개인봇 DM 정상) |
 | 11/27 (금) | R3-3: 배포 — 공용 앱 만들기, VM(e2-micro)·Caddy·systemd, 집 맥 연결·wiring → DM 대화·n8n 도구·버튼 카드·차트, 기존 앱 DM 그대로인지 | 직접 + Claude Code | ✅ |
 | 11/28 (토) | R3-4: 회사 맥(회사 계정) 연결 → 두 사람 라우팅, 등록 안 한 사람 안내, PC 꺼짐 안내 | 직접 + Claude Code |  |
-| 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 |  |
+| 11/29 (일) | R3-5: 알림 받을 봇 설정 `notifyVia` — `naru.ts relay notify personal\|shared`가 브리핑 destination·충돌 알림 `--instance slack-relay`·n8n notify-slack(중계로)을 함께 바꾸고 되돌림 / 회사 맥 `shared`로 브리핑·충돌 버튼·10분 전·오류 알림 확인 → 회사 맥 개인봇 앱 없이 동작 | Claude Code + 직접 | 🔶 (11/24 코드·시험 완료, 집 맥 shared↔personal 확인·회사 맥 shared는 남음) |
 | 11/30 (월) | R3-6: 보안 점검(허용 목록 밖·남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, decisions·문서 정리 | 직접 + Claude Code |  |
 | 회사 출근일 | R3-7: 회사 Slack에 진짜 공용 앱(관리자 승인·정책 확인) → VM 토큰 교체·연결 기록 비우기 → 시연 PC 다시 연결·회사 Slack 내 ID owner → 공용 봇 DM으로 시연 | 직접 + Claude Code |  |
 
@@ -211,6 +211,7 @@
 7. 확장: 직무별 루틴 템플릿, 말로 루틴 만들기
 8. 기대 효과: 아침 루틴 시간 × 사용자 수 (가정을 밝힌 추정치)
 9. 로드맵: 회사 Vertex AI(Gemini) 전환, 공용 봇 + 중계 서버(개인봇·공용 봇·혼용을 회사 정책에 맞춰 고름), 설치·업데이트 자동화, 그룹웨어 연동
+   - 그림으로 (11/24 요청): 메시지가 가는 길 — 개인봇은 Slack 서버 ⇄ PC 나노클로 직접(Socket Mode), 공용 봇은 Slack 서버 ⇄ 중계 서버(진짜 토큰, 사람별 길 안내) ⇄ 각자 PC 나노클로(PC 토큰). Slack 서버·중계·PC가 각각 하는 일, 진짜 토큰은 중계에만·PC는 자기 DM만, 중계는 내용을 저장하지 않음, PC는 바깥으로 나가는 연결만(포트 열지 않음)
 
 ### 예상 질문
 

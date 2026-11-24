@@ -19,6 +19,7 @@ import {
   nclArgs,
   parseConflictInput,
   type NotifyConfig,
+  applyNotifyRoute,
 } from '../src/notify.ts';
 
 const D = '2026-11-23';
@@ -269,5 +270,51 @@ describe('CLI', () => {
       }),
       (e: any) => e.code === 2 && /--sample/.test(e.stderr),
     );
+  });
+});
+
+describe('알림 받을 봇 (notify-route.json, R3-5)', () => {
+  const ctx = () => ({ config: EMPTY_CONFIG, gitEnv: {}, notify: cfg, nclEnv: buildNclEnv(process.env) });
+  const route = (obj: unknown) => {
+    const f = path.join(dir, `route-${Math.random().toString(36).slice(2)}.json`);
+    writeFileSync(f, typeof obj === 'string' ? obj : JSON.stringify(obj));
+    return f;
+  };
+
+  it('파일이 없거나 routeFile 을 안 주면 personal (설정 그대로)', async () => {
+    assert.deepEqual(await applyNotifyRoute(cfg, undefined), { cfg, via: 'personal' });
+    assert.deepEqual(await applyNotifyRoute(cfg, path.join(dir, 'nope.json')), { cfg, via: 'personal' });
+  });
+
+  it('shared: instance·platformId·senderId 를 덮어 ncl 인자에 들어감', async () => {
+    const f = route({ via: 'shared', instance: 'slack-relay', platformId: 'slack:D0RELAY01', senderId: 'U0SHARED1' });
+    const r = await applyNotifyRoute(cfg, f);
+    assert.equal(r.via, 'shared');
+    assert.equal(r.cfg.platformId, 'slack:D0RELAY01');
+    assert.equal(r.cfg.senderId, 'U0SHARED1');
+    assert.equal(r.cfg.ncl, cfg.ncl);
+    writeFileSync(path.join(dir, 'calls.jsonl'), '');
+    respond(JSON.stringify({ id: '1', ok: true, data: {} }));
+    const out = await runAction('notify_conflict', demo(), { ...ctx(), routeFile: f });
+    assert.equal((out as any).via, 'shared');
+    const [call] = calls();
+    assert.equal(call.args[call.args.indexOf('--instance') + 1], 'slack-relay');
+    assert.equal(call.args[call.args.indexOf('--platform-id') + 1], 'slack:D0RELAY01');
+    assert.equal(call.args[call.args.indexOf('--sender-id') + 1], 'U0SHARED1');
+  });
+
+  it('senderId 가 없으면 설정 값 그대로', async () => {
+    const r = await applyNotifyRoute(cfg, route({ via: 'shared', instance: 'slack-relay', platformId: 'slack:D0RELAY01' }));
+    assert.equal(r.cfg.senderId, cfg.senderId);
+  });
+
+  it('깨진 파일은 route_invalid (ncl 을 부르지 않음)', async () => {
+    for (const bad of ['{', [], { via: 'personal', instance: 'slack-relay', platformId: 'slack:D0RELAY01' }, { via: 'shared', instance: 'slack-relay', platformId: 'C0CHANNEL1' },
+      { via: 'shared', instance: 'a b', platformId: 'slack:D0RELAY01' }, { via: 'shared', instance: 'slack-relay', platformId: 'slack:D0RELAY01', extra: 1 }]) {
+      await assert.rejects(applyNotifyRoute(cfg, route(bad)), (e: any) => e.code === 'route_invalid');
+    }
+    writeFileSync(path.join(dir, 'calls.jsonl'), '');
+    await assert.rejects(runAction('notify_conflict', demo(), { ...ctx(), routeFile: route('{') }), (e: any) => e.code === 'route_invalid');
+    assert.deepEqual(calls(), []);
   });
 });
