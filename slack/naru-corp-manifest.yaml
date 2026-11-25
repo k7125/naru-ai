@@ -6,6 +6,8 @@
 # 설명은 관리자 승인 화면에 보인다. 아이콘은 매니페스트로 못 넣음 → slack/icons/naru-assistant.png 를
 #   Basic Information → Display Information → App icon 에 올린다 (background_color 와 같은 색).
 # bot_user.display_name 이 워크스페이스에 이미 있으면 Slack이 거부한다 → naru-ai 등으로 바꿔 다시.
+# 사이드바·DM 목록에는 앱 이름이 아니라 bot_user.display_name 이 보인다. 한글은 안 됨(11/25 회사 Slack 확인:
+#   App Home 의 Display Name 칸에서도 한글로 안 바뀜) → 영문으로 둔다. 앱 이름 "나루 비서"는 앱 정보·앱 홈에 보인다.
 #
 # 권한(DM 전용 8개): chat:write, im:history, im:read, im:write, users:read, reactions:write, files:read, files:write
 #   채널 권한(channels:*, groups:*, mpim:*, app_mentions:read)·채널 이벤트는 없다.

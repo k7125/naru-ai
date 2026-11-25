@@ -958,7 +958,7 @@ node scripts/naru.ts relay audit
 - 회사 맥은 유선 HTTPS 검사 때문에 **회사 Wi-Fi**로 (setup.md, OneCLI 게이트웨이)
 - 동료 한 명: 회사 Slack 공용 봇에 DM 몇 번 보내고 연결 코드를 알려 줄 사람
 
-**B-1. 회사 Slack에 공용 앱** — R3-3 2번과 같고, 매니페스트만 **`slack/naru-corp-manifest.yaml`**(이름 "나루 비서", 봇 이름 `naru-assistant`, 관리자 승인 화면에 보일 설명 포함, 권한은 시험용과 같음). 워크스페이스는 회사. 설치가 "승인 요청"으로 바뀌면 관리자 승인 뒤 다시 Install. 아이콘은 **Basic Information → Display Information → App icon**에 `slack/icons/naru-assistant.png`(1024×1024, 원본 그림: 헤드셋 낀 비서 얼굴 + 둘레를 도는 화살표 = 나만의 루틴 + 반짝임·보라빛 = AI. 다른 안 `naru-assistant-check.png`·`naru-assistant-boat.png`) 올리기. Bot Token(`xoxb-…`)·App Token(`xapp-…`, `connections:write`) 화면은 열어 둔다
+**B-1. 회사 Slack에 공용 앱** — R3-3 2번과 같고, 매니페스트만 **`slack/naru-corp-manifest.yaml`**(이름 "나루 비서", 봇 이름 `naru-assistant`, 관리자 승인 화면에 보일 설명 포함, 권한은 시험용과 같음). 사이드바·DM 목록에는 앱 이름이 아니라 봇 이름이 보이고, 봇 이름은 한글이 안 된다(11/25 확인, App Home에서 바꿔도 안 됨) → 영문으로 둔다. 워크스페이스는 회사. 설치가 "승인 요청"으로 바뀌면 관리자 승인 뒤 다시 Install. 아이콘은 **Basic Information → Display Information → App icon**에 `slack/icons/naru-assistant.png`(1024×1024, 원본 그림: 헤드셋 낀 비서 얼굴 + 둘레를 도는 화살표 = 나만의 루틴 + 반짝임·보라빛 = AI. 다른 안 `naru-assistant-check.png`·`naru-assistant-boat.png`) 올리기. Bot Token(`xoxb-…`)·App Token(`xapp-…`, `connections:write`) 화면은 열어 둔다
 
 **B-2. VM을 회사 묶음으로** — 회사 맥에는 gcloud가 없으니 **브라우저 콘솔 SSH**로 (IAP 규칙으로 들어감)
 
