@@ -1,9 +1,8 @@
 diff --git a/src/channels/slack.ts b/src/channels/slack.ts
-index 937a1da..6ebb9b8 100644
+index 2dfdb05..6c6feaa 100644
 --- a/src/channels/slack.ts
 +++ b/src/channels/slack.ts
-@@ -171,8 +171,10 @@ export function createSlackBridge(options: SlackBridgeOptions = {}): ChannelAdap
-     botToken: `SLACK_BOT_TOKEN${suffix}`,
+@@ -172,6 +172,8 @@ export function createSlackBridge(options: SlackBridgeOptions = {}): ChannelAdap
      signingSecret: `SLACK_SIGNING_SECRET${suffix}`,
      appToken: `SLACK_APP_TOKEN${suffix}`,
 +    // naru-ai: 인스턴스별 Slack API 주소 (공용 봇 중계 서버, docs/relay.md). 없으면 slack.com 그대로
@@ -13,12 +12,9 @@ index 937a1da..6ebb9b8 100644
 +  const env = readEnvFile([keys.botToken, keys.signingSecret, keys.appToken, keys.apiUrl]);
    const botToken = env[keys.botToken];
    if (!botToken) return null;
-   // An xapp-… token enables Socket Mode: events arrive over an outbound
-@@ -184,6 +186,7 @@ export function createSlackBridge(options: SlackBridgeOptions = {}): ChannelAdap
-     signingSecret: env[keys.signingSecret],
+@@ -185,4 +187,5 @@ export function createSlackBridge(options: SlackBridgeOptions = {}): ChannelAdap
      appToken,
      mode: appToken ? 'socket' : 'webhook',
 +    ...(env[keys.apiUrl] ? { apiUrl: env[keys.apiUrl] } : {}),
    });
    setSlackAuthorIsBotResolver(options.instanceKey ?? 'slack', (userId) => slackAuthorIsBot(slackAdapter, userId));
-   const bridge = createChatSdkBridge({
