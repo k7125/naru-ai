@@ -1010,9 +1010,9 @@ node scripts/naru.ts profile set relayUrl https://136-67-90-26.sslip.io
 1. 회사 Slack → 앱 → 공용 봇 → 메시지 탭에 `연결` → 코드
 2. `node scripts/naru.ts relay pair <코드> --name company-mac`
 3. `{ echo; cat ~/.naru/relay.env; } >> ~/nanoclaw/.env && rm ~/.naru/relay.env` → 나노클로 재시작 (`launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{print $3; exit}')`)
-4. **회사 Slack의 내 사용자 ID를 나루 owner로**: 회사 Slack 내 프로필 → ⋮ → **멤버 ID 복사**(`U…`) → `~/nanoclaw/bin/ncl roles grant --user slack:U… --role owner` (안 하면 `known` 연결이 내 메시지를 무시)
+4. **회사 Slack의 내 사용자 ID를 나루 owner로**: 회사 Slack 내 프로필 → ⋮ → **멤버 ID 복사**(`U…`) → `~/nanoclaw/bin/ncl users create --id slack:U… --kind slack --display-name "<이름>(회사)"` → `~/nanoclaw/bin/ncl roles grant --user slack:U… --role owner` (안 하면 `known` 연결이 내 메시지를 무시. 아직 users에 없는 계정이면 grant가 `FOREIGN KEY constraint failed` — 11/25)
 5. 공용 봇 DM에 `안녕` (대답 없음이 정상, **등록 카드는 누르지 않기**) → `node scripts/naru.ts relay status` → 나온 명령 두 개(strict, wirings create) → 다시 `relay status` → `✅ 모두 정상`
-6. 확인: 공용 봇 DM에 `안녕`, `오늘 일정 알려줘`, `레포 동기화해줘`, `회의 분석해줘`(차트) → 모두 대답. 그리고 `node scripts/naru.ts relay audit` → `✅ 모두 막힘`
+6. 확인: 공용 봇 DM에 `안녕`, `오늘 일정 알려줘`, `레포 동기화해줘`, `회의 분석해줘`(차트) — 새 PC는 회의 데이터가 없으니 먼저 n8n `seed-meetings`(MODE reset) Execute (meeting-diet.md 2번) → 모두 대답. 그리고 `node scripts/naru.ts relay audit` → `✅ 모두 막힘`
 
 **B-5. 알림도 회사 공용 봇으로 (R3-5, 회사 맥 shared)** — R3-5 "집 맥에서 확인" 2~5번과 같다 (n8n `naru-relay-bot` 자격 증명 → `relay notify shared` → 브리핑·충돌 카드·10분 전 알림이 **회사 Slack 공용 봇 DM**으로). 회사 맥은 shared로 두고 끝낸다 → "개인봇 앱 없이 공용 봇만" 구성 확인
 
@@ -1055,10 +1055,10 @@ node scripts/naru.ts profile set relayUrl https://136-67-90-26.sslip.io
 | R3-1 | `relay/` 코드 + 시험(가짜 Slack·가짜 PC): Socket 중계, Web API 허용 목록, 등록, 안내, 파일 | ✅ 11/24: 시험 23개 통과, 진짜 Slack 없이 두 사용자 라우팅 확인 |
 | R3-2 | PC 쪽: 나노클로 `slack.ts` 패치, `naru.ts relay pair/status/unpair`, profile·doctor·setup DM 찾기 | ✅ 11/24: 코드·시험(scripts 201개), 집 맥 `c427fe4a setup: apply add-slack` + `31f5e9cb naru: …` 패치 커밋·빌드·Slack 시험, upgrade-state 기록(troubleshooting 21번), 재시작 뒤 개인봇 DM 정상 (versions.json은 그대로) |
 | R3-3 | 배포: 공용 앱 만들기, VM·Caddy·systemd, 집 맥 연결 → DM 대화·n8n 도구·버튼 카드·차트 파일, 기존 PC별 앱 DM도 그대로인지 | ✅ 11/24: VM naru-relay(us-west1-b, `https://136-67-90-26.sslip.io`), 집 맥 home-mac 연결, 공용 봇 DM에서 일정·동기화·회의 분석 차트·목표 카드 버튼, 개인봇 DM 그대로, doctor ✅, 중계 거부 0건 |
-| R3-4 | 회사 맥 연결 → 두 사람 라우팅(동료는 시험용 PC `relay test-pc`), 등록 안 한 사람 안내, PC 꺼짐 안내 — "회사에서 하는 날" B-3·B-4·B-6 | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지 |
-| R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | 🔶 11/24: 코드·시험, 집 맥 shared(브리핑·충돌 카드 `via shared`·10분 전 알림 중계) → personal 되돌림 확인. 남은 것: 회사 맥 `shared`로 개인봇 앱 없이 동작 |
+| R3-4 | 회사 맥 연결 → 두 사람 라우팅(동료는 시험용 PC `relay test-pc`), 등록 안 한 사람 안내, PC 꺼짐 안내 — "회사에서 하는 날" B-3·B-4·B-6 | 같은 공용 봇에서 사람마다 자기 PC가 대답, 안내 2가지  ✅ 11/25 |
+| R3-5 | 알림 받을 봇 설정 `notifyVia`(personal/shared) — 브리핑 destination, 충돌 알림 `--instance`, n8n notify-slack → 중계를 한 명령으로 바꾸고 되돌림 | ✅ 11/24: 코드·시험, 집 맥 shared → personal 되돌림. 11/25: 회사 맥 `shared`(브리핑·충돌 카드·10분 전 알림 모두 회사 공용 봇 DM), 회사 맥은 shared로 둠 |
 | R3-6 | 보안 점검(허용 목록 밖 거부, 남의 DM 거부, 토큰 폐기, 로그에 내용 없음), 되돌리기 리허설, 문서·결정 정리 | ✅ 11/24: 점검표 S1~S7 모두 통과, SSH IAP만, decisions 갱신 |
-| R3-7 | 워크스페이스 묶음 바꾸기(`naru-relay-switch`, 집에서 init naru-dev) → 회사에서 add·use corp → 회사 맥 연결·owner — "회사에서 하는 날" A·B-1·B-2·C | 회사 Slack 공용 봇 DM에서 내 계정으로 나루 시연 장면 동작, naru-dev 개인봇 그대로, 한 명령으로 오감 |
+| R3-7 | 워크스페이스 묶음 바꾸기(`naru-relay-switch`, 집에서 init naru-dev) → 회사에서 add·use corp → 회사 맥 연결·owner — "회사에서 하는 날" A·B-1·B-2·C | 회사 Slack 공용 봇 DM에서 내 계정으로 나루 시연 장면 동작, naru-dev 개인봇 그대로, 한 명령으로 오감  ✅ 11/25 (지금 묶음 corp) |
 
 **되돌리기**: 나노클로 `.env`에서 `SLACK_INSTANCES`·`*_RELAY` 줄을 지우고 재시작하면 공용 봇만 빠지고 PC별 앱은 그대로다. 패치는 `SLACK_API_URL_*`가 없으면 아무 일도 하지 않는다. VM은 `gcloud compute instances delete naru-relay`.
 
