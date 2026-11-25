@@ -596,6 +596,8 @@ gcloud compute ssh naru-relay --tunnel-through-iap --command='tar -xzf /tmp/naru
 
 → 코드만 바뀌고 `relay.env`·연결 기록은 그대로. PC는 잠깐 끊겼다가 스스로 다시 붙는다 (R3-1 확인)
 
+**gcloud가 없는 PC(회사 맥)에서** (11/25): `git archive -o ~/Desktop/naru-relay.tgz HEAD relay` → GCP 콘솔 `naru-relay` **SSH** 창 오른쪽 위 **UPLOAD FILE**로 올림(내 홈 폴더로 감) → `tar -xzf ~/naru-relay.tgz -C ~ relay/deploy/install.sh && sudo bash ~/relay/deploy/install.sh ~/naru-relay.tgz` → `sudo naru-relay-switch status` → `rm -rf ~/relay ~/naru-relay.tgz`. `/tmp`에는 다른 SSH 사용자(집 맥 gcloud)가 올린 옛 파일이 있을 수 있어 홈 폴더를 쓴다
+
 ## R3-5: 알림 받을 봇 `notifyVia` (personal ↔ shared)
 
 대화는 개인봇·공용 봇 DM 어느 쪽에서나 된다. 나루가 **먼저** 보내는 것만 한쪽으로 모은다. `node scripts/naru.ts relay notify personal|shared` 한 명령이 세 곳을 함께 바꾸고 되돌린다 (먼저 스냅샷 `*-before-notify-<봇>`).
