@@ -148,6 +148,15 @@ export interface Step {
   confirmable?: boolean; // 기계로 확인 못 해 setup done <id> 로 끝냄
 }
 
+/** 새 PC 의 아침 브리핑 시작 템플릿 (profile briefingTemplate, 없으면 basic — full 은 집 맥 시연용 루틴) */
+export function briefingTemplateOf(c: Pick<Ctx, 'profile'>): string {
+  return c.profile.briefingTemplate ?? 'basic';
+}
+
+function myBriefingFile(c: Ctx): string {
+  return path.join(c.nanoclawDir, 'groups', c.profile.groupFolder ?? 'naru', 'briefing/my-briefing.json');
+}
+
 const ok = (detail?: string): Result => ({ done: true, detail });
 const no = (detail?: string): Result => ({ done: false, detail });
 
@@ -200,6 +209,8 @@ export function steps(): Step[] {
         'node scripts/naru.ts profile set name company-mac        # 이 PC 이름 (영문 소문자·숫자·-)',
         'node scripts/naru.ts profile set provider claude          # 또는 gemini (Gemini 는 아직 검증 전 — 먼저 claude 로 setup 을 검증하길 권함)',
         '  gemini 면: node scripts/naru.ts profile set geminiModel google/<모델 id>',
+        'node scripts/naru.ts profile set briefingTemplate basic   # (선택) 아침 브리핑 시작 템플릿: basic 기본·developer 개발자·full 전체 — 없으면 basic',
+        '  템플릿 보기: node scripts/briefing.ts template list   (설치 뒤에는 나루 DM으로 항목·시각을 바꾼다: "내 브리핑 설정 보여줘")',
       ],
     },
     {
@@ -662,11 +673,14 @@ export function steps(): Step[] {
         const s = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/briefing.ts'), 'sync', '--dry-run'], { cwd: c.repoRoot });
         if (s.code !== 0 || /^(created|updated)\s/m.test(s.stdout)) return no('지시문이 그룹 폴더와 다름');
         const t = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/briefing.ts'), 'status'], { cwd: c.repoRoot });
-        return t.code === 0 && /morning-briefing-/.test(t.stdout) ? ok('sync 같음, 예약 작업 있음') : no('예약 작업 없음');
+        if (t.code !== 0 || !/morning-briefing-/.test(t.stdout)) return no('예약 작업 없음');
+        // 내 브리핑 설정은 확인 조건에 넣지 않는다: 이미 설치한 PC(회사 맥 등)에서 setup 을 다시 돌려도 브리핑이 basic 으로 바뀌지 않게.
+        // 새 PC 는 위 조건으로 apply 가 돌며 그때 template use 가 만든다 (이미 있으면 그대로)
+        return ok(`sync 같음, 예약 작업 있음, 내 브리핑 ${existsSync(myBriefingFile(c)) ? '설정 있음' : '설정 없음(= full)'}`);
       },
       plan: (c) => [
         ...(existsSync(path.join(c.repoRoot, 'data/mock/menu/weekly-menu.png')) ? [] : ['시연용 식단표 PNG 가 없어서 먼저 만든다 (scripts/make-menu-png.sh — Google Chrome 필요)']),
-        'node scripts/briefing.ts sync → install-task (평일 08:30, 이 PC DM 으로) → ncl groups restart',
+        `node scripts/briefing.ts sync → install-task (평일 08:30, 이 PC DM 으로) → template use ${briefingTemplateOf(c)} (내 브리핑 시작 템플릿, 이미 있으면 그대로) → ncl groups restart`,
       ],
       async apply(c) {
         const out: string[] = [];
@@ -677,6 +691,10 @@ export function steps(): Step[] {
           if (r.code !== 0 && !(args[0] === 'install-task' && /이미|already/.test(r.stdout + r.stderr))) throw new UsageError(`briefing.ts ${args[0]} 실패:\n${(r.stdout + r.stderr).trim()}`);
           out.push(`briefing.ts ${args[0]}`);
         }
+        const tpl = briefingTemplateOf(c);
+        const tr = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/briefing.ts'), 'template', 'use', tpl], { cwd: c.repoRoot });
+        if (tr.code !== 0) throw new UsageError(`briefing.ts template use ${tpl} 실패:\n${(tr.stdout + tr.stderr).trim()}`);
+        out.push(`내 브리핑 설정: ${tr.stdout.trim().split('\n')[0]}`);
         if (c.profile.agentGroupId) await c.run(c.ncl, ['groups', 'restart', '--id', c.profile.agentGroupId]);
         out.push('나루 그룹 재시작');
         return out;

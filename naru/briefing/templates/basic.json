@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "template": "basic",
+  "title": "기본",
+  "description": "처음 쓰는 사람용: 날씨·오늘 일정·먼저 볼 메일·헤드라인 2개·제안",
+  "items": [
+    { "key": "weather" },
+    { "key": "events" },
+    { "key": "mails", "rest": false },
+    { "key": "news", "general": 2, "it": 0 },
+    { "key": "suggestion" }
+  ]
+}

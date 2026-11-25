@@ -116,7 +116,7 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | # | 단계 | 종류 | 확인하는 것 | 하는 일 |
 |---|---|---|---|---|
 | 1 | preflight | 사람 | preflight 필수 ❌ 없음 | ❌ 줄 해결 |
-| 2 | profile | 사람 | `name`·`provider` 있음 | `profile set name …`, `profile set provider claude` |
+| 2 | profile | 사람 | `name`·`provider` 있음 | `profile set name …`, `profile set provider claude`, (선택) `profile set briefingTemplate basic\|developer\|full` — 아침 브리핑 시작 템플릿, 없으면 basic (11/25) |
 | 3 | git-hooks | 자동 | `core.hooksPath = .githooks` | git config |
 | 4 | env | 자동 | .env의 `N8N_ENCRYPTION_KEY`·`N8N_MCP_TOKEN` 값 있음 | .env.example로 만들고 빈 두 값만 무작위로. n8n 볼륨이 이미 있는데 키가 비었으면 멈춤 |
 | 5 | n8n | 자동 | 컨테이너 running, `/healthz` 200 | `docker compose up -d` |
@@ -136,7 +136,7 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 18 | workflows | 자동 | 저장소 워크플로가 모두 있고 active인 것은 게시됨 (`list:workflow`) | profile 값으로 바꿔 가져오기 → active만 게시 → n8n 재시작 |
 | 19 | mcp | 사람(기록) | 그룹 설정에 `…/mcp/naru` + `setup done mcp` | OneCLI 비밀값·연결 → add-mcp-server → restart |
 | 20 | repos | 사람 | naru-exec `check-config` 통과 (목록·clone·origin) | 시연: `scripts/demo-repos-setup.sh k7125` / 업무: 아래 "동기화 레포" |
-| 21 | briefing | 자동 | `briefing.ts sync --dry-run` 같음, 예약 작업 있음 | sync → install-task → 그룹 재시작 |
+| 21 | briefing | 자동 | `briefing.ts sync --dry-run` 같음, 예약 작업 있음 (내 브리핑 설정은 확인만 — 이미 설치한 PC는 바꾸지 않음) | sync → install-task → `template use <briefingTemplate, 기본 basic>`(이미 있으면 그대로) → 그룹 재시작 |
 | 22 | google-relogin | 자동 | `~/.naru/state.json` | `mark google-relogin` |
 | 끝 | doctor --mcp | 자동 | | 마지막에 Slack에서 할 확인 안내 |
 
@@ -277,6 +277,7 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
    ```bash
    node scripts/naru.ts profile set name company-mac
    node scripts/naru.ts profile set provider claude
+   node scripts/naru.ts profile set briefingTemplate developer   # (선택) 아침 브리핑 시작 템플릿 — 목록: node scripts/briefing.ts template list, 없으면 basic
    ```
 3-1. **업무 레포(Bitbucket)를 쓸 때만** — setup 전에 해 둔다 (안 하면 setup이 시연 레포로 설정을 만들고 20번에서 시연 레포 clone을 안내함). 형식·각 항목 뜻은 위 "동기화 레포"
    ```bash

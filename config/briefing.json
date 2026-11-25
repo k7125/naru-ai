@@ -11,6 +11,11 @@
   "files": [
     { "src": "data/mock/menu/weekly-menu.png", "dest": "briefing/weekly-menu.png" },
     { "src": "naru/briefing/morning-briefing.md", "dest": "briefing/morning-briefing.md", "template": true },
+    { "src": "naru/briefing/edit-briefing.md", "dest": "briefing/edit-briefing.md" },
+    { "src": "naru/briefing/my-briefing-check.ts", "dest": "briefing/my-briefing-check.ts" },
+    { "src": "naru/briefing/templates/full.json", "dest": "briefing/templates/full.json" },
+    { "src": "naru/briefing/templates/basic.json", "dest": "briefing/templates/basic.json" },
+    { "src": "naru/briefing/templates/developer.json", "dest": "briefing/templates/developer.json" },
     { "src": "naru/conflict/reschedule.md", "dest": "conflict/reschedule.md" },
     { "src": "naru/meetings/meeting-diet.md", "dest": "meetings/meeting-diet.md", "template": true },
     { "src": "naru/meetings/meeting-goal.md", "dest": "meetings/meeting-goal.md", "template": true },

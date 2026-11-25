@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadBriefingConfig, taskSlug } from '../briefing.ts';
 import { expectedProvider, readProfileSync } from './profile.ts';
+import { summarize as summarizeBriefing, validateMyBriefing } from '../../naru/briefing/my-briefing-check.ts';
 import { DEFAULT_PORT, UsageError, describeProbe, nodeFromPlist, nodeVersionOk, parseLaunchctlPrint, paths as execPaths, probe } from './service.ts';
 
 export type Level = 'ok' | 'warn' | 'fail' | 'info';
@@ -120,13 +121,29 @@ export function judgeTasks(frame: NclFrame | undefined, briefingSlug: string): C
   else {
     const b = briefing[0]!;
     const active = !b.status || b.status === 'active' || b.status === 'pending';
-    out.push({ level: active ? 'ok' : 'warn', label: '아침 브리핑', detail: `${b.series_id}, ${b.status ?? '?'}, ${b.recurrence ?? ''}, 다음 ${b.process_after ?? '?'} (UTC)` });
+    const detail = `${b.series_id}, ${b.status ?? '?'}, ${b.recurrence ?? ''}, 다음 ${b.process_after ?? '?'} (UTC)`;
+    // 멈춤은 사용자가 DM으로 멈춘 것일 수 있다 (11/26 내 브리핑) — 오류가 아니라 알림
+    if (b.status === 'paused') out.push({ level: 'info', label: '아침 브리핑', detail, hint: '멈춤 — 나루 DM "브리핑 다시 보내줘"로 다시 (시연 전에는 active 여야 함)' });
+    else out.push({ level: active ? 'ok' : 'warn', label: '아침 브리핑', detail });
   }
   const goals = rows.filter((r) => r.series_id.startsWith('goal-meeting-diet-'));
   if (goals.length) out.push({ level: 'info', label: '회의 목표 작업', detail: goals.map((g) => g.series_id).join(', '), hint: '시연 전에는 없어야 함 (시연에서 새로 정함)' });
   const others = rows.length - briefing.length - goals.length;
   out.push({ level: 'info', label: '그 밖의 루틴', detail: `${others}개` });
   return out;
+}
+
+/** 그룹 폴더 briefing/my-briefing.json → 내 브리핑 줄 (text 가 undefined 면 파일 없음 = 기본 full) */
+export function judgeMyBriefing(text: string | undefined): Check {
+  const label = '내 브리핑';
+  if (text === undefined) return { level: 'ok', label, detail: '설정 파일 없음 → 기본 브리핑(full)' };
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch (e) {
+    return { level: 'warn', label, detail: `JSON 오류 → 기본 브리핑(full)으로 나감: ${(e as Error).message.slice(0, 120)}`, hint: '나루 DM "브리핑 처음 상태로" 또는 node scripts/briefing.ts template use full --force' };
+  }
+  const r = validateMyBriefing(raw);
+  if (!r.ok) return { level: 'warn', label, detail: `형식 오류 → 기본 브리핑(full)으로 나감: ${r.errors.slice(0, 3).join(' / ').slice(0, 200)}`, hint: '나루 DM "브리핑 처음 상태로" 또는 node scripts/briefing.ts template use full --force' };
+  return { level: 'ok', label, detail: summarizeBriefing(r.value).slice(0, 200) };
 }
 
 export function judgeSync(stdout: string, code: number, stderr: string): Check {
@@ -355,6 +372,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     ? { level: 'warn', label: '인젝션 시험 메일', detail: `켜져 있음 (${testMails.join(', ')})`, hint: 'scripts/mail-test.sh off' }
     : { level: 'ok', label: '인젝션 시험 메일', detail: '꺼짐' });
   const groupDir = expandHome(cfg.groupDir);
+  checks.push(judgeMyBriefing(await readFile(path.join(groupDir, 'briefing/my-briefing.json'), 'utf8').catch(() => undefined)));
   if (existsSync(path.join(groupDir, 'meetings/goal.json'))) checks.push({ level: 'info', label: '회의 목표', detail: 'meetings/goal.json 있음', hint: '시연 전에는 없어야 함' });
 
   // 7. 구글 자격 증명

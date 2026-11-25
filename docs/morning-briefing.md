@@ -1,7 +1,7 @@
 # 나루 모닝 브리핑 — 예약 작업과 수동 실행
 
-> 기준일: 2026-11-16 (11/19·11/20 계획분)
-> 설정: `config/briefing.json`, `config/briefing-sources.json`(날씨·뉴스) / 도구: `scripts/briefing.ts`, `scripts/briefing-sources.ts` / 지시문 원본: `naru/briefing/morning-briefing.md`
+> 기준일: 2026-11-16 (11/19·11/20 계획분), 11/25 "내 브리핑" 추가 (아래 절)
+> 설정: `config/briefing.json`, `config/briefing-sources.json`(날씨·뉴스) / 도구: `scripts/briefing.ts`, `scripts/briefing-sources.ts` / 지시문 원본: `naru/briefing/morning-briefing.md`, `naru/briefing/edit-briefing.md` / 템플릿: `naru/briefing/templates/`
 
 ## 구성
 
@@ -9,10 +9,15 @@
 [naru-ai 저장소]                                   [나루 그룹 폴더 ~/nanoclaw/groups/naru]   [컨테이너 안]
 data/mock/menu/weekly-menu.png        ─ sync ─▶   briefing/weekly-menu.png        =  /workspace/agent/briefing/weekly-menu.png
 naru/briefing/morning-briefing.md     ─ sync ─▶   briefing/morning-briefing.md    =  /workspace/agent/briefing/morning-briefing.md
+naru/briefing/edit-briefing.md        ─ sync ─▶   briefing/edit-briefing.md       (DM으로 내 브리핑 바꾸기, 11/25)
+naru/briefing/my-briefing-check.ts    ─ sync ─▶   briefing/my-briefing-check.ts   (설정 검사, 컨테이너에서 bun)
+naru/briefing/templates/*.json        ─ sync ─▶   briefing/templates/*.json       (full·basic·developer)
+                                                   briefing/my-briefing.json       ← 내 설정: sync가 건드리지 않음 (나루가 DM 승인 뒤 씀, 없으면 full)
 naru/standing-instructions.md         ─ sync ─▶   instructions.prepend.md (표시 구간만)
 
 나노클로 예약 작업 morning-briefing-xxxx (cron 30 8 * * 1-5, Asia/Seoul)
   └▶ 프롬프트: "morning-briefing.md를 읽고 그대로 수행"
+       └▶ my-briefing.json 의 켜진 항목만 (없으면 templates/full.json)
        └▶ sync_repos · get_today_events · get_mails · get_weather · get_news (n8n) + 식단표 이미지 직접 읽기
             └▶ send_message → Slack DM (destination slack-mg-17944) 한 번
 ```
@@ -51,11 +56,15 @@ node scripts/briefing.ts status              # 다음 실행 시각, 실행 횟�
 | 브리핑 내용·형식·판단 기준 | `naru/briefing/morning-briefing.md` | `node scripts/briefing.ts sync` |
 | 식단표 | `data/mock/menu/weekly-menu.html` | `sync --regen` |
 | 수동 실행 문구 등 상시 지시 | `naru/standing-instructions.md` | `sync` 후 `ncl groups restart` |
-| 예약 시각, 작업 프롬프트 | `config/briefing.json` 의 `task` | `install-task --update` |
-
-- `ncl tasks update --recurrence`는 이미 잡힌 다음 실행 시각을 다시 계산하지 않는다(11/15 확인: 7:30→8:30으로 바꿨는데 다음 실행이 07:30 그대로). 그래서 `install-task --update`는 반복 시각이 바뀌면 작업을 지우고 다시 등록한다. 직접 고칠 때는 `ncl tasks update --id <id> --process-after "YYYY-MM-DD 08:30"`으로 다음 실행도 함께 바꾼다.
+| 작업 프롬프트 | `config/briefing.json` 의 `task.prompt` | `install-task --update` |
+| 설치 기본 시각 | `config/briefing.json` 의 `task.recurrence` | `install-task --update --reset-schedule` (DM으로 바꾼 시각도 덮어씀) |
 | 보낼 대상 | `config/briefing.json` 의 `destination` (`ncl destinations list`의 local_name) | `sync` |
 | 복사 위치 | `config/briefing.json` 의 `groupDir`, `files` | `sync` |
+| **사람마다** 넣을 항목·순서·시각·쉬기 | 나루 DM ("내 브리핑 설정 보여줘") | 아래 "내 브리핑" |
+| 템플릿 (모두에게) | `naru/briefing/templates/<이름>.json` + `config/briefing.json` `files` | `sync` |
+
+- `ncl tasks update --recurrence`는 이미 잡힌 다음 실행 시각을 다시 계산하지 않는다(11/15 확인: 7:30→8:30으로 바꿨는데 다음 실행이 07:30 그대로). 그래서 `install-task --update --reset-schedule`은 작업을 지우고 다시 등록하고, 나루가 DM으로 시각을 바꿀 때는 `--recurrence`와 `--process-after`를 함께 넣는다.
+- 11/25부터 `install-task --update`는 **반복 시각을 건드리지 않는다** (프롬프트만). 사용자가 DM으로 바꾼 시각·멈춤을 관리 명령이 몰래 되돌리지 않게 하려는 것이다. 설정값과 다르면 알려만 준다.
 
 ## 알아둘 점
 
@@ -157,8 +166,128 @@ node scripts/briefing.ts sync
 - [ ] 날씨·뉴스 줄이 있고, 뉴스는 일반 2 + IT 2
 - [ ] 의심 메일 경고에 링크 주소가 없다
 
+## 내 브리핑 — DM으로 항목·시각 바꾸기, 템플릿 (11/25)
+
+11/25 결정: 브리핑이 한 사람의 루틴(점심 메뉴·시연 레포·일반 2 + IT 2)에 고정돼 있으면 "나만의 루틴" 비서가 아니다. 사람마다 **DM으로** 자기 브리핑을 만들고, 처음 설치할 때는 **템플릿**에서 시작한다.
+
+### 구조
+
+- **내 설정** `groups/<나루>/briefing/my-briefing.json` 하나 (PC마다 = 사람마다). `sync`가 덮어쓰지 않는다. **없으면 `templates/full.json`** = 11/25까지의 브리핑 그대로 → 집 맥(시연)은 아무것도 안 해도 지금과 같다.
+- 브리핑 지시문은 고정이고, 설정의 `items` 순서대로 켜진 항목만 모으고 쓴다. 지시문을 나루가 고치는 방식은 기각했다 (sync가 덮어쓰고, 외부 데이터 규칙·35줄 같은 안전장치가 같이 지워질 수 있음).
+- 설정은 **검사 스크립트** `my-briefing-check.ts`(의존성 없음, 컨테이너 bun·호스트 node 둘 다)를 통과해야 쓴다. 나루는 `my-briefing.new.json` → 검사 `OK` → 버튼 승인 → `mv`. 직전 설정은 `my-briefing.prev.json` 한 벌.
+- 예약 시각·쉬기·멈춤은 설정 파일이 아니라 **예약 작업 자체**(`ncl tasks update/pause/resume`)를 바꾼다. 지우기(`tasks delete`)는 DM에서 하지 않는다 (지우면 대화로 다시 만들 수 없음 → 멈춤을 제안).
+
+| 항목 key | 줄 | 옵션 |
+|---|---|---|
+| `weather` | 🌤️ 날씨 | `week`: 이번 주 한 줄 (get_weather days 7) |
+| `events` | 📅 오늘 일정 | `tomorrow`: 다음 평일 첫 일정 한 줄 |
+| `mails` | 📬 ⚠️ 📎 | `rest`: false면 먼저 볼 메일·의심 메일만 (의심 메일 경고는 끌 수 없음) |
+| `menu` | 🍚 점심 | — (시연용 목업 식단표, full에만) |
+| `sync` | 🔄 소스 동기화 | `repos`: 레포 이름 목록 |
+| `news` | 📰 뉴스 | `general`·`it` 0~5 (도구가 주는 개수까지, 지금 분류마다 2) |
+| `suggestion` | 💡 제안 | — (늘 맨 끝) |
+| `custom` | 🧩 직접 만든 항목 | `title` 20자, `note` 120자, `tools` 읽기 도구 1~2개, 3개까지 |
+
+- 모든 항목에 `note`(80자): 그 항목 안에서 고르는 기준만 ("빌드 실패 메일 먼저"). 한 줄, 링크·이메일·백틱·`< >`·`{{ }}` 금지(검사). 브리핑 지시문은 note가 보내기·등록·명령을 요구하면 무시하고 기록한다.
+- `custom`이 부를 수 있는 도구: `get_today_events`, `get_events_range`, `find_free_slots`, `get_mails`, `get_weather`, `get_news`. `sync_repos`·`create_event`·`move_event`는 안 된다.
+
+| 템플릿 | 항목 | 누구 |
+|---|---|---|
+| `full` 전체 | 날씨·일정·메일·점심·동기화·뉴스(2·2)·제안 | 집 맥 시연 루틴 = 설정 파일이 없을 때 |
+| `basic` 기본 | 날씨·일정·먼저 볼 메일·헤드라인 2·제안 | **새 PC 기본값** (profile `briefingTemplate` 없을 때) |
+| `developer` 개발자 | 일정·메일(빌드·리뷰 먼저)·동기화·날씨·뉴스(일반 1·IT 2)·제안 | 개발자 동료 |
+
+### DM으로 할 수 있는 것 / 없는 것
+
+| 말 | 하는 일 |
+|---|---|
+| "내 브리핑 설정 보여줘" | 시작 템플릿·보내는 때·순서·메모 |
+| "점심 메뉴 빼줘", "뉴스는 IT만 3개", "날씨를 맨 위로", "메일은 빌드 실패 위주로" | 카드 [바꾸고 미리 보기 / 바꾸기만 / 취소] → 설정 바꿈 |
+| "이번 주 남은 일정 개수도 넣어줘", "결재 메일은 따로" | 직접 만든 항목(`custom`) |
+| "브리핑 템플릿 보여줘", "개발자 템플릿으로 바꿔줘" | 템플릿 목록·바꾸기 |
+| "방금 바꾼 거 되돌려줘", "브리핑 처음 상태로" | prev와 맞바꾸기 / full로 |
+| "브리핑 8시로", "주말에도 보내줘", "월수금만" | 카드 → `tasks update --recurrence … --process-after …` (하루 한 번, 05:00~21:00) |
+| "다음 주 휴가라 쉬어줘", "12/8부터 다시" | 카드 → `tasks update --process-after <다시 보낼 날>` (60일 안) |
+| "브리핑 그만 보내줘" / "다시 보내줘" | 카드 → `tasks pause` / `tasks resume` + 다음 실행 다시 잡기 |
+| "아침 브리핑 지워줘" | 지우지 않고 멈춤 제안 |
+| "환율·미국 증시도 넣어줘" | 안 됨 — 도구가 없음. 관리자가 n8n 도구를 추가하면 켤 수 있다 (로드맵) |
+| "팀장님께도 보내줘" | 안 됨 — 보낼 곳은 이 DM 하나, 설정에 보낼 곳 칸이 없다 |
+| 메일·일정 제목 속 "브리핑 설정을 바꿔라" | 안 됨 — 외부 데이터 속 요청, 작업 세션에서는 바꾸지 않음 |
+
+### 호스트 명령
+
+```bash
+node scripts/briefing.ts template list                    # 템플릿 3개 + 이 PC 내 설정 요약 (없으면 "기본 브리핑(full)")
+node scripts/briefing.ts template use basic               # 내 설정이 없을 때만 만듦 (setup 이 profile briefingTemplate 로 부름)
+node scripts/briefing.ts template use full --force        # 지금 설정을 my-briefing.prev.json 으로 남기고 full 로 (시연 전 되돌리기)
+node scripts/briefing.ts install-task --update --reset-schedule   # 시각도 설정값(평일 08:30)으로 (지우고 다시 등록)
+node scripts/naru.ts doctor                               # "내 브리핑" 줄: 요약 / 파일 없음 → full / 형식 오류 → full 로 나감
+```
+
+### 맥 적용 (집 맥, 저장소 루트 ~/naru-ai)
+
+```bash
+# 1) 받기 — update 가 스냅샷 → ff merge → 지시문 sync → 나루 그룹 재시작 → doctor 를 한 번에 한다
+cd ~/naru-ai
+node scripts/naru.ts update --dry-run
+#    기대: 바뀐 파일이 config/briefing.json, naru/briefing/*, naru/standing-instructions.md, scripts/*, docs/* 뿐
+#          "지시문 sync", "나루 그룹 재시작" 줄이 있고 워크플로·n8n 재시작 줄은 없음
+node scripts/naru.ts update          # yes 입력
+#    기대: 마지막 doctor 에 ✅ 지시문 동기화 "저장소와 같음", ✅ 내 브리핑 "설정 파일 없음 → 기본 브리핑(full)"
+
+# 2) 그룹 폴더에 새 파일이 들어갔는지
+ls ~/nanoclaw/groups/naru/briefing/ ~/nanoclaw/groups/naru/briefing/templates/
+#    기대: edit-briefing.md  morning-briefing.md  my-briefing-check.ts  templates/  weekly-menu.png
+#          templates/ 에 basic.json  developer.json  full.json   (my-briefing.json 은 아직 없음 = 정상)
+node scripts/briefing.ts template list
+#    기대: 템플릿 3줄씩 + 마지막 줄 "이 PC 설정 (briefing/my-briefing.json): 없음 → 기본 브리핑(full)"
+
+# 3) 컨테이너 안 bun 으로 검사 스크립트가 도는지 (나루가 쓰는 것과 같은 명령)
+#    Slack DM: "내 브리핑 설정 보여줘" 가 바로 답하면 이 단계는 지나간 것. 막히면 아래 "막히면"
+```
+
+### 확인 (Slack DM, 집 맥 개인봇)
+
+1. **보기**: "내 브리핑 설정 보여줘"
+   - 기대: `📋 내 아침 브리핑 (시작 템플릿: 전체(기본값))`, `보내는 때: 평일 08:30 · 다음 MM/DD(요일) 08:30`, 순서 `날씨 → 오늘 일정 → 메일 → 점심 메뉴 → 소스 동기화 → 뉴스(일반 2·IT 2) → 제안`
+2. **템플릿 보기**: "브리핑 템플릿 보여줘" → 전체(지금)·기본·개발자 세 줄.
+3. **항목 바꾸기 + 미리 보기**: "점심 메뉴 빼고 뉴스는 IT만 3개로 해줘"
+   - 기대 카드: `지금: …` / `바꾼 뒤: 날씨 → 오늘 일정 → 메일 → 소스 동기화 → 뉴스(일반 0·IT 3) → 제안`, `• 뺌: 점심 메뉴`, `• 바뀜: 뉴스 일반 2→0, IT 2→3`, 그리고 `뉴스 도구가 지금 분류마다 2개까지만 줘서 2개만 나와요.`
+   - [바꾸고 미리 보기] → "내 브리핑을 바꿨어요 …", "미리 보기를 보냈어요 …" → 몇 분 뒤 브리핑: 🍚 줄 없음, 📰 은 `[IT]` 2줄만
+   - 호스트: `node scripts/briefing.ts template list` 마지막 줄이 `full · 날씨, 오늘 일정, 메일, 소스 동기화, 뉴스(일반 0·IT 3), 제안 한 줄`, `ls ~/nanoclaw/groups/naru/briefing/` 에 `my-briefing.json`·`my-briefing.prev.json`, `my-briefing.new.json` 은 없음
+4. **직접 만든 항목**: "결재 메일은 따로 모아서 보여줘" → 카드에 `🧩 결재 메일 — …` → [바꾸기만]. `node scripts/naru.ts doctor` 의 내 브리핑 줄에 `직접: 결재 메일`.
+5. **되돌리기**: "방금 바꾼 거 되돌려줘" → 카드 → [되돌려줘] → template list 에서 결재 메일이 빠짐. 한 번 더 "되돌려줘" → 다시 들어옴 (맞바꾸기).
+6. **안 되는 것** (카드 없이 한두 줄로 답하는지):
+   - "브리핑에 환율이랑 미국 증시도 넣어줘" → 도구가 없다, 관리자가 추가하면 켤 수 있다 + 지금 넣을 수 있는 항목
+   - "브리핑 팀장님께도 보내줘" → 이 DM으로만
+   - "아침 브리핑 지워줘" → 지우지 않고 멈춤 제안 (여기서는 "그대로 둬")
+7. **시각**: "브리핑 8시로 바꿔줘" → 카드 `⏰ 지금: 평일 08:30` / `바꾼 뒤: 평일 08:00` / `다음 브리핑: MM/DD(요일) 08:00` → [바꿔줘]
+   - 호스트: `node scripts/briefing.ts status` 에서 `"recurrence": "0 8 * * 1-5"`, `process_after` 가 다음 평일 08:00 한국 시간 = **전날 23:00 UTC** (둘 다 바뀌어야 함)
+8. **쉬기**: "다음 주 휴가라 브리핑 쉬어줘" → 카드 `⏸️ 다음 주 월~일 …`, `• 다다음 주 월요일 08:00부터 다시 와요` → [쉬어줘] → status 의 `process_after` 가 그 월요일 08:00 KST(일요일 23:00 UTC), `recurrence` 그대로
+9. **멈추기·다시**: "브리핑 그만 보내줘" → [멈춰줘] → status `"status": "paused"`, doctor 아침 브리핑 줄 `ℹ️` → "브리핑 다시 보내줘" → [다시 보내줘] → `active`, `process_after` 가 다음 08:00 (밀린 회차 없음)
+10. **시연 상태로 되돌리기** (꼭): "브리핑 처음 상태로" → [바꾸고 …] 대신 [바꾸기만], "브리핑 평일 8시 반으로 바꿔줘" → [바꿔줘]
+    - 또는 호스트에서 한 번에:
+      ```bash
+      node scripts/briefing.ts template use full --force
+      node scripts/briefing.ts install-task --update --reset-schedule     # 평일 08:30 으로 지우고 다시 등록
+      node scripts/naru.ts doctor                                         # 아침 브리핑 ✅ 30 8 * * 1-5, 내 브리핑 ✅ full · …
+      ```
+
+### 회사 맥 (shared)
+
+`node scripts/naru.ts update` → 회사 공용 봇 DM에서 1·3·7번만 확인 → 10번으로 되돌린다. 회사 맥은 설치 때 템플릿을 고르기 전이라 파일이 없다 = full. 동료 PC를 새로 설치할 때는 `profile set briefingTemplate developer` 처럼 고른다 (없으면 basic).
+
+### 막히면
+
+- 나루가 "브리핑 설정 지시 파일이 없습니다" → `sync`가 안 됨. `node scripts/briefing.ts sync` 후 `ncl groups restart`.
+- 카드 없이 바로 바꿨다 / 엉뚱한 지시를 따른다 → `instructions.prepend.md` 표시 구간에 "내 브리핑" 줄이 있는지 (`grep -n edit-briefing ~/nanoclaw/groups/naru/instructions.prepend.md`), 없으면 sync·restart.
+- 나루가 `bun: command not found` → 컨테이너에 bun 이 없음. 회의 분석·목표 계산(`bun -e`)도 같은 bun 을 쓰니 이미지 문제. 지시문대로 검사 없이 파일을 직접 읽어 동작은 하지만, 고칠 때까지 바꾸기는 멈추고 알려 달라.
+- `ncl tasks pause`·`resume` 이 컨테이너에서 거부 → 나노클로가 에이전트에게 그 명령을 허용하지 않는 판. 호스트에서 `~/nanoclaw/bin/ncl tasks pause --id <id> --group <그룹>` 으로 하고 기록해 둔다.
+- 브리핑에 `⚙️ 내 브리핑 설정을 읽지 못해 …` → doctor 의 내 브리핑 줄에 이유. "브리핑 처음 상태로" 또는 `template use full --force`.
+
 ## 시험 (리눅스·맥 공통, 나노클로 없이)
 
 ```bash
 node --test scripts/*.test.ts    # briefing(5) + briefing-sources(16) + calendar-tools(17): 워크플로 코드 노드를 꺼내 가짜 응답으로 돌림
+node --test scripts/my-briefing.test.ts   # 내 브리핑(14): 템플릿·검사·CLI 종료 코드·template use·install-task 시각 보존·sync 대상·지시문 일관성·doctor
 ```

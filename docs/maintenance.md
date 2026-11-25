@@ -133,7 +133,8 @@
 | 나노클로 버전 | `git describe --tags --match 'v*'` = config/versions.json `nanoclaw.tag`, 바뀐 파일 수 | 처음엔 고정값이 비어 있어 ⚠️ → 나온 값을 적는다. `v*` 태그만 본다 (snapshot이 다는 `naru-snap-*`, 11/21의 `naru-before-opencode`는 버전이 아님) |
 | OpenCode | 설치돼 있으면 SDK 버전 (정보) | |
 | 나루 모델 | 그룹 provider가 claude(또는 기본값), 그룹 모델이 비었는지 | opencode거나 모델이 남았으면 ⚠️ (gemini-provider.md 7단계) |
-| 아침 브리핑·예약 작업 | `morning-briefing-*` 하나, 회의 목표 작업 유무, 그 밖의 루틴 수 | 없으면 `briefing.ts install-task` |
+| 아침 브리핑·예약 작업 | `morning-briefing-*` 하나(멈춤이면 ℹ️ — DM으로 멈춘 것일 수 있음), 회의 목표 작업 유무, 그 밖의 루틴 수 | 없으면 `briefing.ts install-task` |
+| 내 브리핑 (11/25) | 그룹 폴더 `briefing/my-briefing.json` 검사 요약 / 없음 → full / 형식 오류 → full 로 나감 ⚠️ | 나루 DM "브리핑 처음 상태로" 또는 `briefing.ts template use full --force` |
 | 지시문 동기화 | `briefing.ts sync --dry-run`에서 바뀌는 파일이 없는지 | `briefing.ts sync` + `groups restart` |
 | 인젝션 시험 메일 | `data/mock/mails/inbox.test-*.json`이 없는지 | `scripts/mail-test.sh off` |
 | 회의 목표 | 그룹 폴더 `meetings/goal.json` 유무 (정보, 시연 전엔 없어야 함) | |

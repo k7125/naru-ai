@@ -4,7 +4,7 @@
 // 그래서 집 맥은 profile 이 없어도 지금과 똑같이 동작한다.
 //
 // node scripts/naru.ts profile show
-// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig, relayUrl, relayDmPlatformId, relayUserId, notifyVia, relayDestination)
+// node scripts/naru.ts profile set <키> <값>      (키: name, calendarId, nanoclawDir, agentGroupId, destination, slackDmPlatformId, slackOwnerId, provider, geminiModel, caCert, groupFolder, reposConfig, relayUrl, relayDmPlatformId, relayUserId, notifyVia, relayDestination, briefingTemplate)
 // node scripts/naru.ts profile unset <키>
 //
 // 비밀값은 넣지 않는다 (id·경로만).
@@ -40,6 +40,7 @@ export interface Profile {
   relayUserId?: string; // 공용 봇 워크스페이스에서 내 Slack 사용자 ID (U…, relay pair 가 채움. 회사 Slack 이면 slackOwnerId 와 다름)
   notifyVia?: string; // 나루가 먼저 보내는 알림을 받을 봇: personal(기본, PC별 앱) | shared(공용 봇). relay notify 가 바꿈 (R3-5)
   relayDestination?: string; // 공용 봇 DM 대화방 이름 (ncl destinations, relay notify shared 가 채움)
+  briefingTemplate?: string; // 설치 때 내 브리핑 시작 템플릿 (naru/briefing/templates/<이름>.json, 없으면 basic). 설치 뒤에는 나루 DM으로 바꿈 (11/26)
 }
 
 export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
@@ -60,6 +61,7 @@ export const KEYS: Record<keyof Profile, { re: RegExp; hint: string }> = {
   relayUserId: { re: /^U[A-Z0-9]{6,20}$/, hint: '공용 봇 워크스페이스의 내 Slack 사용자 ID (U…, relay pair 가 채움)' },
   notifyVia: { re: /^(personal|shared)$/, hint: 'personal 또는 shared — 직접 바꾸지 말고 node scripts/naru.ts relay notify personal|shared' },
   relayDestination: { re: /^[A-Za-z0-9_.-]{1,64}$/, hint: '공용 봇 DM 대화방 이름 (relay notify shared 가 채움)' },
+  briefingTemplate: { re: /^[a-z][a-z0-9-]{0,23}$/, hint: '아침 브리핑 시작 템플릿 이름: basic, developer, full (node scripts/briefing.ts template list)' },
 };
 
 /** 그룹 설정의 provider 가 profile 에서 고른 모델과 맞는지 (profile 에 없으면 claude) */

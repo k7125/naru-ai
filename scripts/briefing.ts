@@ -5,9 +5,15 @@
 //       config/briefing.json 의 files 를 나루 그룹 폴더로 복사하고,
 //       standingInstructions 를 instructions.prepend.md 의 표시 구간에 넣는다.
 //       --regen: 복사 전에 scripts/make-menu-png.sh [날짜] 로 식단표 PNG를 다시 만든다.
-//   node scripts/briefing.ts install-task [--update]
+//   node scripts/briefing.ts install-task [--update [--reset-schedule]]
 //       예약 작업(평일 08:30, 시각은 config/briefing.json)을 등록한다. 이미 있으면 그대로 둔다.
-//       --update: 프롬프트만 바뀌면 update, 반복 시각이 바뀌면 지우고 다시 등록 (update로는 다음 실행 시각이 다시 계산되지 않음).
+//       --update: 프롬프트를 설정값으로 바꾼다. 반복 시각은 사용자가 DM으로 바꿨을 수 있어 그대로 둔다 (11/26 내 브리핑).
+//       --reset-schedule: 반복 시각도 설정값으로 — 지우고 다시 등록 (update로는 다음 실행 시각이 다시 계산되지 않음).
+//   node scripts/briefing.ts template list
+//       브리핑 템플릿(naru/briefing/templates/*.json)과 이 PC의 내 브리핑 설정(그룹 폴더 briefing/my-briefing.json)
+//   node scripts/briefing.ts template use <이름> [--force] [--dry-run]
+//       내 브리핑 설정을 템플릿으로 만든다. 이미 있으면 그대로 둔다 (--force: 지금 설정을 my-briefing.prev.json 으로 남기고 바꿈).
+//       설치(setup) 때 profile briefingTemplate 으로 부른다. 평소에는 나루 DM으로 바꾼다 (naru/briefing/edit-briefing.md).
 //   node scripts/briefing.ts run       예약을 바꾸지 않고 지금 한 번 실행 (ncl tasks run)
 //   node scripts/briefing.ts status    작업 상태·실행 기록 (ncl tasks get)
 //
@@ -18,11 +24,12 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyProfile, readProfileSync } from './naru/profile.ts';
+import { summarize as summarizeBriefing, validateMyBriefing, type MyBriefing } from '../naru/briefing/my-briefing-check.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCK_BEGIN = '<!-- naru-ai:begin (scripts/briefing.ts sync가 관리, 이 구간은 직접 고치지 않음) -->';
@@ -227,17 +234,31 @@ async function findTask(cfg: BriefingConfig): Promise<TaskRow | undefined> {
   return found[0];
 }
 
-async function cmdInstallTask(cfg: BriefingConfig, update: boolean) {
+export type InstallPlan = 'create' | 'keep' | 'update-prompt' | 'recreate';
+
+/** install-task 가 할 일. 반복 시각이 설정값과 달라도 --reset-schedule 없이는 지우지 않는다 (DM으로 바꾼 시각·멈춤을 지킴) */
+export function planInstallTask(existing: { recurrence: string | null } | undefined, wantRecurrence: string, flags: { update: boolean; resetSchedule: boolean }): InstallPlan {
+  if (!existing) return 'create';
+  if (!flags.update) return 'keep';
+  if (existing.recurrence !== wantRecurrence && flags.resetSchedule) return 'recreate';
+  return 'update-prompt';
+}
+
+async function cmdInstallTask(cfg: BriefingConfig, update: boolean, resetSchedule: boolean) {
   const existing = await findTask(cfg);
-  if (existing && !update) {
+  const plan = planInstallTask(existing, cfg.task.recurrence, { update, resetSchedule });
+  if (existing && plan === 'keep') {
     console.log(`이미 있습니다: ${existing.series_id} (상태 ${existing.status}, 반복 ${existing.recurrence}, 다음 실행 ${existing.process_after})`);
-    console.log('시각·프롬프트를 설정값으로 바꾸려면: node scripts/briefing.ts install-task --update');
+    console.log('프롬프트를 설정값으로 바꾸려면: node scripts/briefing.ts install-task --update (시각까지: --reset-schedule)');
     return;
   }
-  if (existing && existing.recurrence === cfg.task.recurrence) {
+  if (existing && plan === 'update-prompt') {
     must(await ncl(cfg, ['tasks', 'update', '--id', existing.series_id, '--group', cfg.agentGroupId,
       '--prompt', cfg.task.prompt]), 'ncl tasks update');
-    console.log(`프롬프트 갱신: ${existing.series_id} (반복 ${cfg.task.recurrence}, 다음 실행 ${existing.process_after} 그대로)`);
+    console.log(`프롬프트 갱신: ${existing.series_id} (반복 ${existing.recurrence}, 상태 ${existing.status}, 다음 실행 ${existing.process_after} 그대로)`);
+    if (existing.recurrence !== cfg.task.recurrence) {
+      console.log(`반복 시각이 설정값(${cfg.task.recurrence})과 다릅니다 — 나루 DM으로 바꾼 시각일 수 있어 그대로 둡니다. 설정값으로 되돌리려면 --update --reset-schedule`);
+    }
     return;
   }
   if (existing) {
@@ -265,6 +286,79 @@ async function cmdStatus(cfg: BriefingConfig) {
   console.log(JSON.stringify(data, null, 2));
 }
 
+// ---- 내 브리핑 템플릿 (11/26) ----
+
+const TEMPLATE_DIR = path.join(REPO_ROOT, 'naru/briefing/templates');
+const MY_BRIEFING = 'briefing/my-briefing.json';
+const MY_BRIEFING_PREV = 'briefing/my-briefing.prev.json';
+
+export async function readTemplate(id: string, dir = TEMPLATE_DIR): Promise<MyBriefing> {
+  if (!/^[a-z][a-z0-9-]{0,23}$/.test(id)) throw new UsageError(`템플릿 이름 형식: 영문 소문자 (받은 값: ${id})`);
+  let raw: unknown;
+  try { raw = JSON.parse(await readFile(path.join(dir, `${id}.json`), 'utf8')); } catch {
+    throw new UsageError(`템플릿이 없거나 JSON 오류: ${id} (node scripts/briefing.ts template list)`);
+  }
+  const r = validateMyBriefing(raw);
+  if (!r.ok) throw new UsageError(`템플릿 ${id} 형식 오류:\n- ${r.errors.join('\n- ')}`);
+  if (r.value.template !== id) throw new UsageError(`템플릿 ${id}.json 의 template 값이 ${r.value.template}`);
+  return r.value;
+}
+
+export async function listTemplateIds(dir = TEMPLATE_DIR): Promise<string[]> {
+  return (await readdir(dir)).filter((f) => /^[a-z][a-z0-9-]{0,23}\.json$/.test(f)).map((f) => f.slice(0, -5)).sort();
+}
+
+/** 지금 한국 시간 YYYY-MM-DDTHH:MM+09:00 */
+export function kstStamp(now = new Date()): string {
+  return `${new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 16)}+09:00`;
+}
+
+/** 템플릿 → 내 설정 (title·description 빼고 updatedAt) */
+export function settingsFromTemplate(t: MyBriefing, now = new Date()): MyBriefing {
+  const out: MyBriefing = { version: t.version, template: t.template, updatedAt: kstStamp(now), items: t.items };
+  const r = validateMyBriefing(out);
+  if (!r.ok) throw new UsageError(`만든 설정이 검사를 통과하지 못함: ${r.errors.join(', ')}`);
+  return out;
+}
+
+async function readMySettings(groupDir: string): Promise<{ state: 'none' } | { state: 'ok'; value: MyBriefing; text: string } | { state: 'bad'; errors: string[]; text: string }> {
+  let text: string;
+  try { text = await readFile(path.join(groupDir, MY_BRIEFING), 'utf8'); } catch { return { state: 'none' }; }
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch (e) { return { state: 'bad', errors: [`JSON 오류: ${(e as Error).message}`], text }; }
+  const r = validateMyBriefing(raw);
+  return r.ok ? { state: 'ok', value: r.value, text } : { state: 'bad', errors: r.errors, text };
+}
+
+async function cmdTemplate(cfg: BriefingConfig, sub: string | undefined, id: string | undefined, flags: { force: boolean; dryRun: boolean }) {
+  const groupDir = path.resolve(expandHome(cfg.groupDir));
+  if (sub === 'list') {
+    for (const t of await listTemplateIds()) {
+      const v = await readTemplate(t);
+      console.log(`${t.padEnd(10)} ${v.title ?? ''} — ${v.description ?? ''}\n           ${summarizeBriefing(v)}`);
+    }
+    if (!existsSync(groupDir)) { console.log(`\n이 PC 설정: 그룹 폴더 없음 (${groupDir})`); return; }
+    const cur = await readMySettings(groupDir);
+    console.log(`\n이 PC 설정 (${MY_BRIEFING}): ${cur.state === 'none' ? '없음 → 기본 브리핑(full)' : cur.state === 'ok' ? summarizeBriefing(cur.value) : `형식 오류 → 기본 브리핑(full)으로 나감: ${cur.errors.join(', ')}`}`);
+    return;
+  }
+  if (sub !== 'use' || !id) throw new UsageError('사용법: node scripts/briefing.ts template list | template use <이름> [--force] [--dry-run]');
+  if (!existsSync(groupDir)) throw new UsageError(`나루 그룹 폴더가 없습니다: ${groupDir} (config groupDir 확인)`);
+  const settings = settingsFromTemplate(await readTemplate(id));
+  const cur = await readMySettings(groupDir);
+  if (cur.state !== 'none' && !flags.force) {
+    console.log(`이미 있습니다: ${MY_BRIEFING} (${cur.state === 'ok' ? summarizeBriefing(cur.value) : '형식 오류'}) — 그대로 둡니다. 바꾸려면 --force (지금 설정은 my-briefing.prev.json 으로 남김)`);
+    return;
+  }
+  if (flags.dryRun) {
+    console.log(`(dry-run) ${MY_BRIEFING} ← 템플릿 ${id}: ${summarizeBriefing(settings)}`);
+    return;
+  }
+  if (cur.state !== 'none') await writeIfChanged(path.join(groupDir, MY_BRIEFING_PREV), cur.text, false);
+  await writeIfChanged(path.join(groupDir, MY_BRIEFING), `${JSON.stringify(settings, null, 2)}\n`, false);
+  console.log(`${MY_BRIEFING} ← 템플릿 ${id}: ${summarizeBriefing(settings)}${cur.state !== 'none' ? ' (이전 설정은 my-briefing.prev.json)' : ''}`);
+}
+
 // ---- 진입점 ----
 
 export async function main(argv: string[]): Promise<number> {
@@ -278,7 +372,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   const [cmd, ...rest] = args;
   const has = (f: string) => rest.includes(f);
-  const known = new Set(['--regen', '--dry-run', '--update']);
+  const known = new Set(['--regen', '--dry-run', '--update', '--reset-schedule', '--force']);
   const unknown = rest.filter((a) => a.startsWith('--') && !known.has(a));
   if (unknown.length) throw new UsageError(`알 수 없는 옵션: ${unknown.join(' ')}`);
 
@@ -290,11 +384,19 @@ export async function main(argv: string[]): Promise<number> {
       await cmdSync(cfg, { regen: ri >= 0, regenDate: next && !next.startsWith('--') ? next : undefined, dryRun: has('--dry-run') });
       return 0;
     }
-    case 'install-task': await cmdInstallTask(cfg, has('--update')); return 0;
+    case 'install-task':
+      if (has('--reset-schedule') && !has('--update')) throw new UsageError('--reset-schedule 은 --update 와 함께');
+      await cmdInstallTask(cfg, has('--update'), has('--reset-schedule'));
+      return 0;
+    case 'template': {
+      const pos = rest.filter((a) => !a.startsWith('--'));
+      await cmdTemplate(cfg, pos[0], pos[1], { force: has('--force'), dryRun: has('--dry-run') });
+      return 0;
+    }
     case 'run': await cmdRun(cfg); return 0;
     case 'status': await cmdStatus(cfg); return 0;
     default:
-      throw new UsageError('사용법: node scripts/briefing.ts <sync [--regen [YYYY-MM-DD]] [--dry-run] | install-task [--update] | run | status> [--config 경로]');
+      throw new UsageError('사용법: node scripts/briefing.ts <sync [--regen [YYYY-MM-DD]] [--dry-run] | install-task [--update [--reset-schedule]] | template list | template use <이름> [--force] [--dry-run] | run | status> [--config 경로]');
   }
 }
 

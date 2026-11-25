@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "template": "developer",
+  "title": "개발자",
+  "description": "일정·메일(빌드·리뷰 먼저)·소스 동기화·IT 뉴스 위주",
+  "items": [
+    { "key": "events" },
+    { "key": "mails", "rest": true, "note": "리뷰 요청·빌드 실패·장애 메일을 먼저" },
+    { "key": "sync" },
+    { "key": "weather" },
+    { "key": "news", "general": 1, "it": 2 },
+    { "key": "suggestion" }
+  ]
+}
