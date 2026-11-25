@@ -15,7 +15,7 @@ const HUMAN_SUBTYPES = new Set([undefined, 'file_share', 'thread_broadcast']);
 
 export const TEXT = {
   install: (installUrl?: string) =>
-    '안녕하세요, 나루 공용 봇이에요. 아직 이 Slack 계정에 연결된 PC 나루가 없어요.\n' +
+    '안녕하세요, 나루예요. 아직 이 Slack 계정에 연결된 PC 나루가 없어요.\n' +
     '• 나루를 설치한 PC가 있으면 여기에 `연결`이라고 보내 주세요. 연결 코드를 드려요.\n' +
     (installUrl ? `• 설치 방법: ${installUrl}` : '• 설치 방법은 담당자에게 문의해 주세요.'),
   offline: (pcName: string) =>
