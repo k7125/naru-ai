@@ -998,7 +998,7 @@ node scripts/naru.ts update --dry-run   # 바뀐 것: naru-exec 몇 개 → serv
 node scripts/naru.ts update             # yes → before-update 스냅샷 → ff → naru-exec 재시작 → doctor --mcp ✅
 ```
 
-문제가 있으면 `node scripts/naru.ts rollback latest --only repo`. 회사 맥 나노클로는 마법사 커밋이 셋(`setup: apply add-slack`·`slack-a2a-rooms`·`slack-agent-flow`)이고 브랜치 이름이 `naru` — `slack.ts`에 `escapeCardTitles(slackAdapter);` 줄이 더 있어 11/24 패치가 184번째 줄에서 실패했다 → 패치를 앞뒤 2줄 문맥으로 다시 만들어 두 판 모두 적용됨(11/25). 그다음 R3-2 2~6번을 회사 맥에서 (`~/nanoclaw`): 마법사 Slack 파일 커밋(이미 커밋돼 있으면 건너뜀) → `git apply ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch` → 빌드 → 패치 커밋 → `pnpm exec tsx scripts/upgrade-state.ts set` → 재시작 → 기존 개인봇 DM 그대로인지
+문제가 있으면 `node scripts/naru.ts rollback latest --only repo`. 회사 맥 나노클로는 마법사 커밋이 셋(`setup: apply add-slack`·`slack-a2a-rooms`·`slack-agent-flow`)이고 브랜치 이름이 `naru` — `slack.ts`에 `escapeCardTitles(slackAdapter);` 줄이 더 있어 11/24 패치가 184번째 줄에서 실패했다 → 패치를 앞뒤 2줄 문맥으로 다시 만들어 두 판 모두 적용됨(11/25). 회사 맥은 naru-nanoclaw를 clone해서 원격 이름이 `naru`가 아니라 **`origin`** → 백업은 `git push origin HEAD:refs/heads/company-mac`. 그다음 R3-2 2~6번을 회사 맥에서 (`~/nanoclaw`): 마법사 Slack 파일 커밋(이미 커밋돼 있으면 건너뜀) → `git apply ~/naru-ai/scripts/naru/nanoclaw-patches/slack-instance-api-url.patch` → 빌드 → 패치 커밋 → `pnpm exec tsx scripts/upgrade-state.ts set` → 재시작 → 기존 개인봇 DM 그대로인지
 
 **B-4. 회사 맥을 회사 공용 봇에 연결**
 
