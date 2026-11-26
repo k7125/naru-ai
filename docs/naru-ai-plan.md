@@ -196,9 +196,9 @@
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
 | 11/25 (수) 밤 | B-1 코드: `naru/briefing/my-briefing-check.ts`(검사·요약, bun·node), 템플릿 3개, `morning-briefing.md`(설정 순서대로·항목별 옵션·custom·note 규칙), `edit-briefing.md`(보기·항목·템플릿·되돌리기·시각·쉬기·멈춤·다시, 카드 승인), 상시 지시, `briefing.ts template list/use`·`install-task --reset-schedule`, profile `briefingTemplate`·setup 연결, doctor "내 브리핑" 줄·멈춤은 ℹ️, 시험 14개(scripts 221개) | Claude Code | ✅ |
-| 11/26 (목) | B-2 집 맥 적용: `naru.ts update` → 그룹 폴더 파일·`template list`·doctor 확인 | 직접 | |
-| 11/26 (목) | B-3 Slack DM 확인 1~9 (보기·템플릿·항목+미리 보기·직접 만든 항목·되돌리기·안 되는 것·시각·쉬기·멈춤/다시) → 10 시연 상태로 되돌리기 | 직접 | |
-| 11/27 (금) | B-4 회사 맥 update·공용 봇 DM 1·3·7 확인 → 되돌리기. 소개 자료에 "말로 내 브리핑 바꾸기" 장면 추가 | 직접 + Claude Code | |
+| 11/26 (목) | B-2 집 맥 적용: `naru.ts update` → 그룹 폴더 파일·`template list`·doctor 확인 | 직접 | 🔶 회사 맥에서 먼저 함(11/26 ✅ — update 뒤 doctor가 옛 코드로 돌던 문제 고침 `140271b`). 집 맥은 `update` 한 번 남음 |
+| 11/26 (목) | B-3 Slack DM 확인 1~9 (보기·템플릿·항목+미리 보기·직접 만든 항목·되돌리기·안 되는 것·시각·쉬기·멈춤/다시) → 10 시연 상태로 되돌리기 | 직접 | ✅ 11/26 회사 맥 공용 봇 DM: 보기·항목+미리 보기(컨테이너 bun 검사 OK)·시각 08:00·멈춤/다시 정상, 되돌리기는 `--reset-schedule`이 tasks delete "running" 거부 → 지우지 않는 update로 고침(`9aa98df`) 뒤 정상. "다시 보내줘" 순서 고침(`e85f55b`) |
+| 11/27 (금) | B-4 회사 맥 update·공용 봇 DM 1·3·7 확인 → 되돌리기. 소개 자료에 "말로 내 브리핑 바꾸기" 장면 추가 | 직접 + Claude Code | 🔶 회사 맥 확인·되돌리기 ✅(11/26, B-3과 함께). 소개 자료 장면 추가 남음 |
 
 ---
 
