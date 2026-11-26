@@ -8,7 +8,8 @@
 //   node scripts/briefing.ts install-task [--update [--reset-schedule]]
 //       예약 작업(평일 08:30, 시각은 config/briefing.json)을 등록한다. 이미 있으면 그대로 둔다.
 //       --update: 프롬프트를 설정값으로 바꾼다. 반복 시각은 사용자가 DM으로 바꿨을 수 있어 그대로 둔다 (11/26 내 브리핑).
-//       --reset-schedule: 반복 시각도 설정값으로 — 지우고 다시 등록 (update로는 다음 실행 시각이 다시 계산되지 않음).
+//       --reset-schedule: 반복 시각도 설정값으로 — 반복 시각과 다음 실행 시각(--process-after)을 함께 update (11/26, 지우지 않음).
+//         cron 이 "분 시 * * 요일" 모양이 아니면 지우고 다시 등록.
 //   node scripts/briefing.ts template list
 //       브리핑 템플릿(naru/briefing/templates/*.json)과 이 PC의 내 브리핑 설정(그룹 폴더 briefing/my-briefing.json)
 //   node scripts/briefing.ts template use <이름> [--force] [--dry-run]
@@ -234,13 +235,37 @@ async function findTask(cfg: BriefingConfig): Promise<TaskRow | undefined> {
   return found[0];
 }
 
-export type InstallPlan = 'create' | 'keep' | 'update-prompt' | 'recreate';
+export type InstallPlan = 'create' | 'keep' | 'update-prompt' | 'reschedule' | 'recreate';
+
+/**
+ * 단순한 cron("분 시 * * 요일", 한국 시간)의 다음 실행 시각 → "YYYY-MM-DD HH:MM" (ncl --process-after 형식, 그룹 시간대 = 한국).
+ * 요일은 *, 숫자, 범위, 쉼표 목록(0·7=일). 이 모양이 아니면 undefined (그때는 지우고 다시 등록).
+ * now 로부터 2분 뒤 이후의 첫 때.
+ */
+export function nextCronRun(cron: string, now = new Date()): string | undefined {
+  const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|[0-7](?:-[0-7])?(?:,[0-7](?:-[0-7])?)*)$/.exec(cron.trim());
+  if (!m) return undefined;
+  const min = Number(m[1]), hour = Number(m[2]);
+  if (min > 59 || hour > 23) return undefined;
+  const days = new Set<number>();
+  if (m[3] === '*') [0, 1, 2, 3, 4, 5, 6].forEach((d) => days.add(d));
+  else for (const part of m[3]!.split(',')) {
+    const [a, b] = part.split('-').map(Number) as [number, number | undefined];
+    for (let d = a; d <= (b ?? a); d++) days.add(d % 7);
+  }
+  const kstNow = new Date(now.getTime() + 9 * 3600_000 + 2 * 60_000); // 한국 시간을 UTC 칸에 놓고 계산
+  for (let i = 0; i < 8; i++) {
+    const c = new Date(Date.UTC(kstNow.getUTCFullYear(), kstNow.getUTCMonth(), kstNow.getUTCDate() + i, hour, min));
+    if (c.getTime() >= kstNow.getTime() && days.has(c.getUTCDay())) return c.toISOString().slice(0, 16).replace('T', ' ');
+  }
+  return undefined;
+}
 
 /** install-task 가 할 일. 반복 시각이 설정값과 달라도 --reset-schedule 없이는 지우지 않는다 (DM으로 바꾼 시각·멈춤을 지킴) */
 export function planInstallTask(existing: { recurrence: string | null } | undefined, wantRecurrence: string, flags: { update: boolean; resetSchedule: boolean }): InstallPlan {
   if (!existing) return 'create';
   if (!flags.update) return 'keep';
-  if (existing.recurrence !== wantRecurrence && flags.resetSchedule) return 'recreate';
+  if (existing.recurrence !== wantRecurrence && flags.resetSchedule) return nextCronRun(wantRecurrence) ? 'reschedule' : 'recreate';
   return 'update-prompt';
 }
 
@@ -259,6 +284,14 @@ async function cmdInstallTask(cfg: BriefingConfig, update: boolean, resetSchedul
     if (existing.recurrence !== cfg.task.recurrence) {
       console.log(`반복 시각이 설정값(${cfg.task.recurrence})과 다릅니다 — 나루 DM으로 바꾼 시각일 수 있어 그대로 둡니다. 설정값으로 되돌리려면 --update --reset-schedule`);
     }
+    return;
+  }
+  if (existing && plan === 'reschedule') {
+    // 지우지 않고 반복 시각 + 다음 실행 시각을 함께 바꾼다 (11/26: 실행 중·세션이 남아 있으면 tasks delete 가 거부됨, 실행 기록도 남김)
+    const next = nextCronRun(cfg.task.recurrence)!;
+    must(await ncl(cfg, ['tasks', 'update', '--id', existing.series_id, '--group', cfg.agentGroupId,
+      '--recurrence', cfg.task.recurrence, '--process-after', next, '--prompt', cfg.task.prompt]), 'ncl tasks update');
+    console.log(`반복 시각 되돌림(${existing.recurrence} → ${cfg.task.recurrence}): ${existing.series_id}, 다음 실행 ${next} (한국 시간)${existing.status === 'paused' ? ' — 멈춤 상태는 그대로 (다시: 나루 DM "브리핑 다시 보내줘")' : ''}`);
     return;
   }
   if (existing) {

@@ -63,7 +63,7 @@ node scripts/briefing.ts status              # 다음 실행 시각, 실행 횟�
 | **사람마다** 넣을 항목·순서·시각·쉬기 | 나루 DM ("내 브리핑 설정 보여줘") | 아래 "내 브리핑" |
 | 템플릿 (모두에게) | `naru/briefing/templates/<이름>.json` + `config/briefing.json` `files` | `sync` |
 
-- `ncl tasks update --recurrence`는 이미 잡힌 다음 실행 시각을 다시 계산하지 않는다(11/15 확인: 7:30→8:30으로 바꿨는데 다음 실행이 07:30 그대로). 그래서 `install-task --update --reset-schedule`은 작업을 지우고 다시 등록하고, 나루가 DM으로 시각을 바꿀 때는 `--recurrence`와 `--process-after`를 함께 넣는다.
+- `ncl tasks update --recurrence`는 이미 잡힌 다음 실행 시각을 다시 계산하지 않는다(11/15 확인: 7:30→8:30으로 바꿨는데 다음 실행이 07:30 그대로). 그래서 `install-task --update --reset-schedule`과 나루의 DM 시각 바꾸기 모두 `--recurrence`와 `--process-after`(다음 실행, 한국 시간)를 함께 넣는다. 11/26부터 `--reset-schedule`은 작업을 지우지 않는다 (회사 맥에서 브리핑이 막 끝난 뒤 `tasks delete`가 "task is running"으로 거부됨, 실행 기록도 남김). cron이 `분 시 * * 요일` 모양이 아닐 때만 지우고 다시 등록한다.
 - 11/25부터 `install-task --update`는 **반복 시각을 건드리지 않는다** (프롬프트만). 사용자가 DM으로 바꾼 시각·멈춤을 관리 명령이 몰래 되돌리지 않게 하려는 것이다. 설정값과 다르면 알려만 준다.
 
 ## 알아둘 점
@@ -220,7 +220,7 @@ node scripts/briefing.ts sync
 node scripts/briefing.ts template list                    # 템플릿 3개 + 이 PC 내 설정 요약 (없으면 "기본 브리핑(full)")
 node scripts/briefing.ts template use basic               # 내 설정이 없을 때만 만듦 (setup 이 profile briefingTemplate 로 부름)
 node scripts/briefing.ts template use full --force        # 지금 설정을 my-briefing.prev.json 으로 남기고 full 로 (시연 전 되돌리기)
-node scripts/briefing.ts install-task --update --reset-schedule   # 시각도 설정값(평일 08:30)으로 (지우고 다시 등록)
+node scripts/briefing.ts install-task --update --reset-schedule   # 시각도 설정값(평일 08:30)으로 (반복 시각 + 다음 실행을 update, 지우지 않음)
 node scripts/naru.ts doctor                               # "내 브리핑" 줄: 요약 / 파일 없음 → full / 형식 오류 → full 로 나감
 ```
 
@@ -270,7 +270,7 @@ node scripts/briefing.ts template list
     - 또는 호스트에서 한 번에:
       ```bash
       node scripts/briefing.ts template use full --force
-      node scripts/briefing.ts install-task --update --reset-schedule     # 평일 08:30 으로 지우고 다시 등록
+      node scripts/briefing.ts install-task --update --reset-schedule     # 평일 08:30 으로 (반복 시각 + 다음 실행 update)
       node scripts/naru.ts doctor                                         # 아침 브리핑 ✅ 30 8 * * 1-5, 내 브리핑 ✅ full · …
       ```
 

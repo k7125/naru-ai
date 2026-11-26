@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CUSTOM_TOOLS, ITEM_KEYS, summarize, validateMyBriefing } from '../naru/briefing/my-briefing-check.ts';
-import { kstStamp, listTemplateIds, planInstallTask, readTemplate, settingsFromTemplate } from './briefing.ts';
+import { kstStamp, listTemplateIds, nextCronRun, planInstallTask, readTemplate, settingsFromTemplate } from './briefing.ts';
 import { judgeMyBriefing, judgeTasks } from './naru/doctor.ts';
 import { briefingTemplateOf } from './naru/setup.ts';
 
@@ -137,7 +137,25 @@ test('install-task: 반복 시각이 달라도 --reset-schedule 없이는 지우
   assert.equal(planInstallTask({ recurrence: '0 8 * * *' }, want, { update: false, resetSchedule: false }), 'keep');
   assert.equal(planInstallTask({ recurrence: '0 8 * * *' }, want, { update: true, resetSchedule: false }), 'update-prompt');
   assert.equal(planInstallTask({ recurrence: want }, want, { update: true, resetSchedule: true }), 'update-prompt');
-  assert.equal(planInstallTask({ recurrence: '0 8 * * *' }, want, { update: true, resetSchedule: true }), 'recreate');
+  assert.equal(planInstallTask({ recurrence: '0 8 * * *' }, want, { update: true, resetSchedule: true }), 'reschedule');
+  assert.equal(planInstallTask({ recurrence: '0 8 * * *' }, '*/30 8 * * 1-5', { update: true, resetSchedule: true }), 'recreate');
+});
+
+test('nextCronRun: 한국 시간 다음 실행 (지우지 않고 --process-after 로 다시 잡을 때)', () => {
+  const at = (iso: string) => new Date(iso);
+  // 11/26(목) 17:37 KST → 평일 08:30 → 11/27(금) 08:30
+  assert.equal(nextCronRun('30 8 * * 1-5', at('2026-11-26T08:37:00Z')), '2026-11-27 08:30');
+  // 11/27(금) 17:00 KST → 다음 월요일 11/30
+  assert.equal(nextCronRun('30 8 * * 1-5', at('2026-11-27T08:00:00Z')), '2026-11-30 08:30');
+  // 11/26(목) 08:00 KST, 08:30 전 → 오늘
+  assert.equal(nextCronRun('30 8 * * 1-5', at('2026-11-25T23:00:00Z')), '2026-11-26 08:30');
+  // 2분 안이면 다음 회차로
+  assert.equal(nextCronRun('30 8 * * *', at('2026-11-25T23:29:00Z')), '2026-11-27 08:30');
+  assert.equal(nextCronRun('0 7 * * 0,6', at('2026-11-26T08:00:00Z')), '2026-11-28 07:00');
+  assert.equal(nextCronRun('0 7 * * 7', at('2026-11-26T08:00:00Z')), '2026-11-29 07:00');
+  assert.equal(nextCronRun('*/30 8 * * 1-5'), undefined);
+  assert.equal(nextCronRun('30 8 1 * *'), undefined);
+  assert.equal(nextCronRun('30 25 * * *'), undefined);
 });
 
 test('템플릿 → 내 설정: title·description 빼고 updatedAt(한국 시간)', async () => {
