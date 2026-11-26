@@ -127,7 +127,7 @@
   - 카드: title `아침 브리핑 쉬기`, question `⏸️ MM/DD(요일)~MM/DD(요일) 브리핑을 보내지 않아요\n• MM/DD(요일) HH:MM부터 다시 와요`, options `[{"label":"쉬어줘","value":"save"},{"label":"그대로 둬","value":"cancel"}]`, timeout 600
   - `save`: `ncl tasks update --id <id> --process-after "<다시 보낼 날 HH:MM>"` (반복 시각은 그대로) → `ncl tasks get`으로 확인 → `MM/DD(요일)까지 쉬고 MM/DD(요일) HH:MM부터 다시 보낼게요.`
 - **멈추기** ("브리핑 그만 보내줘", "당분간 꺼줘"): 카드 question `⏸️ 아침 브리핑을 멈출까요? 설정은 그대로 두고, "브리핑 다시 보내줘"라고 하면 다시 와요.`, options `[{"label":"멈춰줘","value":"save"},{"label":"그대로 둬","value":"cancel"}]` → `save`: `ncl tasks pause --id <id>` → `ncl tasks get`으로 `paused` 확인 → `아침 브리핑을 멈췄어요.`
-- **다시** ("브리핑 다시 보내줘"): 멈춤이 아니면 `지금도 보내고 있어요. 다음은 MM/DD(요일) HH:MM이에요.` 멈춤이면 다음 실행 시각(지금부터 2분 뒤 이후 첫 때)을 계산해 카드(`▶️ MM/DD(요일) HH:MM부터 다시 보낼까요?`, `[다시 보내줘 / 그대로 둬]`) → `ncl tasks resume --id <id>` → `ncl tasks update --id <id> --process-after "<다음 실행>"` (멈춘 동안 밀린 회차가 한꺼번에 돌지 않게) → 확인 → `MM/DD(요일) HH:MM부터 다시 보낼게요.`
+- **다시** ("브리핑 다시 보내줘"): 멈춤이 아니면 `지금도 보내고 있어요. 다음은 MM/DD(요일) HH:MM이에요.` 멈춤이면 다음 실행 시각(지금부터 2분 뒤 이후 첫 때)을 계산해 카드(`▶️ MM/DD(요일) HH:MM부터 다시 보낼까요?`, `[다시 보내줘 / 그대로 둬]`) → **먼저** `ncl tasks update --id <id> --process-after "<다음 실행>"` → **그다음** `ncl tasks resume --id <id>` (순서를 바꾸면 resume 하자마자 지난 시각의 회차가 바로 돈다) → 확인 → `MM/DD(요일) HH:MM부터 다시 보낼게요.`
 - **완전히 지우기** ("아침 브리핑 지워줘"): DM에서는 지우지 않는다. 지우면 대화로 다시 만들 수 없기 때문이다. `지우는 대신 멈춰 둘까요? 완전히 지우려면 호스트에서 지워야 해요.`라고 답하고, 사용자가 멈추자고 하면 위 "멈추기"를 한다.
 
 ## 8. 지키는 것
