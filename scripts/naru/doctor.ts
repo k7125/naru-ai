@@ -7,7 +7,7 @@
 //
 // 원칙: 아무것도 바꾸지 않는다 (mark 제외). .env 를 열지 않는다. 비밀값을 출력하지 않는다.
 
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -402,6 +402,16 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     } catch { /* 없음 */ }
   }
   return checks;
+}
+
+/**
+ * update·rollback 끝의 doctor 는 새 프로세스로 돌린다 (11/26 회사 맥).
+ * 같은 프로세스에서 부르면 merge·reset 전에 읽어 둔 옛 doctor 코드가 돌아, 이번에 새로 생긴 점검 줄(예: 내 브리핑)이 안 보인다.
+ * 출력은 그대로 화면에, 돌려주는 값은 실패 여부.
+ */
+export function doctorFresh(repoRoot: string, mcp = true): { failed: boolean } {
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/naru.ts'), 'doctor', ...(mcp ? ['--mcp'] : [])], { cwd: repoRoot, stdio: 'inherit' });
+  return { failed: r.status !== 0 };
 }
 
 export async function doctorMain(repoRoot: string, args: string[]) {

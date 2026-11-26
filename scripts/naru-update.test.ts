@@ -120,3 +120,12 @@ test('update: 스냅샷 → ff merge → 워크플로(active만 게시)·지시�
   assert.ok(!calls.some((c) => /\.env/.test(c)));
   assert.ok(r.done.some((d) => d.includes('워크플로 2개 가져옴, 1/1개 게시')));
 }));
+
+test('update·rollback 끝의 doctor 는 새 프로세스로 (받은 코드의 새 점검 줄이 보이게, 11/26)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['scripts/naru/update.ts', 'scripts/naru/rollback.ts']) {
+    const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.match(src, /doctorFresh\(repoRoot\)/, f);
+    assert.doesNotMatch(src, /await doctor\(repoRoot/, f);
+  }
+});

@@ -234,6 +234,7 @@ node scripts/naru.ts update --dry-run
 #          "지시문 sync", "나루 그룹 재시작" 줄이 있고 워크플로·n8n 재시작 줄은 없음
 node scripts/naru.ts update          # yes 입력
 #    기대: 마지막 doctor 에 ✅ 지시문 동기화 "저장소와 같음", ✅ 내 브리핑 "설정 파일 없음 → 기본 브리핑(full)"
+#          (11/26 고침 전 판의 update 는 옛 doctor 를 돌려 내 브리핑 줄이 안 보임 → node scripts/naru.ts doctor 를 따로 한 번)
 
 # 2) 그룹 폴더에 새 파일이 들어갔는지
 ls ~/nanoclaw/groups/naru/briefing/ ~/nanoclaw/groups/naru/briefing/templates/

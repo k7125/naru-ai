@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { loadBriefingConfig } from '../briefing.ts';
-import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
+import { type Runner, defaultRun, doctorFresh, waitN8nHealthy } from './doctor.ts';
 import { type Manifest, backupRoot, listSnapshots, snapshot } from './snapshot.ts';
 import { UsageError } from './service.ts';
 
@@ -285,8 +285,7 @@ export async function rollbackMain(repoRoot: string, args: string[]) {
   console.log(`\n한 일:\n${done.map((d) => `  ✅ ${d}`).join('\n')}`);
   if (notes.length) console.log(`\n확인할 것:\n${notes.map((n) => `  ⚠️  ${n}`).join('\n')}`);
   console.log('\n--- doctor ---');
-  const s = summarize(await doctor(repoRoot, { mcp: true }));
-  console.log(s.text);
+  const s = doctorFresh(repoRoot); // 되돌린 코드로 (같은 프로세스면 되돌리기 전 doctor 가 돎)
   if (s.failed || notes.length) process.exitCode = 1;
 }
 

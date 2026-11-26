@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { loadBriefingConfig } from '../briefing.ts';
-import { type Runner, defaultRun, doctor, summarize, waitN8nHealthy } from './doctor.ts';
+import { type Runner, defaultRun, doctorFresh, waitN8nHealthy } from './doctor.ts';
 import { importAndPublish } from './rollback.ts';
 import { readProfileSync, renderWorkflow } from './profile.ts';
 import { snapshot } from './snapshot.ts';
@@ -182,8 +182,7 @@ export async function updateMain(repoRoot: string, args: string[]) {
   console.log(`\n한 일:\n${r.done.map((d) => `  ✅ ${d}`).join('\n')}`);
   if (r.notes.length) console.log(`\n확인할 것:\n${r.notes.map((n) => `  ⚠️  ${n}`).join('\n')}`);
   console.log('\n--- doctor ---');
-  const s = summarize(await doctor(repoRoot, { mcp: true }));
-  console.log(s.text);
+  const s = doctorFresh(repoRoot); // 받은 새 코드로 (같은 프로세스면 옛 doctor 가 돎)
   if (s.failed || r.notes.length) {
     console.log(`\n문제가 있으면 되돌리기: node scripts/naru.ts rollback ${r.snapshotId} --only ${rollbackParts(r.changes!)}`);
     process.exitCode = 1;
