@@ -17,7 +17,8 @@
 //   node scripts/naru.ts profile [show] | set <키> <값> | unset <키>   이 PC에서만 다른 값 ~/.naru/profile.json (2-B S-1)
 //   node scripts/naru.ts setup [--yes] | setup status | setup done <단계>   새 PC 설치를 단계별로 확인·진행 (2-B S-2, macOS)
 //   node scripts/naru.ts model show | model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]   나루 모델 바꾸기 (2-B S-2)
-//   node scripts/naru.ts uninstall [--yes] [--all]   설치 시험한 PC에서 지우기 (--yes 없으면 목록만, 집 맥은 거부)
+//   node scripts/naru.ts install                  동료 설치: 질문에 답하면 setup 단계를 이 터미널에서 끝까지 (11/27, docs/install-colleague.md)
+//   node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]   설치 시험한 PC에서 지우기 (--yes 없으면 목록만, 집 맥은 거부)
 //   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] | relay audit | relay test-pc <코드> | relay unpair   공용 봇 중계 서버 연결 (로드맵 3단계 R3-2·R3-5)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
@@ -29,6 +30,7 @@ import { preflightMain } from './naru/preflight.ts';
 import { profileMain } from './naru/profile.ts';
 import { modelMain } from './naru/model.ts';
 import { setupMain } from './naru/setup.ts';
+import { installMain } from './naru/install.ts';
 import { uninstallMain } from './naru/uninstall.ts';
 import { relayMain } from './naru/relay.ts';
 import { snapshotMain } from './naru/snapshot.ts';
@@ -47,7 +49,8 @@ const USAGE = `사용법:
   node scripts/naru.ts profile [show] | set <키> <값> | unset <키>
   node scripts/naru.ts setup [--yes] | setup status | setup done <단계>
   node scripts/naru.ts model show | model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]
-  node scripts/naru.ts uninstall [--yes] [--all]
+  node scripts/naru.ts install
+  node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]
   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] [--dry-run] [--yes] | relay audit | relay test-pc <코드> [--name …] | relay unpair`;
 
 export async function main(argv: string[]): Promise<void> {
@@ -63,6 +66,7 @@ export async function main(argv: string[]): Promise<void> {
     case 'profile': return profileMain(REPO_ROOT, rest);
     case 'setup': return setupMain(REPO_ROOT, rest);
     case 'model': return modelMain(REPO_ROOT, rest);
+    case 'install': return installMain(REPO_ROOT, rest);
     case 'uninstall': return uninstallMain(REPO_ROOT, rest);
     case 'relay': return relayMain(REPO_ROOT, rest);
     default: throw new UsageError(USAGE);

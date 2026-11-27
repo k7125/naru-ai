@@ -18,13 +18,18 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { type Runner, defaultRun, doctor, parseNcl, summarize, waitN8nHealthy } from './doctor.ts';
+import { spawn } from 'node:child_process';
+import { type Runner, defaultRun, doctor, findNanoclawLabel, parseNcl, summarize, waitN8nHealthy } from './doctor.ts';
 import { preflight } from './preflight.ts';
-import { type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
+import { KEYS, RELAY_CREDENTIAL, type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
 import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
 import { applyCa, caGaps, caState, defaultPemPath, exportKeychainPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
+import { type IO, askValue, pause } from './prompt.ts';
+import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
+import { MCP_URL, connectMcp, groupHasMcp } from './onecli.ts';
+import { PATCH_MARKER, RELAY_INSTANCE, type NclWiringRow, findRelayMg, isPairCode, normalizeRelayUrl, notifyRouteFile, notifyRouteFor, pcNameFrom, relayEnvText, requestPair } from './relay.ts';
 
 const N8N = 'naru-n8n';
 const expandHome = (p: string, home = os.homedir()) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(1)) : p);
@@ -36,6 +41,24 @@ export const REQUIRED_CREDENTIALS = [
   { name: 'naru-exec-bearer', type: 'httpBearerAuth', how: 'Bearer Auth — naru-exec/.env 의 NARU_EXEC_TOKEN 값' },
   { name: 'naru-mcp-bearer', type: 'httpBearerAuth', how: 'Bearer Auth — .env 의 N8N_MCP_TOKEN 값' },
 ] as const;
+
+export interface CredSpec { name: string; type: string; how: string }
+
+/** 이 PC 가 써야 하는 n8n 자격 증명. 공용 봇만(shared)이면 Slack 앱 토큰 대신 공용 봇 PC 토큰(naru-relay-bot) */
+export function requiredCredentials(p: Pick<Profile, 'slackMode'>): CredSpec[] {
+  const base = REQUIRED_CREDENTIALS.map((c) => ({ ...c })) as CredSpec[];
+  if (p.slackMode !== 'shared') return base;
+  return [...base.filter((c) => c.name !== 'naru-slack-bot'), { ...RELAY_CREDENTIAL, how: 'Bearer Auth — 공용 봇 PC 토큰 (relay pair 가 자동으로 넣음)' }];
+}
+
+/** install 기본값 (config/install.json) */
+export interface InstallConfig { relayUrl: string; sharedBotName: string; nanoclaw: { repo: string; sharedRef: string }; geminiModel: string; googleOAuthProject: string }
+
+export const SEED_MEETINGS_ID = 'ydEu8meWSsz0DgCY'; // n8n/workflows/seed-meetings.json (수동 실행 전용, 시험이 확인)
+/** 나노클로 마법사에서 건너뛸 단계 (공용 봇만): Slack 은 slack.com 에 직접 토큰 검사(auth.test)를 해서 중계 토큰이 안 되고, 시험용 터미널 에이전트는 만들지 않는다 */
+export const WIZARD_SKIP_SHARED = 'channel,slack-reminder,cli-agent,first-chat';
+
+export const isShared = (p: Pick<Profile, 'slackMode'>) => p.slackMode === 'shared';
 
 // ---------- 순수 함수 (시험 대상) ----------
 
@@ -76,11 +99,11 @@ export function fillEnv(text: string, fill: Record<string, string>): { text: str
   return { text: lines.join('\n').replace(/\n*$/, '\n'), filled };
 }
 
-export function credentialGaps(exported: unknown): { missing: string[]; dup: string[] } {
+export function credentialGaps(exported: unknown, required: readonly { name: string; type: string }[] = REQUIRED_CREDENTIALS): { missing: string[]; dup: string[] } {
   const list = (Array.isArray(exported) ? exported : []) as { name?: string; type?: string }[];
   const missing: string[] = [];
   const dup: string[] = [];
-  for (const c of REQUIRED_CREDENTIALS) {
+  for (const c of required) {
     const n = list.filter((x) => x.name === c.name && x.type === c.type).length;
     if (n === 0) missing.push(c.name);
     if (n > 1) dup.push(c.name); // n8n 은 이름이 하나뿐일 때만 이름으로 다시 연결한다
@@ -134,18 +157,62 @@ export interface Ctx {
   state: Record<string, string>;
   nanoclawDir: string;
   ncl: string;
+  install: InstallConfig;
+  io?: IO; // naru.ts install: 사람 단계를 이 터미널에서 묻고 이어서 한다 (없으면 할 일만 보여 주고 멈춤)
+  n8n?: Session; // n8n 로그인 쿠키 (메모리에만)
+  interactive?: Interactive; // 나노클로 마법사처럼 이 터미널을 넘겨줘야 하는 명령
+  pipe?: import('./n8n-api.ts').Piper; // 시험용
 }
+
+export type Interactive = (cmd: string, args: string[], opts: { cwd: string; env?: Record<string, string> }) => Promise<number>;
+const defaultInteractive: Interactive = (cmd, args, opts) => new Promise((resolve) => {
+  const p = spawn(cmd, args, { cwd: opts.cwd, stdio: 'inherit', env: { ...process.env, ...opts.env } });
+  p.on('exit', (code) => resolve(code ?? 1));
+  p.on('error', () => resolve(127));
+});
+
+/** Node 는 NODE_EXTRA_CA_CERTS 를 시작할 때만 읽는다 → 회사 인증서를 이번에 만들었으면 install 을 그 값으로 다시 띄워야 바깥(중계) HTTPS 가 된다 */
+export class NeedCaRestart extends Error {}
 
 export interface Result { done: boolean; detail?: string }
 export interface Step {
   id: string;
   title: string;
   kind: 'auto' | 'manual';
+  applies?(c: Ctx): boolean; // 이 PC 에 해당하는 단계인지 (없으면 항상). 아니면 ➖ 로 지나감
   check(c: Ctx): Promise<Result>;
   plan?(c: Ctx): string[]; // auto: 무엇을 할지
   apply?(c: Ctx): Promise<string[]>; // auto: 하고 나서 한 일
   guide?(c: Ctx): string[]; // manual: 사람이 할 일
+  ask?(c: Ctx & { io: IO }): Promise<string[]>; // manual: install 이면 이 터미널에서 묻고 대신 한다
   confirmable?: boolean; // 기계로 확인 못 해 setup done <id> 로 끝냄
+}
+
+async function saveState(c: Ctx, id: string) {
+  c.state[id] = new Date().toISOString();
+  await mkdir(path.dirname(stateFile()), { recursive: true, mode: 0o700 });
+  await writeFile(stateFile(), `${JSON.stringify(c.state, null, 2)}\n`, { mode: 0o600 });
+}
+
+/** .env 에서 한 키의 값 (비밀값이면 돌려주기만 하고 출력·저장하지 않는다) */
+async function envSecret(file: string, key: string): Promise<string | undefined> {
+  if (!existsSync(file)) return undefined;
+  const all = (await readFile(file, 'utf8')).split('\n');
+  let v: string | undefined;
+  for (const line of all) { const m = line.match(new RegExp(`^\\s*${key}\\s*=(.*)$`)); if (m) v = m[1]!.trim().replace(/^['"]|['"]$/g, ''); } // 같은 키가 여럿이면 뒤의 것 (나노클로 .env 규칙)
+  return v || undefined;
+}
+
+async function restartNanoclaw(c: Ctx): Promise<string> {
+  const label = findNanoclawLabel((await c.run('launchctl', ['list'])).stdout);
+  if (!label) return '⚠️ 나노클로 서비스(com.nanoclaw*)를 못 찾아 재시작 못 함';
+  const r = await c.run('launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? ''}/${label}`], { timeoutMs: 60_000 });
+  if (r.code !== 0) return `⚠️ 나노클로 재시작 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()}`;
+  for (let i = 0; i < 30 && c.run === defaultRun; i++) { // ncl 이 다시 답할 때까지 (최대 60초)
+    await new Promise((r2) => setTimeout(r2, 2000));
+    if ((await c.run(c.ncl, ['groups', 'list', '--json'], { timeoutMs: 10_000 })).code === 0) break;
+  }
+  return `나노클로 재시작 (${label})`;
 }
 
 /** 새 PC 의 아침 브리핑 시작 템플릿 (profile briefingTemplate, 없으면 basic — full 은 집 맥 시연용 루틴) */
@@ -164,6 +231,11 @@ async function nclJson(c: Ctx, args: string[]) {
   if (!existsSync(c.ncl)) return undefined;
   const r = await c.run(c.ncl, [...args, '--json'], { timeoutMs: 30_000 });
   return parseNcl(r.stdout);
+}
+
+async function nclRows<T>(c: Ctx, args: string[]): Promise<T[]> {
+  const f = await nclJson(c, args);
+  return (f?.ok && Array.isArray(f.data) ? f.data : []) as T[];
 }
 
 async function groupRows(c: Ctx): Promise<NclGroup[]> {
@@ -212,6 +284,11 @@ export function steps(): Step[] {
         'node scripts/naru.ts profile set briefingTemplate basic   # (선택) 아침 브리핑 시작 템플릿: basic 기본·developer 개발자·full 전체 — 없으면 basic',
         '  템플릿 보기: node scripts/briefing.ts template list   (설치 뒤에는 나루 DM으로 항목·시각을 바꾼다: "내 브리핑 설정 보여줘")',
       ],
+      async ask(c) {
+        const { askProfile } = await import('./install.ts');
+        c.profile = await askProfile(c.io, c.repoRoot, c.profile, c.install);
+        return [`profile: ${c.profile.name}, ${c.profile.provider}, Slack ${c.profile.slackMode ?? 'personal'}`];
+      },
     },
     {
       id: 'git-hooks', title: 'naru-ai 커밋 훅 (gitleaks)', kind: 'auto',
@@ -288,9 +365,23 @@ export function steps(): Step[] {
         '이어서 나오는 설문·무료 라이선스 키 안내는 건너뛰어도 됨',
         '끝나면 다시: node scripts/naru.ts setup   (계속 "확인 못 함"이면: node scripts/naru.ts setup done n8n-owner)',
       ],
+      async ask(c) {
+        if ((await ownerMissing()) === false) { await saveState(c, 'n8n-owner'); return ['n8n 소유자 이미 있음']; }
+        c.io.print('  n8n 관리 화면(http://localhost:5678) 로그인 계정을 만듭니다. 이 PC 안에만 저장되는 계정이에요 (비밀번호 관리자에 저장해 두세요)');
+        const email = await askValue(c.io, '  n8n 로그인 이메일', { check: emailProblem });
+        const password = await askValue(c.io, '  n8n 비밀번호 (8자 이상, 숫자·대문자 포함, 화면에 안 보임)', { secret: true, check: passwordProblem });
+        const again = await askValue(c.io, '  비밀번호 한 번 더', { secret: true });
+        if (again !== password) throw new UsageError('두 비밀번호가 다릅니다 — 다시 setup');
+        c.n8n = await setupOwner({ email, firstName: c.profile.name ?? 'naru', lastName: 'naru', password });
+        await saveState(c, 'n8n-owner');
+        const out = [`n8n 소유자 ${email}`];
+        if (await ensureDataTable(c.n8n, 'naru_conflicts', ['key'])) out.push('데이터 테이블 naru_conflicts (열 key)');
+        await saveState(c, 'n8n-datatable');
+        return out;
+      },
     },
     {
-      id: 'calendar', title: '이 PC용 데모 캘린더 ("나루 데모 2")', kind: 'manual',
+      id: 'calendar', title: '나루 데모 캘린더 (이 PC 전용, profile.calendarId)', kind: 'manual',
       async check(c) { return c.profile.calendarId ? ok(c.profile.calendarId.replace(/^(.{8}).*(@.*)$/, '$1…$2')) : no(); },
       guide: () => [
         '1. calendar.google.com (집 맥과 같은 개인 계정) → 다른 캘린더 + → 새 캘린더 만들기 → 이름 "나루 데모 2"',
@@ -298,9 +389,21 @@ export function steps(): Step[] {
         '3. node scripts/naru.ts profile set calendarId <복사한 ID>',
         '   (집 맥의 "나루 데모"와 따로 두는 이유: 같은 캘린더를 두 PC가 보면 충돌·10분 전 알림이 두 번씩 온다)',
       ],
+      async ask(c) {
+        for (const g of [
+          '나루가 볼 구글 캘린더를 하나 새로 만듭니다 (원래 쓰던 캘린더는 건드리지 않게):',
+          '  1. calendar.google.com (내 구글 계정) → 왼쪽 "다른 캘린더" + → 새 캘린더 만들기 → 이름 "나루 데모"',
+          '  2. 만든 캘린더의 ⋮ → 설정 및 공유 → 아래 "캘린더 통합" → 캘린더 ID (…@group.calendar.google.com) 복사',
+        ]) c.io.print(`  ${g}`);
+        const id = await askValue(c.io, '  캘린더 ID 붙여 넣기', { check: (v) => (KEYS.calendarId.re.test(v) ? undefined : KEYS.calendarId.hint) });
+        c.profile.calendarId = id;
+        await saveProfile(c.profile);
+        return [`profile.calendarId = ${id.replace(/^(.{8}).*(@.*)$/, '$1…$2')}`];
+      },
     },
     {
       id: 'slack-app', title: '이 PC용 Slack 앱 (naru-dev 워크스페이스)', kind: 'manual', confirmable: true,
+      applies: (c) => !isShared(c.profile),
       async check(c) { return c.state['slack-app'] ? ok(`기록 ${c.state['slack-app']}`) : no(); },
       guide: (c) => [
         '1. api.slack.com/apps → Create New App → From an app manifest → 워크스페이스 naru-dev',
@@ -314,7 +417,7 @@ export function steps(): Step[] {
       ],
     },
     {
-      id: 'nanoclaw', title: '나노클로 설치 (집 맥과 같은 커밋 + 설치 마법사)', kind: 'manual',
+      id: 'nanoclaw', title: '나노클로 설치 (고정 커밋 + 설치 마법사)', kind: 'manual',
       async check(c) {
         if (!existsSync(path.join(c.nanoclawDir, '.git'))) return no(`${c.nanoclawDir} 없음`);
         const want = commitFromTag(JSON.parse(await readFile(path.join(c.repoRoot, 'config/versions.json'), 'utf8')).nanoclaw?.tag);
@@ -325,9 +428,23 @@ export function steps(): Step[] {
         if (!existsSync(c.ncl)) return no('bin/ncl 없음 (마법사가 아직 안 끝남)');
         const list = await c.run('launchctl', ['list']);
         if (!/com\.nanoclaw/.test(list.stdout)) return no('나노클로 서비스(com.nanoclaw*) 없음');
+        if (isShared(c.profile)) {
+          let slackTs = '';
+          try { slackTs = await readFile(path.join(c.nanoclawDir, 'src/channels/slack.ts'), 'utf8'); } catch { slackTs = ''; }
+          if (!slackTs.includes(PATCH_MARKER)) return no(`공용 봇 패치가 든 커밋이 아님 (src/channels/slack.ts) — ${c.install.nanoclaw.sharedRef} 으로 받아야 함`);
+        }
         return ok(`커밋 ${head.slice(0, 9)}${want && !head.startsWith(want) ? ` (고정값 ${want} 위에 로컬 커밋 더 있음)` : ''}, 서비스 등록됨`);
       },
       guide: (c) => {
+        if (isShared(c.profile)) {
+          return [
+            `1. git clone ${c.install.nanoclaw.repo} ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru ${c.install.nanoclaw.sharedRef}`,
+            `   (${c.install.nanoclaw.sharedRef} = 고정 커밋 + Slack 채널 + 공용 봇 패치. 저장소는 비공개라 GitHub 초대 수락·gh 로그인 필요)`,
+            `2. cd ${c.nanoclawDir} && NANOCLAW_SKIP=${WIZARD_SKIP_SHARED} NANOCLAW_AGENT_PROVIDER=${expectedProvider(c.profile)} bash nanoclaw.sh`,
+            '   Slack 단계는 건너뛴다 (공용 봇은 뒤의 relay-pair 단계에서 연결). 마법사에서는 런타임 Docker, AI 키만',
+            '3. 다시: node scripts/naru.ts setup   (naru.ts install 로 하면 위를 대신 한다)',
+          ];
+        }
         return [
           '1. 나노클로는 개인 비공개 저장소에서 받는다 (집 맥 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 setup: apply add-onecli·add-opencode 라 upstream 에 없음, docs/setup.md S-3)',
           '     집 맥에서 한 번: git -C ~/nanoclaw push naru HEAD:refs/heads/main && git -C ~/nanoclaw push naru v2026.11.0-beta.1',
@@ -340,6 +457,53 @@ export function steps(): Step[] {
           '4. 등록 카드가 오면 Reject 만 누른다 (CLAUDE.md 보안 원칙)',
           '5. 다시: node scripts/naru.ts setup',
         ];
+      },
+      async ask(c) {
+        if (!isShared(c.profile)) {
+          for (const g of steps().find((x) => x.id === 'nanoclaw')!.guide!(c)) c.io.print(`    ${g}`);
+          await pause(c.io, '위를 다른 터미널에서 끝내면 Enter');
+          return ['(사람이 직접 함)'];
+        }
+        const out: string[] = [];
+        const ref = c.install.nanoclaw.sharedRef;
+        if (!existsSync(path.join(c.nanoclawDir, '.git'))) {
+          c.io.print(`  나노클로 받는 중 (${c.install.nanoclaw.repo}, ${ref}) …`);
+          const cl = await c.run('git', ['clone', '--quiet', c.install.nanoclaw.repo, c.nanoclawDir], { timeoutMs: 900_000 });
+          if (cl.code !== 0) throw new UsageError(`나노클로 clone 실패: ${(cl.stderr || cl.stdout).trim().split('\n').pop()} — GitHub 초대를 수락했는지, gh auth status · gh auth setup-git 확인`);
+          const co = await c.run('git', ['-C', c.nanoclawDir, 'checkout', '--quiet', '-b', 'naru', ref]);
+          if (co.code !== 0) throw new UsageError(`나노클로 ${ref} checkout 실패: ${(co.stderr || co.stdout).trim().split('\n').pop()} (태그가 아직 안 올라왔으면 docs/setup.md "동료 설치" 준비 1)`);
+          out.push(`나노클로 ${ref} → ${c.nanoclawDir}`);
+        }
+        // 회사 HTTPS 검사 망이면 마법사 터미널에도 회사 인증서가 있어야 한다 (11/23: sandbox 단계 fetch failed)
+        const env: Record<string, string> = { NANOCLAW_SKIP: WIZARD_SKIP_SHARED, NANOCLAW_AGENT_PROVIDER: expectedProvider(c.profile), NANOCLAW_NO_DIAGNOSTICS: '1' };
+        const t = await probeNodeTls(c.run, c.profile.caCert ? expandHome(c.profile.caCert, c.home) : undefined);
+        if (!t.ok && isInterception(t.code)) {
+          const pem = defaultPemPath(c.home);
+          await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
+          const n = await exportKeychainPem(c.run, pem, c.home);
+          if (!(await probeNodeTls(c.run, pem)).ok) throw new UsageError(`회사 HTTPS 검사 망인데 키체인 인증서 ${n}개로도 Node 접속이 안 됩니다 — IT 에 회사 루트 인증서(.pem)를 받아 profile set caCert <경로>`);
+          c.profile.caCert = '~/.naru/corp-ca.pem';
+          await saveProfile(c.profile);
+          out.push(`회사 HTTPS 검사 → 회사 인증서 ~/.naru/corp-ca.pem (${n}개)`);
+        }
+        if (c.profile.caCert) env.NODE_EXTRA_CA_CERTS = expandHome(c.profile.caCert, c.home);
+        const name = await askValue(c.io, '  나루가 나를 부를 이름 (예: 홍길동)', { def: os.userInfo().username, check: (v) => (v.length >= 1 && v.length <= 40 ? undefined : '1~40자') });
+        env.NANOCLAW_DISPLAY_NAME = name;
+        for (const g of [
+          '',
+          '  ── 나노클로 설치 마법사를 이 터미널에서 띄웁니다 (10~20분, 대부분 이미지 빌드 기다림) ──',
+          '  물어보면 이렇게 답하세요:',
+          '    • 런타임(컨테이너): Docker',
+          '    • "Echo hardened image" 같은 미리 만든 이미지 질문: No (이 맥에서 빌드)',
+          c.profile.provider === 'gemini' ? '    • AI 키: Google AI Studio(Gemini) API 키 붙여 넣기 (받은 키, 화면에 안 보임)' : '    • AI 키: Anthropic API 키(sk-ant-…) 붙여 넣기 (받은 키, 화면에 안 보임)',
+          '    • "Want to debug this with Claude?": No',
+          '    • Slack·채널 질문은 안 나옵니다 (공용 봇은 마법사 뒤에 연결)',
+          '',
+        ]) c.io.print(g);
+        await pause(c.io, '준비됐으면 Enter');
+        const code = await (c.interactive ?? defaultInteractive)('bash', ['nanoclaw.sh'], { cwd: c.nanoclawDir, env });
+        out.push(code === 0 ? '나노클로 설치 마법사 끝' : `⚠️ 마법사 종료 코드 ${code} — ${c.nanoclawDir}/logs/setup.log 확인. 다시 naru.ts install 하면 이어서 함`);
+        return out;
       },
     },
     {
@@ -395,21 +559,31 @@ export function steps(): Step[] {
         const cands = naruGroupCandidates(rows);
         return no(cands.length === 1 ? `${cands[0]!.id} (folder ${cands[0]!.folder}) — profile 에 아직 없음` : `나루 그룹 후보 ${cands.length}개`);
       },
-      plan: () => ['ncl groups list 에서 나루 그룹(folder naru, 없으면 이름 "나루")이 하나면 그 id·폴더를 profile.agentGroupId·groupFolder 에 넣는다',
+      plan: (c) => [...(isShared(c.profile) ? ['(공용 봇만) 나루 그룹이 없으면 만든다: ncl groups create --folder naru --name 나루'] : []),
+        'ncl groups list 에서 나루 그룹(folder naru, 없으면 이름 "나루")이 하나면 그 id·폴더를 profile.agentGroupId·groupFolder 에 넣는다',
         '(새 마법사는 폴더를 dm-with-… 로 만든다 — 폴더 이름은 바꾸지 않고 profile 로 맞춘다)'],
       async apply(c) {
-        const cands = naruGroupCandidates(await groupRows(c));
+        let cands = naruGroupCandidates(await groupRows(c));
+        const made: string[] = [];
+        if (cands.length === 0 && isShared(c.profile)) {
+          // 공용 봇만: 마법사의 채널 단계를 건너뛰었으니 나루 그룹이 없다 → 만든다 (폴더 naru, 집 맥과 같게)
+          const r = await c.run(c.ncl, ['groups', 'create', '--folder', 'naru', '--name', '나루', '--json'], { timeoutMs: 60_000 });
+          if (r.code !== 0) throw new UsageError(`ncl groups create 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
+          made.push('나루 그룹 만듦 (folder naru)');
+          cands = naruGroupCandidates(await groupRows(c));
+        }
         if (cands.length !== 1) throw new UsageError(`나루 그룹 후보가 ${cands.length}개입니다. ${c.ncl} groups list 로 보고 profile set agentGroupId <id> / profile set groupFolder <folder>`);
         const g = cands[0]!;
         c.profile.agentGroupId = g.id;
         if (g.folder && g.folder !== 'naru') c.profile.groupFolder = g.folder;
         else delete c.profile.groupFolder;
         await saveProfile(c.profile);
-        return [`profile.agentGroupId = ${g.id}`, `profile.groupFolder = ${g.folder ?? 'naru'}`];
+        return [...made, `profile.agentGroupId = ${g.id}`, `profile.groupFolder = ${g.folder ?? 'naru'}`];
       },
     },
     {
       id: 'slack-dm', title: '나루 DM 대화방 (strict) → profile.slackDmPlatformId·destination', kind: 'auto',
+      applies: (c) => !isShared(c.profile),
       async check(c) {
         if (!c.profile.slackDmPlatformId || !c.profile.destination) return no('profile 에 아직 없음');
         const f = await nclJson(c, ['messaging-groups', 'list']);
@@ -444,6 +618,128 @@ export function steps(): Step[] {
         if (mg.unknown_sender_policy !== 'strict') {
           out.push(`⚠️ unknown_sender_policy 가 ${mg.unknown_sender_policy} — 직접: ${c.ncl} messaging-groups --help 에서 정책 바꾸기로 strict (11/12 집 맥과 같게: owner 등록, strict, sender_scope known)`);
         }
+        return out;
+      },
+    },
+    {
+      id: 'relay-pair', title: '공용 봇 연결 (연결 코드 → 이 PC 토큰)', kind: 'manual',
+      applies: (c) => isShared(c.profile),
+      async check(c) {
+        if (!c.profile.relayDmPlatformId || !c.profile.relayUserId) return no('아직 연결 안 함');
+        const envFile = path.join(c.nanoclawDir, '.env');
+        const keys = existsSync(envFile) ? envKeys(await readFile(envFile, 'utf8')) : new Map<string, boolean>();
+        if (!keys.get('SLACK_BOT_TOKEN_RELAY')) return no(`${envFile} 에 공용 봇 토큰 줄이 없음`);
+        if (existsSync(path.join(c.home, '.naru', 'relay.env'))) return no('~/.naru/relay.env 가 남아 있음 (나노클로 .env 에 붙이지 않음)');
+        return ok(`공용 봇 DM ${c.profile.relayDmPlatformId}, 내 Slack ID ${c.profile.relayUserId}`);
+      },
+      guide: (c) => [
+        `1. 회사 Slack → 앱 → "${c.install.sharedBotName}" → 메시지 탭에 \`연결\` → 코드(XXXX-XXXX)`,
+        `2. node scripts/naru.ts relay pair <코드> --url ${c.profile.relayUrl ?? c.install.relayUrl} --name ${c.profile.name ?? '<PC 이름>'}`,
+        `3. { echo; cat ~/.naru/relay.env; } >> ${path.join(c.nanoclawDir, '.env')} && rm ~/.naru/relay.env`,
+        '4. 다시: node scripts/naru.ts setup   (naru.ts install 이면 코드만 붙여 넣으면 나머지는 자동)',
+      ],
+      async ask(c) {
+        if (c.profile.caCert && !process.env.NODE_EXTRA_CA_CERTS) throw new NeedCaRestart('회사 인증서로 다시 시작');
+        const relayUrl = normalizeRelayUrl(c.profile.relayUrl ?? c.install.relayUrl);
+        for (const g of [
+          `회사 Slack 의 공용 봇 "${c.install.sharedBotName}"에 이 PC 를 연결합니다:`,
+          `  1. 회사 Slack → 왼쪽 "앱" → "${c.install.sharedBotName}" (없으면 앱 추가에서 검색) → 메시지 탭`,
+          '  2. `연결` 이라고 보내면 코드(XXXX-XXXX)가 옵니다 (10분 안에, 한 번만 쓸 수 있음)',
+        ]) c.io.print(`  ${g}`);
+        const code = await askValue(c.io, '  연결 코드', { check: (v) => (isPairCode(v) ? undefined : 'XXXX-XXXX 형식') });
+        const r = await requestPair(relayUrl, code, pcNameFrom(c.profile.name, os.hostname()), c.profile);
+        const envFile = path.join(c.nanoclawDir, '.env');
+        if (!existsSync(envFile)) throw new UsageError(`${envFile} 가 없습니다 — 나노클로 마법사 먼저`);
+        // 나노클로 .env 는 같은 키가 여러 번이면 뒤의 것을 쓴다 → 다시 연결해도 덧붙이면 된다 (열지 않고 덧붙이기만)
+        const { appendFile, chmod } = await import('node:fs/promises');
+        await appendFile(envFile, `\n${relayEnvText(r, pcNameFrom(c.profile.name, os.hostname()), new Date()).replace('끝에 붙인 뒤 이 파일은 지운다', '(naru.ts install 이 붙임)')}`);
+        await chmod(envFile, 0o600);
+        Object.assign(c.profile, { relayUrl, relayDmPlatformId: `slack:${r.dmChannelId}`, relayUserId: r.userId, slackOwnerId: r.userId });
+        await saveProfile(c.profile);
+        const out = [`연결됨: 내 Slack ID ${r.userId}, 공용 봇 DM ${r.dmChannelId} (토큰은 ${envFile} 에만, 출력 안 함)`];
+        // n8n 이 공용 봇으로 알림(10분 전·오류)을 보낼 때 쓰는 자격 증명 — 다시 연결하면 토큰이 바뀌므로 같은 id 로 덮어쓴다
+        await importCredentials(c.run, [bearer('naru-relay-bot', r.botToken)], c.pipe);
+        out.push(`n8n 자격 증명 ${RELAY_CREDENTIAL.name}`);
+        out.push(await restartNanoclaw(c));
+        return out;
+      },
+    },
+    {
+      id: 'relay-owner', title: '나루 owner = 내 회사 Slack 계정', kind: 'auto',
+      applies: (c) => isShared(c.profile),
+      async check(c) {
+        if (!c.profile.relayUserId) return no('공용 봇 연결이 먼저');
+        const f = await nclJson(c, ['roles', 'list']);
+        const rows = (f?.ok && Array.isArray(f.data) ? f.data : []) as { user_id?: string; role?: string }[];
+        return rows.some((x) => x.user_id === `slack:${c.profile.relayUserId}` && x.role === 'owner') ? ok(`slack:${c.profile.relayUserId}`) : no('owner 아님');
+      },
+      plan: (c) => [`ncl users create --id slack:${c.profile.relayUserId ?? 'U…'} --kind slack → ncl roles grant --role owner (안 하면 known 연결이 내 메시지도 무시)`],
+      async apply(c) {
+        const id = `slack:${c.profile.relayUserId}`;
+        await c.run(c.ncl, ['users', 'create', '--id', id, '--kind', 'slack', '--display-name', `${c.profile.name ?? 'me'} (Slack)`], { timeoutMs: 30_000 }); // 이미 있으면 오류 — 무시
+        const g = await c.run(c.ncl, ['roles', 'grant', '--user', id, '--role', 'owner'], { timeoutMs: 30_000 });
+        if (g.code !== 0 && !/UNIQUE|exists/i.test(g.stderr + g.stdout)) throw new UsageError(`ncl roles grant 실패: ${(g.stderr || g.stdout).trim().split('\n').pop()}`);
+        return [`${id} owner`];
+      },
+    },
+    {
+      id: 'relay-dm', title: '공용 봇 DM → 나루 (strict·known) · 알림도 공용 봇으로', kind: 'manual',
+      applies: (c) => isShared(c.profile),
+      async check(c) {
+        if (!c.profile.agentGroupId || !c.profile.relayDmPlatformId) return no('나루 그룹·공용 봇 연결이 먼저');
+        const mgs = await nclRows<NclMg>(c, ['messaging-groups', 'list']);
+        const mg = findRelayMg(mgs, c.profile.relayDmPlatformId);
+        if (!mg) return no('공용 봇 DM 대화방이 아직 없음 — 공용 봇 DM에 아무 말이나 한 번');
+        if (mg.unknown_sender_policy !== 'strict') return no(`unknown_sender_policy ${mg.unknown_sender_policy}`);
+        const w = (await nclRows<NclWiringRow>(c, ['wirings', 'list'])).find((x) => x.messaging_group_id === mg.id && x.agent_group_id === c.profile.agentGroupId);
+        if (!w || w.sender_scope !== 'known') return no(w ? `sender_scope ${w.sender_scope}` : '나루에 연결 안 됨');
+        const p = c.profile;
+        if (p.slackDmPlatformId !== p.relayDmPlatformId || !p.destination || p.notifyVia !== 'shared' || p.relayDestination !== p.destination) return no('profile 의 보낼 곳이 공용 봇 DM 이 아님');
+        let route = '';
+        try { route = await readFile(notifyRouteFile(), 'utf8'); } catch { route = ''; }
+        if (!route.includes(p.relayDmPlatformId!)) return no(`${notifyRouteFile()} 없음`);
+        return ok(`${mg.platform_id}, strict, known, 알림 공용 봇 (${p.destination})`);
+      },
+      guide: (c) => [
+        `1. 회사 Slack "${c.install.sharedBotName}" DM에 \`안녕\` (아직 대답 없음이 정상 — 대화방이 생긴다. 등록 카드가 오면 누르지 않는다)`,
+        '2. 다시: node scripts/naru.ts setup  (strict·known 연결·알림 설정은 자동)',
+      ],
+      async ask(c) {
+        const out: string[] = [];
+        let mg = findRelayMg(await nclRows<NclMg>(c, ['messaging-groups', 'list']), c.profile.relayDmPlatformId);
+        if (!mg) {
+          c.io.print(`  회사 Slack "${c.install.sharedBotName}" DM에 \`안녕\` 이라고 보내 주세요. 아직 대답이 없는 게 정상이에요 (기다리는 중, 3분까지)`);
+          c.io.print('  "New direct message" 같은 등록 카드가 와도 누르지 마세요 (여기서 strict·known 으로 직접 연결합니다)');
+          for (let i = 0; i < 36 && !mg; i++) {
+            if (c.run === defaultRun) await new Promise((r) => setTimeout(r, 5000));
+            mg = findRelayMg(await nclRows<NclMg>(c, ['messaging-groups', 'list']), c.profile.relayDmPlatformId);
+          }
+          if (!mg) throw new UsageError('3분 동안 공용 봇 DM 대화방이 생기지 않았습니다 — 나노클로 로그(~/nanoclaw/logs/nanoclaw.log)에서 slack-relay 연결을 확인하고 다시 install');
+          out.push(`공용 봇 DM 대화방 ${mg.platform_id}`);
+        }
+        if (mg.unknown_sender_policy !== 'strict') {
+          const r = await c.run(c.ncl, ['messaging-groups', 'update', '--id', mg.id, '--unknown-sender-policy', 'strict'], { timeoutMs: 30_000 });
+          if (r.code !== 0) throw new UsageError(`strict 로 바꾸기 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
+          out.push('unknown_sender_policy strict');
+        }
+        const gid = c.profile.agentGroupId!;
+        const wirings = await nclRows<NclWiringRow>(c, ['wirings', 'list']);
+        const w = wirings.find((x) => x.messaging_group_id === mg!.id && x.agent_group_id === gid);
+        if (!w) {
+          const r = await c.run(c.ncl, ['wirings', 'create', '--messaging-group-id', mg.id, '--agent-group-id', gid, '--sender-scope', 'known'], { timeoutMs: 30_000 });
+          if (r.code !== 0) throw new UsageError(`나루 연결(wirings create) 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()}`);
+          out.push('나루에 연결 (sender_scope known)');
+        } else if (w.sender_scope !== 'known') {
+          await c.run(c.ncl, ['wirings', 'update', '--id', String(w.id), '--sender-scope', 'known'], { timeoutMs: 30_000 });
+          out.push('sender_scope known');
+        }
+        const dest = destinationFor(await nclRows<NclDest>(c, ['destinations', 'list']), gid, mg.id);
+        if (!dest) throw new UsageError(`공용 봇 DM 의 destination 이 없습니다 — ${c.ncl} destinations list`);
+        Object.assign(c.profile, { slackDmPlatformId: c.profile.relayDmPlatformId, destination: dest, notifyVia: 'shared', relayDestination: dest });
+        await saveProfile(c.profile);
+        await mkdir(path.dirname(notifyRouteFile()), { recursive: true, mode: 0o700 });
+        await writeFile(notifyRouteFile(), `${JSON.stringify(notifyRouteFor(c.profile), null, 2)}\n`, { mode: 0o600 });
+        out.push(`브리핑·충돌 알림 보낼 곳 = 공용 봇 DM (${dest}, instance ${RELAY_INSTANCE})`);
         return out;
       },
     },
@@ -550,6 +846,19 @@ export function steps(): Step[] {
         `  ${path.join(c.repoRoot, 'scripts/demo-repos-setup.sh')} k7125`,
         '업무 레포로 바꾸려면: node scripts/naru.ts profile set reposConfig ~/.naru/repos.json → setup (docs/setup.md "동기화 레포")',
       ],
+      async ask(c) {
+        if (!c.profile.reposConfig) {
+          c.io.print('  시연 레포(개인 GitHub 비공개 3개)를 받습니다 …');
+          const r = await c.run('bash', [path.join(c.repoRoot, 'scripts/demo-repos-setup.sh'), 'k7125'], { cwd: c.repoRoot, timeoutMs: 600_000 });
+          if (r.code !== 0) throw new UsageError(`시연 레포 받기 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()} — 시연 레포 접근 권한이 없으면 install 을 다시 해서 "내 업무 레포"를 고르세요`);
+          return ['시연 레포 3개'];
+        }
+        const cc = await c.run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(c.repoRoot, 'naru-exec'), timeoutMs: 60_000 });
+        c.io.print(`  레포 목록 ${c.profile.reposConfig} 검사 결과:`);
+        for (const l of (cc.stderr || cc.stdout).trim().split('\n').slice(0, 8)) c.io.print(`    ${l}`);
+        c.io.print(`  목록 파일을 고친 뒤 다시 install 하세요 (형식: config/repos.demo.json)`);
+        return [];
+      },
     },
     {
       id: 'naru-exec-service', title: 'naru-exec 상시 서비스 (LaunchAgent)', kind: 'auto',
@@ -567,7 +876,7 @@ export function steps(): Step[] {
       },
     },
     {
-      id: 'n8n-credentials', title: 'n8n 자격 증명 4개 (이름 그대로)', kind: 'manual',
+      id: 'n8n-credentials', title: 'n8n 자격 증명 4개 (이름 그대로 — 구글 로그인 포함)', kind: 'manual',
       async check(c) {
         const tmp = `/tmp/naru-setup-creds-${process.pid}.json`;
         const r = await c.run('docker', ['exec', N8N, 'n8n', 'export:credentials', '--all', `--output=${tmp}`], { timeoutMs: 120_000 });
@@ -580,13 +889,16 @@ export function steps(): Step[] {
         await c.run('docker', ['exec', N8N, 'rm', '-f', tmp]);
         let list: unknown;
         try { list = JSON.parse(cat.stdout); } catch { return no('목록 형식을 못 읽음'); }
-        const g = credentialGaps(list); // 이름·종류만 본다 (값은 암호화돼 있고 쓰지 않음)
+        const req = requiredCredentials(c.profile);
+        const g = credentialGaps(list, req); // 이름·종류만 본다 (값은 암호화돼 있고 쓰지 않음)
         if (g.dup.length) return no(`같은 이름이 둘 이상: ${g.dup.join(', ')} — 하나만 남길 것`);
-        return g.missing.length ? no(`없음: ${g.missing.join(', ')}`) : ok('4개 모두 있음');
+        if (g.missing.length) return no(`없음: ${g.missing.join(', ')}`);
+        if (c.state['google-imported'] && !c.state['google-login']) return no('Google Calendar account: n8n 화면에서 Sign in with Google 을 아직 안 함');
+        return ok(`${req.length}개 모두 있음`);
       },
       guide: (c) => [
         'n8n(http://localhost:5678) → Overview → Credentials → Create credential. **이름을 그대로** (워크플로를 가져올 때 이름으로 연결됨):',
-        ...REQUIRED_CREDENTIALS.map((x) => `  • ${x.name}  — ${x.how}`),
+        ...requiredCredentials(c.profile).map((x) => `  • ${x.name}  — ${x.how}`),
         '토큰 값 복사 (화면에 안 보이게, 붙여 넣은 뒤 클립보드 비우기):',
         `  sed -n 's/^NARU_EXEC_TOKEN=//p' ${path.join(c.repoRoot, 'naru-exec/.env')} | tr -d '\\n' | pbcopy`,
         `  sed -n 's/^N8N_MCP_TOKEN=//p' ${path.join(c.repoRoot, '.env')} | tr -d '\\n' | pbcopy`,
@@ -596,6 +908,49 @@ export function steps(): Step[] {
         '  비밀번호가 가려져 안 보이면 그 클라이언트 화면에서 "Add secret"으로 새로 만들고 복사 (기존 비밀번호는 집 맥이 계속 씀 — 지우지 않음)',
         '  Sign in 에서 인증서 오류(certificate)가 나면: node scripts/naru.ts profile set caCert ~/.naru/corp-ca.pem → setup (n8n 에 회사 인증서)',
       ],
+      async ask(c) {
+        const out: string[] = [];
+        const list: CredentialInput[] = [];
+        const execToken = await envSecret(path.join(c.repoRoot, 'naru-exec/.env'), 'NARU_EXEC_TOKEN');
+        const mcpToken = await envSecret(path.join(c.repoRoot, '.env'), 'N8N_MCP_TOKEN');
+        if (!execToken || !mcpToken) throw new UsageError('naru-exec/.env·.env 의 토큰이 없습니다 — env·naru-exec-env 단계가 먼저');
+        list.push(bearer('naru-exec-bearer', execToken), bearer('naru-mcp-bearer', mcpToken));
+        const ncEnv = path.join(c.nanoclawDir, '.env');
+        if (isShared(c.profile)) {
+          const relay = await envSecret(ncEnv, 'SLACK_BOT_TOKEN_RELAY');
+          if (relay) list.push(bearer('naru-relay-bot', relay));
+        } else {
+          const bot = await envSecret(ncEnv, 'SLACK_BOT_TOKEN');
+          if (bot) list.push(slackBot(bot));
+        }
+        await importCredentials(c.run, list, c.pipe);
+        out.push(`자동으로 넣음: ${list.map((x) => x.name).join(', ')} (값은 .env 에서 바로, 출력 안 함)`);
+
+        if (!c.state['google-imported']) {
+          for (const g of [
+            '구글 캘린더 연결 — 받은 OAuth 클라이언트 ID·비밀번호를 붙여 넣습니다 (담당자이 따로 전달한 값):',
+          ]) c.io.print(`  ${g}`);
+          const clientId = await askValue(c.io, '  클라이언트 ID', { check: clientIdProblem });
+          const clientSecret = await askValue(c.io, '  클라이언트 비밀번호 (화면에 안 보임)', { secret: true, check: (v) => (v.length >= 10 ? undefined : '너무 짧음') });
+          await importCredentials(c.run, [googleCalendar(clientId, clientSecret)], c.pipe);
+          await saveState(c, 'google-imported');
+          out.push('Google Calendar account (클라이언트 ID·비밀번호)');
+        }
+        if (!c.state['google-login']) {
+          for (const g of [
+            '이제 브라우저에서 구글 로그인을 한 번 합니다:',
+            '  1. http://localhost:5678 → 왼쪽 Overview → Credentials → "Google Calendar account" 열기',
+            '  2. "Sign in with Google" → 나루 데모 캘린더를 만든 구글 계정 선택',
+            '  3. "확인되지 않은 앱" 화면이 나오면: 고급 → naru-ai(으)로 이동 → 캘린더 권한 허용 (담당자 테스트 앱이라 나오는 화면)',
+            '  4. "Account connected" 가 보이면 창을 닫는다 (Save 는 안 눌러도 됨)',
+            '  ⚠️ 구글 테스트 앱이라 7일마다 다시 로그인해야 합니다 (같은 화면에서 Sign in 다시)',
+          ]) c.io.print(`  ${g}`);
+          await pause(c.io, 'Account connected 를 봤으면 Enter');
+          await saveState(c, 'google-login');
+          out.push('구글 로그인 기록');
+        }
+        return out;
+      },
     },
     {
       id: 'n8n-datatable', title: 'n8n 데이터 테이블 naru_conflicts (열 key)', kind: 'manual', confirmable: true,
@@ -605,6 +960,17 @@ export function steps(): Step[] {
         '  (watch-conflicts 가 이미 알린 겹침을 이 이름으로 찾는다)',
         '끝나면: node scripts/naru.ts setup done n8n-datatable',
       ],
+      async ask(c) {
+        if (!c.n8n) {
+          c.io.print('  n8n 에 로그인해서 데이터 테이블을 만듭니다 (n8n-owner 단계에서 정한 계정)');
+          const email = await askValue(c.io, '  n8n 로그인 이메일', { check: emailProblem });
+          const password = await askValue(c.io, '  n8n 비밀번호 (화면에 안 보임)', { secret: true });
+          c.n8n = await login(email, password);
+        }
+        const made = await ensureDataTable(c.n8n, 'naru_conflicts', ['key']);
+        await saveState(c, 'n8n-datatable');
+        return [made ? '데이터 테이블 naru_conflicts (열 key)' : '데이터 테이블 naru_conflicts 이미 있음'];
+      },
     },
     {
       id: 'workflows', title: 'n8n 워크플로 가져오기 (이 PC 캘린더로) · 게시', kind: 'auto',
@@ -646,26 +1012,34 @@ export function steps(): Step[] {
       },
     },
     {
-      id: 'mcp', title: '나루 → n8n MCP 연결 (OneCLI 토큰 주입)', kind: 'manual', confirmable: true,
+      id: 'mcp', title: '나루 → n8n MCP 연결 (OneCLI 토큰 주입)', kind: 'auto',
       async check(c) {
         if (!c.profile.agentGroupId) return no('나루 그룹이 먼저');
         const f = await nclJson(c, ['groups', 'config', 'get', '--id', c.profile.agentGroupId]);
-        const text = JSON.stringify(f?.data ?? {});
-        if (!text.includes('host.docker.internal:5678/mcp/naru')) return no('나루 그룹에 MCP 서버(n8n) 없음');
-        return c.state.mcp ? ok('MCP 서버 있음, 토큰 등록 기록') : no('MCP 서버 있음 — OneCLI 토큰 등록을 끝냈으면 setup done mcp');
+        if (!groupHasMcp(f?.data)) return no('나루 그룹에 MCP 서버(n8n) 없음');
+        return c.state.mcp ? ok('MCP 서버 있음, OneCLI 토큰 연결 기록') : no('MCP 서버 있음 — OneCLI 토큰 연결 기록 없음');
       },
-      guide: (c) => [
-        '11/13 집 맥과 같은 순서 (토큰은 파일로만 넘기고 화면에 내지 않는다):',
-        `  sed -n 's/^N8N_MCP_TOKEN=//p' ${path.join(c.repoRoot, '.env')} | tr -d '\\n' > ~/.naru-n8n-mcp-token && chmod 600 ~/.naru-n8n-mcp-token`,
-        "  onecli secrets create --type generic --name n8n-mcp --host-pattern host.docker.internal --path-pattern '/mcp/naru' \\",
-        "    --header-name Authorization --value-format 'Bearer {value}' --file ~/.naru-n8n-mcp-token --dry-run    # 값이 *** 로 가려졌는지 보고 --dry-run 빼고 다시",
-        '  onecli agents list --fields id,identifier,name        # identifier 가 나루 그룹 id 인 줄의 id (그룹 id 와 다름!)',
-        '  onecli agents grants attach-secret --id <그 id> --secret-id <위에서 나온 secret id>',
-        `  ${c.ncl} groups config add-mcp-server --id ${c.profile.agentGroupId ?? '<그룹 id>'} --name n8n --url http://host.docker.internal:5678/mcp/naru   # --headers 넣지 않음`,
-        `  ${c.ncl} groups restart --id ${c.profile.agentGroupId ?? '<그룹 id>'}`,
-        '  rm ~/.naru-n8n-mcp-token',
-        '  Slack DM "오늘 일정 알려줘" → 나루 데모 2 일정으로 답하면: node scripts/naru.ts setup done mcp',
+      plan: (c) => [
+        'OneCLI 비밀값 n8n-mcp (host.docker.internal, /mcp/naru 만, Authorization: Bearer — 값은 .env 의 N8N_MCP_TOKEN 을 600 임시 파일로만)',
+        `OneCLI 에이전트(identifier ${c.profile.agentGroupId ?? '<그룹 id>'})에 붙이기 → ncl groups config add-mcp-server --name n8n --url ${MCP_URL} (토큰 머리말 없음) → 그룹 재시작`,
+        '이미 된 것은 건너뜀 (11/13 집 맥에서 손으로 한 순서와 같음)',
       ],
+      async apply(c) {
+        if (!c.profile.agentGroupId) throw new UsageError('나루 그룹(naru-group 단계)이 먼저입니다');
+        const token = await envSecret(path.join(c.repoRoot, '.env'), 'N8N_MCP_TOKEN');
+        if (!token) throw new UsageError('.env 의 N8N_MCP_TOKEN 이 비어 있습니다 (env 단계)');
+        // 나노클로 설치가 onecli 를 ~/.local/bin 에 넣는다 — 새 터미널이 아니면 PATH 에 없을 수 있음
+        const local = path.join(c.home, '.local/bin/onecli');
+        const bin = (await c.run('onecli', ['version'])).code === 0 ? 'onecli' : existsSync(local) ? local : 'onecli';
+        let done: string[];
+        try {
+          done = await connectMcp(c.run, { ncl: c.ncl, groupId: c.profile.agentGroupId, groupName: '나루', mcpToken: token, onecli: bin });
+        } catch (e) {
+          throw new UsageError(`${(e as Error).message}\n  손으로 하려면 docs/setup.md 의 "mcp 손으로" (onecli secrets create → agents list → attach-secret → add-mcp-server)`);
+        }
+        await saveState(c, 'mcp');
+        return done;
+      },
     },
     {
       id: 'briefing', title: '지시문 복사·아침 브리핑 예약', kind: 'auto',
@@ -701,6 +1075,18 @@ export function steps(): Step[] {
       },
     },
     {
+      id: 'seed-meetings', title: '회의 다이어트 시연용 회의 (n8n seed-meetings, 지난 4주)', kind: 'auto',
+      async check(c) { return c.state['seed-meetings'] ? ok(`기록 ${c.state['seed-meetings']}`) : no(); },
+      plan: (c) => [`docker exec naru-n8n n8n execute --id=${SEED_MEETINGS_ID} (MODE reset: 이 PC 캘린더의 지난 4주에 가짜 회의 57개, [나루 시드] 표시만 지우고 넣음 — 오늘 이후에는 안 넣음${c.profile.calendarId ? '' : ', ⚠️ calendarId 없음'})`],
+      async apply(c) {
+        // n8n execute 는 코드 노드용 작업 실행기(broker)를 따로 띄운다 → 떠 있는 n8n 과 포트(5679)가 겹치지 않게 다른 포트로 (2.47.3 commands/execute.js)
+        const r = await c.run('docker', ['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', N8N, 'n8n', 'execute', `--id=${SEED_MEETINGS_ID}`], { timeoutMs: 600_000 });
+        if (r.code !== 0) throw new UsageError(`seed-meetings 실행 실패: ${(r.stderr || r.stdout).trim().split('\n').filter(Boolean).pop()?.slice(0, 200) ?? ''} — 구글 로그인(n8n 자격 증명)을 확인하고 다시. n8n 화면에서 seed-meetings 를 열어 Execute workflow 해도 됨`);
+        await saveState(c, 'seed-meetings');
+        return ['시연용 회의 넣음 (회의 분석해줘 로 확인)'];
+      },
+    },
+    {
       id: 'google-relogin', title: '구글 로그인 날짜 기록 (7일 만료 경고용)', kind: 'auto',
       async check() {
         try { return JSON.parse(await readFile(path.join(os.homedir(), '.naru/state.json'), 'utf8')).googleReloginAt ? ok() : no(); } catch { return no(); }
@@ -720,11 +1106,15 @@ async function readState(): Promise<Record<string, string>> {
   try { return JSON.parse(await readFile(stateFile(), 'utf8')) as Record<string, string>; } catch { return {}; }
 }
 
-export async function buildCtx(repoRoot: string, run: Runner): Promise<Ctx> {
+export async function loadInstallConfig(repoRoot: string): Promise<InstallConfig> {
+  return JSON.parse(await readFile(path.join(repoRoot, 'config/install.json'), 'utf8')) as InstallConfig;
+}
+
+export async function buildCtx(repoRoot: string, run: Runner, extra: Partial<Pick<Ctx, 'io' | 'interactive' | 'pipe'>> = {}): Promise<Ctx> {
   const profile = readProfileSync();
   const home = os.homedir();
   const nanoclawDir = expandHome(profile.nanoclawDir ?? '~/nanoclaw', home);
-  return { repoRoot, run, home, profile, state: await readState(), nanoclawDir, ncl: path.join(nanoclawDir, 'bin/ncl') };
+  return { repoRoot, run, home, profile, state: await readState(), nanoclawDir, ncl: path.join(nanoclawDir, 'bin/ncl'), install: await loadInstallConfig(repoRoot), ...extra };
 }
 
 async function ask(q: string): Promise<boolean> {
@@ -732,10 +1122,12 @@ async function ask(q: string): Promise<boolean> {
   try { return (await rl.question(q)).trim().toLowerCase() === 'yes'; } finally { rl.close(); }
 }
 
-export interface SetupRun { lines: string[]; stoppedAt?: string; allDone: boolean }
+export interface SetupRun { lines: string[]; stoppedAt?: string; allDone: boolean; restartWithCa?: boolean }
 
-export async function runSetup(repoRoot: string, opts: { statusOnly: boolean; yes: boolean; confirm?: (q: string) => Promise<boolean> }, run: Runner = defaultRun, print: (s: string) => void = console.log): Promise<SetupRun> {
-  const c = await buildCtx(repoRoot, run);
+export interface SetupOptions { statusOnly: boolean; yes: boolean; confirm?: (q: string) => Promise<boolean>; io?: IO; interactive?: Interactive; pipe?: Ctx['pipe']; skipDoctor?: boolean }
+
+export async function runSetup(repoRoot: string, opts: SetupOptions, run: Runner = defaultRun, print: (s: string) => void = console.log): Promise<SetupRun> {
+  const c = await buildCtx(repoRoot, run, { io: opts.io, interactive: opts.interactive, pipe: opts.pipe });
   const lines: string[] = [];
   const out = (s: string) => { lines.push(s); print(s); };
   if (!c.profile.name && !opts.statusOnly) {
@@ -745,11 +1137,32 @@ export async function runSetup(repoRoot: string, opts: { statusOnly: boolean; ye
   for (let i = 0; i < all.length; i++) {
     const s = all[i]!;
     const n = `${String(i + 1).padStart(2)}/${all.length}`;
+    if (s.applies && !s.applies(c)) { out(`➖ ${n} ${s.title} — 이 PC 는 해당 없음 (${isShared(c.profile) ? '공용 봇만' : 'PC별 Slack 앱'})`); continue; }
     let r: Result;
     try { r = await s.check(c); } catch (e) { r = no(`확인 중 오류: ${(e as Error).message}`); }
     if (r.done) { out(`✅ ${n} ${s.title}${r.detail ? ` — ${r.detail}` : ''}`); continue; }
     out(`⬜ ${n} ${s.title}${r.detail ? ` — ${r.detail}` : ''}`);
     if (opts.statusOnly) continue;
+    if (s.kind === 'manual' && c.io && s.ask) {
+      // install: 이 터미널에서 묻고 대신 한다 → 다시 확인 → 다음 단계로
+      out('');
+      let done: string[];
+      try { done = await s.ask(c as Ctx & { io: IO }); } catch (e) {
+        if (e instanceof NeedCaRestart) { out('  ↻ 회사 HTTPS 검사 망 — 회사 인증서를 넣고 이어서 다시 시작합니다'); return { lines, stoppedAt: s.id, allDone: false, restartWithCa: true }; }
+        out(`  ❌ ${(e as Error).message}`);
+        out('  고친 뒤 다시: node scripts/naru.ts install   (된 단계는 ✅ 로 지나감)');
+        return { lines, stoppedAt: s.id, allDone: false };
+      }
+      // ask 가 profile·기록 파일을 바꿨으니 파일에서 다시 읽는다
+      c.profile = readProfileSync();
+      c.state = await readState();
+      for (const d of done) out(`    → ${d}`);
+      let again: Result;
+      try { again = await s.check(c); } catch (e) { again = no((e as Error).message); }
+      if (!again.done) { out(`  ⚠️ 아직 안 됨: ${again.detail ?? ''}`); out('  다시: node scripts/naru.ts install'); return { lines, stoppedAt: s.id, allDone: false }; }
+      out(`  ✅ ${s.title}`);
+      continue;
+    }
     if (s.kind === 'manual') {
       out('');
       out('  할 일 (사람):');
@@ -773,13 +1186,19 @@ export async function runSetup(repoRoot: string, opts: { statusOnly: boolean; ye
     if (!again.done) { out(`  ⚠️ 아직 안 됨: ${again.detail ?? ''} — 위 내용을 보고 다시 setup`); return { lines, stoppedAt: s.id, allDone: false }; }
     out(`  ✅ ${s.title}`);
   }
-  if (opts.statusOnly) return { lines, allDone: lines.every((l) => l.startsWith('✅')) };
+  if (opts.statusOnly) return { lines, allDone: lines.every((l) => l.startsWith('✅') || l.startsWith('➖')) };
+  if (opts.skipDoctor) return { lines, allDone: true };
   out('');
   out('--- doctor --mcp ---');
   const d = summarize(await doctor(repoRoot, { mcp: true }, run));
   out(d.text);
   out('');
-  out('마지막 확인 (Slack, 이 PC 나루 앱 DM): "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "지금 아침 루틴 실행" → 나루 데모 2에 [나루] 일정과 겹치는 회의 → 1분 안에 버튼 카드');
+  if (isShared(c.profile)) {
+    out(`마지막 확인 (회사 Slack "${c.install.sharedBotName}" DM): "안녕" → "오늘 일정 알려줘" → "회의 분석해줘"(차트) → "지금 아침 루틴 실행" → "내 브리핑 설정 보여줘"`);
+    out('  → 나루 데모 캘린더에 "[나루]" 일정을 하나 잡아 달라고 한 뒤 겹치는 회의를 만들면 1분 안에 버튼 카드');
+  } else {
+    out('마지막 확인 (Slack, 이 PC 나루 앱 DM): "나루 안녕" → "오늘 일정 알려줘"(나루 데모 2) → "지금 아침 루틴 실행" → 나루 데모 2에 [나루] 일정과 겹치는 회의 → 1분 안에 버튼 카드');
+  }
   return { lines, allDone: d.failed === 0 };
 }
 

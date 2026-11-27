@@ -3,6 +3,7 @@
 // node scripts/naru.ts uninstall            지울 목록만 보여 줌 (아무것도 안 바꿈)
 // node scripts/naru.ts uninstall --yes      실제로 지움
 // node scripts/naru.ts uninstall --yes --all  + n8n 데이터 볼륨·이미지, ~/naru-backups, 시연 레포 폴더
+// --keep-profile: ~/.naru 의 profile.json·repos.json·corp-ca.pem 은 남긴다 (다시 install 할 때 질문·레포 목록을 안 거치게, 11/27)
 //
 // 원칙
 // - 집 맥(시연 기준)에서는 돌지 않는다: profile 에 name 이 없으면 멈춘다 (setup 과 같은 안전장치)
@@ -46,7 +47,8 @@ export type Action =
   | { kind: 'n8n-down'; volumes: boolean; images: boolean; volumeNames: string[] }
   | { kind: 'nanoclaw-uninstall'; dir: string; script: string }
   | { kind: 'rmi'; refs: string[] }
-  | { kind: 'rm-path'; path: string; why: string };
+  | { kind: 'rm-path'; path: string; why: string }
+  | { kind: 'naru-dir-keep'; dir: string; keep: string[] };
 
 export interface Plan { actions: Action[]; kept: string[]; manual: string[]; leftover: string[] }
 
@@ -62,7 +64,13 @@ export function safeToDelete(p: string, inv: Pick<Inventory, 'home' | 'repoRoot'
   return true;
 }
 
-export function buildPlan(inv: Inventory, opts: { all: boolean }): Plan {
+/** --keep-profile 일 때 ~/.naru 에서 남길 파일 (나머지 setup 기록·알림 설정·토큰 남은 것은 지운다) */
+export const KEEP_FILES = ['profile.json', 'repos.json', 'corp-ca.pem'];
+
+/** 다시 설치할 때 이 PC 에서 새로 생기는 값은 profile 에서 뺀다 (그룹·DM·공용 봇 연결은 새로 만들어짐) */
+export const FRESH_KEYS = ['agentGroupId', 'groupFolder', 'destination', 'slackDmPlatformId', 'relayDmPlatformId', 'relayUserId', 'relayDestination', 'notifyVia'] as const;
+
+export function buildPlan(inv: Inventory, opts: { all: boolean; keepProfile?: boolean }): Plan {
   const actions: Action[] = [];
   const kept: string[] = [];
   if (inv.exec.loaded || inv.exec.plist) actions.push({ kind: 'exec-service', target: inv.exec.target, plist: inv.exec.plist, loaded: inv.exec.loaded });
@@ -86,15 +94,23 @@ export function buildPlan(inv: Inventory, opts: { all: boolean }): Plan {
     if (inv.backups) kept.push(`${inv.backups} (snapshot 백업 — 지우려면 --all)`);
     if (inv.demoRoot) kept.push(`${inv.demoRoot} (시연 레포 — 지우려면 --all)`);
   }
-  rmPath(inv.naruDir, 'PC별 설정 profile·repos.json·알림 설정·setup 기록 (맨 마지막)');
+  if (opts.keepProfile && inv.naruDir) {
+    actions.push({ kind: 'naru-dir-keep', dir: inv.naruDir, keep: KEEP_FILES });
+    kept.push(`${inv.naruDir}/{${KEEP_FILES.join(',')}} (--keep-profile: 다시 install 할 때 그대로 씀, profile 에서 그룹·DM·공용 봇 값만 뺌)`);
+  } else rmPath(inv.naruDir, 'PC별 설정 profile·repos.json·알림 설정·setup 기록 (맨 마지막)');
   if (inv.workRoot) kept.push(`${inv.workRoot} (업무 레포 — 나루는 건드리지 않음)`);
 
   const leftover = [`cd ~ && rm -rf ${inv.repoRoot}`];
   if (existsSync(inv.nanoclawDir)) leftover.unshift(`rm -rf ${inv.nanoclawDir}     # 나노클로 제거기가 남긴 checkout 이 있으면`);
+  const shared = inv.profile.slackMode === 'shared';
   const manual = [
-    `이 PC용 Slack 앱: api.slack.com/apps → 그 앱 → Basic Information 맨 아래 Delete App`,
-    `"나루 데모 2" 캘린더: calendar.google.com → 그 캘린더 설정 → 캘린더 삭제${inv.profile.calendarId ? '' : ' (profile 에 없으면 해당 없음)'}`,
-    '구글 계정의 "앱 권한"(naru-ai) 은 철회하지 않는다 — 집 맥도 같은 OAuth 앱을 씀',
+    shared
+      ? '공용 봇: 회사 Slack 공용 봇 DM에 `연결 해제` (다시 설치할 거면 안 해도 됨 — 다시 연결하면 이전 연결은 자동으로 끊김)'
+      : `이 PC용 Slack 앱: api.slack.com/apps → 그 앱 → Basic Information 맨 아래 Delete App`,
+    `나루 데모 캘린더: calendar.google.com → 그 캘린더 설정 → 캘린더 삭제${inv.profile.calendarId ? ' (다시 설치할 거면 남겨 두고 --keep-profile)' : ' (profile 에 없으면 해당 없음)'}`,
+    shared
+      ? '구글 계정의 "앱 권한"(naru-ai): 다 쓴 뒤 myaccount.google.com → 보안 → 서드 파티 연결에서 삭제 (다시 설치할 거면 그대로)'
+      : '구글 계정의 "앱 권한"(naru-ai) 은 철회하지 않는다 — 집 맥도 같은 OAuth 앱을 씀',
     '회사 맥용 Anthropic(·Gemini) 키를 따로 만들었다면 콘솔에서 그 키 삭제',
     'GitHub 로그인: gh auth logout -h github.com (필요하면)',
   ];
@@ -109,6 +125,7 @@ export function describe(a: Action): string {
     case 'nanoclaw-uninstall': return `나노클로 자체 제거기 실행 (cd ${a.dir} && bash nanoclaw.sh --uninstall — 서비스·에이전트 컨테이너·이미지·ncl·OneCLI·데이터, 따로 목록과 확인)`;
     case 'rmi': return `snapshot 이 남긴 에이전트 이미지 태그 ${a.refs.length}개 (${a.refs.slice(0, 3).join(', ')}${a.refs.length > 3 ? ' …' : ''})`;
     case 'rm-path': return `지우기: ${a.path}  (${a.why})`;
+    case 'naru-dir-keep': return `${a.dir} 정리: ${a.keep.join('·')} 만 남기고 지움 (setup 기록·알림 설정·남은 토큰 파일)`;
   }
 }
 
@@ -202,6 +219,18 @@ export async function execute(plan: Plan, inv: Inventory, run: Runner = defaultR
         done(r.code === 0, r.code === 0 ? `이미지 태그 ${a.refs.length}개 지움` : `일부 이미지 태그를 못 지움: ${(r.stderr || '').trim().split('\n').pop()}`);
         break;
       }
+      case 'naru-dir-keep': {
+        const { readdir, writeFile } = await import('node:fs/promises');
+        for (const f of await readdir(a.dir)) if (!a.keep.includes(f)) await rm(path.join(a.dir, f), { recursive: true, force: true });
+        const pf = path.join(a.dir, 'profile.json');
+        if (existsSync(pf)) {
+          const p = JSON.parse(readFileSync(pf, 'utf8')) as Record<string, unknown>;
+          for (const k of FRESH_KEYS) delete p[k];
+          await writeFile(pf, `${JSON.stringify(p, null, 2)}\n`, { mode: 0o600 });
+        }
+        done(true, `${a.dir}: ${a.keep.join('·')} 남김, profile 에서 그룹·DM·공용 봇 값 뺌`);
+        break;
+      }
       case 'rm-path': {
         if (!safeToDelete(a.path, inv)) { done(false, `지우지 않음(안전 확인 실패): ${a.path}`); break; }
         await rm(a.path, { recursive: true, force: true });
@@ -235,8 +264,8 @@ export function renderAfter(plan: Plan): string[] {
 }
 
 export async function uninstallMain(repoRoot: string, args: string[]) {
-  const unknown = args.filter((a) => !['--yes', '--all', '--dry-run'].includes(a));
-  if (unknown.length) throw new UsageError('사용법: node scripts/naru.ts uninstall [--yes] [--all]   (--yes 없으면 목록만)');
+  const unknown = args.filter((a) => !['--yes', '--all', '--dry-run', '--keep-profile'].includes(a));
+  if (unknown.length) throw new UsageError('사용법: node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]   (--yes 없으면 목록만)');
   if (process.platform !== 'darwin') throw new UsageError('지금은 macOS만 (리눅스·WSL2 는 S-4)');
   const profile = readProfileSync();
   if (!profile.name) {
@@ -245,11 +274,12 @@ export async function uninstallMain(repoRoot: string, args: string[]) {
   const all = args.includes('--all');
   const dryRun = !args.includes('--yes') || args.includes('--dry-run');
   const inv = await scan(repoRoot);
-  const plan = buildPlan(inv, { all });
+  const keepProfile = args.includes('--keep-profile');
+  const plan = buildPlan(inv, { all, keepProfile });
   console.log(`PC: ${profile.name}`);
   for (const l of render(plan, dryRun)) console.log(l);
   if (dryRun) {
-    console.log('\n실제로 지우려면: node scripts/naru.ts uninstall --yes' + (all ? ' --all' : '   (볼륨·백업·시연 레포까지: --yes --all)'));
+    console.log('\n실제로 지우려면: node scripts/naru.ts uninstall --yes' + (all ? ' --all' : '   (볼륨·백업·시연 레포까지: --yes --all)') + (keepProfile ? ' --keep-profile' : ''));
     console.log('나노클로 제거기가 지울 목록 미리 보기: cd ' + inv.nanoclawDir + ' && bash nanoclaw.sh --uninstall --dry-run');
     for (const l of renderAfter(plan)) console.log(l);
     return;
@@ -257,5 +287,6 @@ export async function uninstallMain(repoRoot: string, args: string[]) {
   console.log('');
   const r = await execute(plan, inv);
   for (const l of renderAfter(plan)) console.log(l);
-  if (r.failed) { console.log(`\n❌ ${r.failed}개 실패 — 위 줄을 보고 다시: node scripts/naru.ts uninstall --yes${all ? ' --all' : ''}`); process.exitCode = 1; }
+  if (r.failed) { console.log(`\n❌ ${r.failed}개 실패 — 위 줄을 보고 다시: node scripts/naru.ts uninstall --yes${all ? ' --all' : ''}${keepProfile ? ' --keep-profile' : ''}`); process.exitCode = 1; }
+  else if (keepProfile) console.log(`\n다시 설치: node scripts/naru.ts install   (나노클로 폴더 ${inv.nanoclawDir} 가 남아 있으면 위 rm -rf 를 먼저 — 새로 받아야 마법사가 처음부터 돈다)`);
 }

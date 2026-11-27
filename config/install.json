@@ -1,0 +1,11 @@
+{
+  "_note": "naru.ts install(동료 설치, 11/27)이 쓰는 기본값. 비밀값 없음. nanoclaw.sharedRef 는 집 맥 나노클로(고정 커밋 9cceb160 + setup: apply add-slack + naru: 공용 봇 패치)를 naru-nanoclaw 에 올린 태그 — docs/setup.md '동료 설치' 준비 1",
+  "relayUrl": "https://136-67-90-26.sslip.io",
+  "sharedBotName": "나루 비서",
+  "nanoclaw": {
+    "repo": "https://github.com/k7125/naru-nanoclaw.git",
+    "sharedRef": "naru-shared-v1"
+  },
+  "geminiModel": "google/gemini-3.8-flash",
+  "googleOAuthProject": "naru-ai"
+}

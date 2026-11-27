@@ -231,22 +231,10 @@ export async function relayChecks(repoRoot: string, run: Runner = defaultRun): P
   return checks;
 }
 
-async function pair(repoRoot: string, args: string[]) {
-  let code: string | undefined;
-  let url: string | undefined;
-  let name: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a === '--url') url = args[++i];
-    else if (a === '--name') name = args[++i];
-    else if (!a.startsWith('--') && !code) code = a;
-    else throw new UsageError(`알 수 없는 인자: ${a}`);
-  }
-  if (!code || !/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(code)) throw new UsageError('사용법: node scripts/naru.ts relay pair <연결 코드 XXXX-XXXX> [--url https://<중계>] [--name <PC 이름>]');
-  const prof = readProfileSync();
-  const relayUrl = normalizeRelayUrl(url ?? prof.relayUrl ?? '');
-  const pcName = pcNameFrom(name, os.hostname());
+export const isPairCode = (code: string) => /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(code);
 
+/** 중계 /pair 에 코드를 내고 PC 토큰을 받는다 (토큰은 돌려주기만 함 — 쓰는 곳이 파일·n8n 에 넣는다) */
+export async function requestPair(relayUrl: string, code: string, pcName: string, prof: Profile): Promise<PairResponse> {
   let res: Response;
   try {
     res = await fetch(`${relayUrl}/pair`, {
@@ -263,7 +251,25 @@ async function pair(repoRoot: string, args: string[]) {
   if (res.status === 400 && body.error === 'invalid_code') throw new UsageError('코드가 틀렸거나 지났습니다 (10분, 한 번만). 공용 봇 DM에 `연결`을 다시 보내 새 코드를 받으세요');
   if (res.status === 429) throw new UsageError('틀린 시도가 많아 잠시 막혔습니다 (10분 뒤 다시)');
   if (res.status !== 200) throw new UsageError(`중계가 거절함: HTTP ${res.status} ${String(body.error ?? '')}`);
-  const r = validatePairResponse(body, relayUrl);
+  return validatePairResponse(body, relayUrl);
+}
+
+async function pair(repoRoot: string, args: string[]) {
+  let code: string | undefined;
+  let url: string | undefined;
+  let name: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--url') url = args[++i];
+    else if (a === '--name') name = args[++i];
+    else if (!a.startsWith('--') && !code) code = a;
+    else throw new UsageError(`알 수 없는 인자: ${a}`);
+  }
+  if (!code || !isPairCode(code)) throw new UsageError('사용법: node scripts/naru.ts relay pair <연결 코드 XXXX-XXXX> [--url https://<중계>] [--name <PC 이름>]');
+  const prof = readProfileSync();
+  const relayUrl = normalizeRelayUrl(url ?? prof.relayUrl ?? '');
+  const pcName = pcNameFrom(name, os.hostname());
+  const r = await requestPair(relayUrl, code, pcName, prof);
 
   const file = relayEnvFile();
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });

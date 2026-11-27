@@ -104,7 +104,8 @@ docker --version 2>/dev/null || echo "Docker 없음"
 ```bash
 node scripts/naru.ts setup            # 처음 막힌 단계까지 ✅로 지나가고, 거기서 자동이면 계획을 보여 주고 yes 뒤 실행, 사람이면 할 일을 보여 주고 멈춤
 node scripts/naru.ts setup status     # 확인만 (아무것도 안 바꿈)
-node scripts/naru.ts setup done <n8n-owner | slack-app | n8n-datatable | mcp>   # 기계로 확인 못 하는 사람 단계를 끝냈다고 기록 (~/.naru/setup-state.json)
+node scripts/naru.ts setup done <n8n-owner | slack-app | n8n-datatable>   # 기계로 확인 못 하는 사람 단계를 끝냈다고 기록 (~/.naru/setup-state.json)
+node scripts/naru.ts install          # (11/27) 질문 한 번 → 사람 단계도 이 터미널에서 묻고 대신 함 — 아래 "동료 설치"
 node scripts/naru.ts model show       # profile·그룹·OpenCode 본/보조 모델
 node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]
 ```
@@ -134,9 +135,10 @@ node scripts/naru.ts model use claude|gemini [--model google/<id>] [--yes] [--no
 | 16 | n8n-credentials | 사람 | `export:credentials` 목록에 4개 이름·종류, 겹침 없음 (값은 안 봄) | n8n 화면에서 이름 그대로 |
 | 17 | n8n-datatable | 사람(기록) | `setup done n8n-datatable` | `naru_conflicts`, 열 `key` |
 | 18 | workflows | 자동 | 저장소 워크플로가 모두 있고 active인 것은 게시됨 (`list:workflow`) | profile 값으로 바꿔 가져오기 → active만 게시 → n8n 재시작 |
-| 19 | mcp | 사람(기록) | 그룹 설정에 `…/mcp/naru` + `setup done mcp` | OneCLI 비밀값·연결 → add-mcp-server → restart |
+| 19 | mcp | **자동 (11/27)** | 그룹 설정에 `…/mcp/naru` + 연결 기록 | OneCLI 비밀값(파일로만)·에이전트(없으면 `agents create`)·attach-secret → add-mcp-server → restart (`scripts/naru/onecli.ts`) |
 | 20 | repos | 사람 | naru-exec `check-config` 통과 (목록·clone·origin) | 시연: `scripts/demo-repos-setup.sh k7125` / 업무: 아래 "동기화 레포" |
 | 21 | briefing | 자동 | `briefing.ts sync --dry-run` 같음, 예약 작업 있음 (내 브리핑 설정은 확인만 — 이미 설치한 PC는 바꾸지 않음) | sync → install-task → `template use <briefingTemplate, 기본 basic>`(이미 있으면 그대로) → 그룹 재시작 |
+| 21-1 | seed-meetings | 자동 (11/27) | 기록 | `docker exec -e N8N_RUNNERS_BROKER_PORT=5690 naru-n8n n8n execute --id=…` (MODE reset, 회의 분석 시연용) |
 | 22 | google-relogin | 자동 | `~/.naru/state.json` | `mark google-relogin` |
 | 끝 | doctor --mcp | 자동 | | 마지막에 Slack에서 할 확인 안내 |
 
@@ -195,6 +197,86 @@ node scripts/naru.ts model show
 #   OpenCode           google / 본 google/gemini-3.8-flash / 보조 google/gemini-3.7-flash  ⚠️ 둘이 다름   ← R1-3 시험 흔적. 지금은 그룹이 claude라 영향 없음
 node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같음)
 ```
+
+## 동료 설치: `naru.ts install` + 공용 봇만 (11/27)
+
+목적: 동료 1명이 **혼자 따라 해서** 설치하고 기능 피드백을 준다. 회사 맥 첫 설치(11/23)는 1시간+ 걸렸다 — 사람 단계 10개마다 멈춤·`profile set`·`setup done`·다시 `setup`, 자동 단계마다 yes, 토큰 복사 붙여 넣기 여러 번, 공용 봇 연결(패치·pair·owner·wiring·shared)은 setup 밖 문서로.
+
+- 동료용 안내 한 장: [docs/install-colleague.md](install-colleague.md)
+- 11/27 결정: AI 키는 **내 키를 나눠 씀**(동료용으로 따로 만들어 한도·나중에 삭제), 코드는 **GitHub 읽기 권한 초대**(naru-ai·naru-nanoclaw), 캘린더는 **동료 구글 계정 + 내 GCP OAuth 클라이언트**(테스트 사용자 추가), 우선 **1명**
+
+### 바뀐 것
+
+| 전 | 후 |
+|---|---|
+| 0단계 brew·nvm·Docker·gh 를 문서 보고 | `scripts/bootstrap-mac.sh` (이미 된 것은 건너뜀, Docker Desktop 설치만 손으로) |
+| `profile set` 명령 여러 번 | `install` 처음 질문 (PC 이름·Slack 방식·모델·브리핑 템플릿·업무 레포 폴더 → `~/.naru/repos.json` 자동 생성, 커밋 제목 기본 안 보냄) |
+| 자동 단계마다 yes | 처음에 한 번 |
+| 사람 단계마다 멈춤 → 다시 setup | 이 터미널에서 묻고 이어서 (`Step.ask`). 회사 인증서를 이번에 만들었으면 install 이 `NODE_EXTRA_CA_CERTS` 를 넣은 새 프로세스로 이어서 함 (Node 는 시작할 때만 읽음 — 중계 HTTPS 용) |
+| PC별 Slack 앱 만들기 | **공용 봇만**(`profile slackMode=shared`): `slack-app`·`slack-dm` 단계 ➖, 대신 `relay-pair`(코드만 입력 → 토큰을 나노클로 .env 에 덧붙임·n8n `naru-relay-bot`·재시작) → `relay-owner`(users create·roles grant) → `relay-dm`(DM `안녕` 기다림 → strict·known·destination·notifyVia shared·notify-route.json) |
+| 나노클로 clone·패치 7단계(B-3) | `config/install.json` 의 `nanoclaw.sharedRef`(집 맥 고정 커밋 + add-slack + naru 패치 태그)로 clone → 마법사를 `NANOCLAW_SKIP=channel,slack-reminder,cli-agent,first-chat`, `NANOCLAW_AGENT_PROVIDER`, `NANOCLAW_DISPLAY_NAME`, (회사 HTTPS 검사면) `NODE_EXTRA_CA_CERTS` 로 이 터미널에서 |
+| n8n 소유자·데이터 테이블 브라우저 | `POST /rest/owner/setup` → 쿠키로 `POST /rest/projects/:id/data-tables` (n8n 2.47.3 소스 확인) |
+| 자격 증명 4개 브라우저 | Bearer 2개·Slack/공용 봇 토큰은 `.env` 값으로 `n8n import:credentials`(평문 data → n8n 이 암호화, 고정 id 라 다시 넣으면 덮어씀). 구글은 클라이언트 ID·비밀번호만 넣고 **Sign in with Google 한 번** |
+| MCP(OneCLI) 명령 6줄 | 자동 |
+| seed-meetings 화면에서 Execute | 자동 |
+
+왜 마법사의 Slack 단계를 건너뛰나: 나노클로 `add-slack` 스킬이 토큰을 `https://slack.com/api/auth.test`에 **직접** 검사해서(중계 PC 토큰 `xoxb-naru-…`는 거기서 실패), 그리고 기본 Slack 토큰이 없으면 나노클로는 기본 인스턴스를 띄우지 않으므로(`createSlackBridge`가 null) `slack-relay` 인스턴스 하나로 돈다 (upstream df750f67·channels 브랜치 소스 확인).
+
+### 담당자이 미리 할 것 (동료에게 보내기 전, 한 번)
+
+**준비 1. 집 맥 나노클로를 동료용 태그로 올리기** (집 맥, 2분)
+
+```bash
+cd ~/nanoclaw
+git log --oneline -3              # 맨 위가 naru: 공용 봇 패치, 그 아래 setup: apply add-slack 이어야 함
+git status --short | wc -l        # 커밋 안 된 변경은 올라가지 않음 (올리지 않는 게 맞음)
+grep -c 'SLACK_API_URL${suffix}' src/channels/slack.ts    # 1 이상 = 패치 들어 있음
+git tag naru-shared-v1
+git push naru naru-shared-v1
+git ls-remote --tags naru | grep naru-shared-v1          # 한 줄 나오면 끝
+```
+
+- 이 태그 = 고정 커밋 `9cceb160`(add-onecli·add-opencode) + `c427fe4a setup: apply add-slack` + `31f5e9cb naru: 패치`. 시연 상태는 안 바뀐다 (태그만 추가)
+- `git ls-files | grep -iE '(^|/)\.env|keys\.json'` 가 비어 있는지 한 번 더 (비밀값 파일이 추적되지 않음)
+
+**준비 2. GitHub 초대**: github.com/k7125/naru-ai → Settings → Collaborators → Add people → 동료 GitHub 계정, 같은 것을 **naru-nanoclaw** 에도.
+- ⚠️ **개인 계정 저장소는 읽기 전용 초대가 없다** — 협업자는 push 도 할 수 있다 (읽기만 주려면 조직(Organization) 저장소여야 함). 이번 1명 시험은 동료에게 "push 하지 말 것"을 말해 두고, 끝나면 Collaborators 에서 Remove. 비공개 저장소의 main 브랜치 보호(rulesets)는 GitHub 유료 요금제에서만 된다
+- 동료는 `install`·`update` 로 받기만 하고 커밋하지 않는다 (gitleaks 훅도 필요 없음)
+
+**준비 3. 구글**: console.cloud.google.com → 프로젝트 **naru-ai** → API 및 서비스 → OAuth 동의 화면(대상) → **테스트 사용자**에 동료 구글 이메일 추가. 사용자 인증 정보 → 웹 클라이언트의 **클라이언트 ID** 와 **보안 비밀번호** (가려져 있으면 "Add secret"으로 새로 — 기존 것은 집 맥·회사 맥이 씀, 지우지 않음) → 동료에게 **Slack DM 말고** 따로(예: 사내 메신저 비밀 메시지, 받으면 지우게)
+
+**준비 4. AI 키**: 동료가 유선랜이면 Gemini, Wi-Fi 면 Claude 도 됨.
+- Claude: console.anthropic.com → API keys → **새 키 "naru-colleague"** (내 키를 그대로 주지 않음 — 나중에 이 키만 지움). Limits 에서 월 한도 확인
+- Gemini: aistudio.google.com → API 키 만들기(같은 Tier 1 프로젝트) → 키 제한 Generative Language API 하나
+- 받은 동료가 마법사에 붙여 넣으면 동료 맥 OneCLI 볼트에만 들어간다
+
+**준비 5. 중계**: 콘솔 SSH 로 `sudo naru-relay-switch status` → `* corp` 이어야 동료가 회사 Slack "나루 비서"로 연결된다 (지금 corp)
+
+### 회사 맥 리허설 (동료에게 보내기 전)
+
+회사 맥은 이미 shared 라 공용 봇만 모드로 다시 설치해 보며 시간을 잰다. 개인봇 앱("나루-회사맥")은 이번 설치에서는 안 쓴다.
+
+```bash
+cd ~/naru-ai && node scripts/naru.ts update
+node scripts/naru.ts uninstall                              # 목록만
+node scripts/naru.ts uninstall --yes --all --keep-profile   # profile·repos.json·corp-ca.pem 은 남김 (그룹·DM·공용 봇 값은 profile 에서 뺌)
+rm -rf ~/nanoclaw                                           # 나노클로 제거기가 남긴 checkout (끝에 안내됨)
+node scripts/naru.ts profile set slackMode shared           # 리허설은 동료와 같은 모드로
+node scripts/naru.ts install
+```
+
+- `--keep-profile` 이라 처음 질문은 건너뛰고 "이어서 설치"로 간다 (질문까지 재 보려면 `~/.naru/profile.json` 을 지우고)
+- 캘린더 "나루 데모 2"·업무 레포 목록은 그대로 쓴다 → 캘린더 질문 없음
+- 구글: n8n 데이터를 지웠으므로 클라이언트 ID·비밀번호를 다시 넣고 Sign in
+
+### 결과 기록
+
+| 항목 | 결과 | 메모 |
+|---|---|---|
+| install 코드 | 완료 (11/27) | `naru.ts install`, setup 27단계(공용 봇 3·seed 추가, mcp 자동), n8n-api·onecli·prompt, uninstall `--keep-profile`, bootstrap-mac.sh, 시험 scripts 242개 |
+| 준비 1~5 | |  |
+| 회사 맥 리허설 | | 걸린 시간: |
+| 동료 설치 | | 걸린 시간·막힌 곳: |
 
 ## S-3: 회사 맥북 설치 순서
 
