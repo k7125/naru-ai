@@ -2,6 +2,7 @@
 //
 //   1. OneCLI 비밀값 n8n-mcp: host host.docker.internal, path /mcp/naru, Authorization: Bearer {value}
 //      값은 naru-ai/.env 의 N8N_MCP_TOKEN — 600 임시 파일로만 넘기고 바로 지운다 (명령줄·화면에 안 나옴)
+//      같은 이름이 이미 있으면 지우고 새로 만든다 (다시 설치한 PC 의 남은 볼트 값은 지금 토큰과 다름, 11/28)
 //   2. OneCLI 에이전트(identifier = 나루 그룹 id). 나노클로는 첫 실행 때 만들지만, 없으면 미리 만든다 (agents create)
 //   3. 에이전트에 비밀값 붙이기 (grants attach-secret)
 //   4. ncl groups config add-mcp-server --name n8n --url http://host.docker.internal:5678/mcp/naru  (--headers 없음)
@@ -65,9 +66,16 @@ export async function connectMcp(run: Runner, opts: { ncl: string; groupId: stri
   const onecli = opts.onecli ?? 'onecli';
   const done: string[] = [];
 
-  // 1. 비밀값
-  let secretId = secretIdNamed(jsonRows(await must(run, onecli, ['secrets', 'list', '--fields', 'id,name', '--max', '200'], 'onecli secrets list')), MCP_SECRET);
-  if (!secretId) {
+  // 1. 비밀값 — 이미 있으면 지우고 새로 만든다. 다시 설치한 PC 에는 예전 설치의 볼트가 남아 있을 수 있고(11/28 회사 맥),
+  //    그 값은 지금 .env 의 N8N_MCP_TOKEN 과 달라 n8n 이 거절한다 → 나루가 n8n 도구를 못 보고 OneCLI 앱 연결을 권함.
+  //    secrets update 는 값을 명령줄(--value)로만 받으므로 쓰지 않는다.
+  const old = secretIdNamed(jsonRows(await must(run, onecli, ['secrets', 'list', '--fields', 'id,name', '--max', '200'], 'onecli secrets list')), MCP_SECRET);
+  if (old) {
+    await must(run, onecli, ['secrets', 'delete', '--id', old], 'onecli secrets delete');
+    done.push(`예전 OneCLI 비밀값 ${MCP_SECRET} 지움 (값이 이 PC .env 와 다를 수 있음)`);
+  }
+  let secretId: string | undefined;
+  {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'naru-mcp-'));
     const file = path.join(dir, 'token');
     try {
@@ -79,8 +87,8 @@ export async function connectMcp(run: Runner, opts: { ncl: string; groupId: stri
       await rm(dir, { recursive: true, force: true });
     }
     if (!secretId) throw new UsageError('onecli secrets create 결과에서 id 를 못 읽음 — onecli secrets list 로 n8n-mcp 확인');
-    done.push(`OneCLI 비밀값 ${MCP_SECRET} (/mcp/naru 만, 값은 출력 안 함)`);
-  } else done.push(`OneCLI 비밀값 ${MCP_SECRET} 있음`);
+    done.push(`OneCLI 비밀값 ${MCP_SECRET} (/mcp/naru 만, 값은 이 PC .env 의 N8N_MCP_TOKEN, 출력 안 함)`);
+  }
 
   // 2. 에이전트
   const list = () => must(run, onecli, ['agents', 'list', '--fields', 'id,identifier,name', '--max', '200'], 'onecli agents list');

@@ -289,4 +289,10 @@ export async function uninstallMain(repoRoot: string, args: string[]) {
   for (const l of renderAfter(plan)) console.log(l);
   if (r.failed) { console.log(`\n❌ ${r.failed}개 실패 — 위 줄을 보고 다시: node scripts/naru.ts uninstall --yes${all ? ' --all' : ''}${keepProfile ? ' --keep-profile' : ''}`); process.exitCode = 1; }
   else if (keepProfile) console.log(`\n다시 설치: node scripts/naru.ts install   (나노클로 폴더 ${inv.nanoclawDir} 가 남아 있으면 위 rm -rf 를 먼저 — 새로 받아야 마법사가 처음부터 돈다)`);
+  // 11/28: 나노클로 제거기 뒤에도 OneCLI(볼트)가 남으면, 다시 설치할 때 예전 Gemini 키·n8n 토큰이 그대로 쓰여 나루가 실패한다
+  if ((await defaultRun('docker', ['inspect', 'onecli', '--format', '{{.Name}}'])).code === 0) {
+    console.log('\n⚠️ OneCLI 컨테이너(볼트: 예전 AI 키·n8n 토큰)가 남아 있습니다. 다시 설치할 거면 지우고 시작하세요:');
+    console.log('   docker rm -f onecli && docker volume ls --format "{{.Name}}" | grep -i onecli | xargs docker volume rm');
+    console.log('   (집 맥처럼 계속 쓰는 PC 에서는 하지 않는다 — 이 PC 의 나노클로가 쓰는 키가 모두 지워짐)');
+  }
 }

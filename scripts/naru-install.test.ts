@@ -136,6 +136,23 @@ test('onecli: JSON 출력 읽기 (배열·hint 로 감싼 것), 에이전트 id,
   assert.equal(o.groupHasMcp({}), false);
 });
 
+test('connectMcp: 예전 n8n-mcp 비밀값이 남아 있으면 지우고 새로 만들어 붙인다 (다시 설치한 PC, 11/28)', async () => {
+  const { connectMcp } = await import('./naru/onecli.ts');
+  const { calls, run } = recorder((_cmd, args) => {
+    const a = args.join(' ');
+    if (a.startsWith('secrets list')) return { code: 0, stdout: JSON.stringify([{ id: 'old1', name: 'n8n-mcp' }]) };
+    if (a.startsWith('secrets create')) return { code: 0, stdout: JSON.stringify({ id: 'new1' }) };
+    if (a.startsWith('agents list')) return { code: 0, stdout: JSON.stringify([{ id: 'agt1', identifier: 'ag-1-x' }]) };
+    if (a.startsWith('groups config get')) return { code: 0, stdout: ncl({ mcpServers: { n8n: { url: 'http://host.docker.internal:5678/mcp/naru' } } }) };
+    return { code: 0 };
+  });
+  await connectMcp(run, { ncl: '/n/bin/ncl', groupId: 'ag-1-x', groupName: '나루', mcpToken: 'T' });
+  const i = (p: string) => calls.findIndex((c) => c.startsWith(p));
+  assert.ok(i('onecli secrets delete --id old1') >= 0 && i('onecli secrets delete') < i('onecli secrets create'));
+  assert.ok(calls.includes('onecli agents grants attach-secret --id agt1 --secret-id new1'));
+  assert.ok(!calls.some((c) => c.includes('add-mcp-server'))); // MCP 서버는 이미 있음
+});
+
 test('connectMcp: 비밀값 만들기 → 에이전트 없으면 만들기 → 붙이기 → MCP 서버 → 재시작, 토큰은 명령줄에 안 나옴', async () => {
   const { connectMcp } = await import('./naru/onecli.ts');
   let agents: unknown[] = [];
