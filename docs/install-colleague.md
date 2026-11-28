@@ -115,6 +115,18 @@ cd ~/naru-ai && node scripts/naru.ts install
 
 평일 08:30에 아침 브리핑이 와요. 맥이 꺼져 있거나 잠들어 있으면 안 와요 (전원 연결 + 덮개 열어 두기 권장).
 
+### 이상할 때
+
+| 증상 | 할 것 |
+|---|---|
+| "Sorry, something went wrong…" | `cd ~/naru-ai && node scripts/naru.ts doctor --mcp` 결과를 담당자께 |
+| 일정을 물었는데 나루가 `127.0.0.1:10254/…connect=google-calendar` 같은 **연결 링크**를 줌 | 링크는 **누르지 마세요** (나루는 n8n을 거쳐 "나루 데모" 캘린더만 봐야 해요). 담당자께 알려 주세요 |
+| 대답이 한참 없음 | 아래 한 줄로 나루를 다시 시작한 뒤 다시 물어보기 |
+
+```bash
+~/nanoclaw/bin/ncl groups restart --id $(node -e "console.log(require(require('os').homedir()+'/.naru/profile.json').agentGroupId)")
+```
+
 ## 피드백 부탁드려요
 
 써 보면서 아래를 담당자께 알려 주세요 (Slack DM, 짧게라도 좋아요):

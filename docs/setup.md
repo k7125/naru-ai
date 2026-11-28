@@ -275,13 +275,14 @@ node scripts/naru.ts install
 |---|---|---|
 | install 코드 | 완료 (11/27) | `naru.ts install`, setup 27단계(공용 봇 3·seed 추가, mcp 자동), n8n-api·onecli·prompt, uninstall `--keep-profile`, bootstrap-mac.sh, 시험 scripts 242개 |
 | 준비 1~5 | |  |
-| 회사 맥 리허설 | 🔶 진행 중 (11/28) | 걸린 시간: **약 20분** (회사 Wi-Fi, Gemini). 설치는 끝까지 ✅, 그런데 첫 DM이 "Sorry, something went wrong" → 아래 "리허설에서 만난 것" |
+| 회사 맥 리허설 | ✅ 설치·대화·일정 (11/28) | 걸린 시간: **약 20분** (회사 Wi-Fi, Gemini). 첫 DM 실패 2건(남은 OneCLI 볼트) → 키 다시 넣기·MCP 비밀값 다시 만들기·그룹 재시작 뒤 인사·오늘 일정 정상. 남은 확인: 회의 분석·아침 루틴·내 브리핑·충돌 카드 |
 
 #### 리허설에서 만난 것 (11/28, 회사 맥)
 
 | 증상 | 원인 | 대처 |
 |---|---|---|
 | 첫 DM에 "Sorry, something went wrong…" — 컨테이너 로그 `API key not valid` (generativelanguage 400) | uninstall 뒤에도 **OneCLI 볼트가 남아**(예전 `Anthropic` 비밀값도 그대로) 예전 `OpenCode google` 값이 쓰임. 구글에 직접 물어본 새 키는 200 | `cd ~/nanoclaw && pnpm exec tsx setup/index.ts --step provider-auth opencode`로 키를 다시 → 그룹 재시작 → 대답 옴 |
+| 고친 뒤에도 나루가 계속 같은 링크를 권함 | 같은 대화 세션이 앞선 "연결 안 됨" 답을 기억 | `ncl groups restart --id <그룹 id>` → 새 세션에서 정상 |
 | "오늘 일정 알려줘"에 대답이 없다가, 나루가 OneCLI 앱 연결 링크(`127.0.0.1:10254/…connect=google-calendar`)를 줌 | 같은 이유: 남은 볼트의 `n8n-mcp` 비밀값(예전 설치의 N8N_MCP_TOKEN)이 지금 .env 와 달라 n8n MCP 가 거절 → 나루가 n8n 도구를 못 봄. install mcp 단계는 이름이 같으면 그대로 썼음 | 코드: mcp 단계가 같은 이름의 비밀값을 **지우고 새로 만듦**. uninstall 이 OneCLI 가 남았으면 지우는 명령을 안내. **OneCLI 앱 연결 링크는 누르지 않는다** (구글 캘린더 전체 권한을 나루에 직접 주게 됨 — n8n·"나루 데모"만 원칙) |
 | 동료 설치 | | 걸린 시간·막힌 곳: |
 
