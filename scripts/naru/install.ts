@@ -178,9 +178,25 @@ function continueWithCa(repoRoot: string, caCert: string): number {
   return r.status ?? 1;
 }
 
+/** naru.ts install repos — 동기화 레포만 다시 고르기 (설치한 뒤 레포를 늘리거나 줄일 때, 11/28) */
+async function reposOnly(repoRoot: string, run: Runner, io: IO) {
+  const prof = readProfileSync();
+  if (!prof.name) throw new UsageError('profile 에 name 이 없습니다 (집 맥은 config/repos.demo.json 을 씀) — 설치한 PC 에서만');
+  await askRepos(io, run, prof);
+  const v = validateProfile(prof);
+  const f = profileFile();
+  await writeFile(`${f}.tmp`, `${JSON.stringify(v, null, 2)}\n`, { mode: 0o600 });
+  await rename(`${f}.tmp`, f);
+  io.print('\n이어서 naru-exec 에 새 목록을 넣습니다 (.env 경로 확인 → 다시 시작)');
+  await runSetup(repoRoot, { statusOnly: false, yes: true, io, skipDoctor: true }, run, io.print);
+  const r = await run('launchctl', ['kickstart', '-k', execPaths().target]);
+  io.print(r.code === 0 ? '  ✅ naru-exec 다시 시작 — Slack 에서 "레포 동기화해줘"' : '  ⚠️ naru-exec 다시 시작 실패: node scripts/naru.ts service restart');
+}
+
 export async function installMain(repoRoot: string, args: string[], run: Runner = defaultRun, io: IO = terminalIO) {
+  if (args[0] === 'repos' && args.length === 1) return reposOnly(repoRoot, run, io);
   const cont = args.includes('--continue');
-  if (args.some((a) => a !== '--continue')) throw new UsageError('사용법: node scripts/naru.ts install   (질문에 답하면 끝까지 이어서 함. 멈추면 다시 같은 명령)');
+  if (args.some((a) => a !== '--continue')) throw new UsageError('사용법: node scripts/naru.ts install   (질문에 답하면 끝까지 이어서 함. 멈추면 다시 같은 명령)\n        node scripts/naru.ts install repos   (동기화 레포만 다시 고르기)');
   if (process.platform !== 'darwin') throw new UsageError('지금은 macOS만');
   const prof = readProfileSync();
   if (prof.caCert && !process.env.NODE_EXTRA_CA_CERTS) { process.exitCode = continueWithCa(repoRoot, prof.caCert); return; }

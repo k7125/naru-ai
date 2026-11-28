@@ -17,6 +17,7 @@
 //   node scripts/naru.ts profile [show] | set <키> <값> | unset <키>   이 PC에서만 다른 값 ~/.naru/profile.json (2-B S-1)
 //   node scripts/naru.ts setup [--yes] | setup status | setup done <단계>   새 PC 설치를 단계별로 확인·진행 (2-B S-2, macOS)
 //   node scripts/naru.ts model show | model use claude|gemini [--model google/<id>] [--yes] [--no-snapshot]   나루 모델 바꾸기 (2-B S-2)
+//   node scripts/naru.ts install repos            동기화 레포만 다시 고르기 (11/28)
 //   node scripts/naru.ts install                  동료 설치: 질문에 답하면 setup 단계를 이 터미널에서 끝까지 (11/27, docs/install-colleague.md)
 //   node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]   설치 시험한 PC에서 지우기 (--yes 없으면 목록만, 집 맥은 거부)
 //   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] | relay audit | relay test-pc <코드> | relay unpair   공용 봇 중계 서버 연결 (로드맵 3단계 R3-2·R3-5)

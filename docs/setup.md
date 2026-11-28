@@ -282,7 +282,7 @@ node scripts/naru.ts install
 | 의견 | 고친 것 |
 |---|---|
 | 공용 봇의 `연결` 대답에 `node scripts/naru.ts relay pair …` 안내는 이제 필요 없음 | 중계 문구: "나루 설치 화면의 "연결 코드" 질문에 이 코드를 붙여 넣어 주세요" (relay/src/router.ts — **VM 다시 배포 필요**, relay.md "다시 배포") |
-| 레포 고르기에 stage 브랜치 레포가 안 보임, `ncms/ncms-admin-api`처럼 폴더 안 레포가 안 보임 | 동기화 브랜치에 `stage` 추가, 고른 폴더 **한 단계 안쪽**까지 찾음(node_modules·build 등 건너뜀), 레포 이름은 마지막 폴더 이름 |
+| 레포 고르기에 stage 브랜치 레포가 안 보임, `ncms/ncms-admin-api`처럼 폴더 안 레포가 안 보임 | 동기화 브랜치에 `stage` 추가, 고른 폴더 **한 단계 안쪽**까지 찾음(node_modules·build 등 건너뜀), 레포 이름은 마지막 폴더 이름. 설치한 뒤 다시 고르기: `node scripts/naru.ts install repos` |
 | 회의 분석 차트 한글 | 마법사 전에 나노클로 .env 에 `INSTALL_CJK_FONTS=true` (마법사 이미지 빌드에 글꼴 포함) + 새 자동 단계 `cjk-fonts`(이미지로 `fc-list :lang=ko` 확인 → 없으면 .env → `container/build.sh` → 그룹 재시작) → setup 28단계 |
 | 오래 걸리는 단계에 로딩 표시 | 자동 단계 실행·나노클로 받기·자격 증명 넣기·나노클로 재시작·`안녕` 기다리기·시연 레포 받기에 한 줄 진행 표시(⠋ … (12초)), 터미널일 때만 |
 
