@@ -22,7 +22,7 @@ export const TEXT = {
     `연결된 PC(\`${pcName}\`)가 꺼져 있거나 연결이 끊겨 있어요. PC를 켠 뒤 다시 보내 주세요. 보낸 메시지는 저장하지 않아요.`,
   code: (code: string) =>
     `연결 코드: \`${code}\` (10분 동안 한 번만 쓸 수 있어요)\n` +
-    `나루를 설치한 PC의 터미널에서:\n\`\`\`node scripts/naru.ts relay pair ${code}\`\`\`\n` +
+    '나루 설치 화면의 "연결 코드" 질문에 이 코드를 붙여 넣어 주세요.\n' +
     '이미 연결된 PC가 있으면 새 PC로 바뀌어요.',
   paired: (pcName: string) => `PC \`${pcName}\`와 연결됐어요. 이제 이 DM에 말하면 그 PC의 나루가 대답해요.`,
   unpaired: '연결을 해제했어요. 다시 연결하려면 `연결`이라고 보내 주세요.',

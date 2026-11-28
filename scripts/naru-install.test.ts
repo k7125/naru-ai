@@ -49,7 +49,8 @@ test('defaultPcName·repoNameOf·updateLocalOf·parsePicks', async () => {
   assert.equal(defaultPcName('...'), 'my-mac');
   assert.equal(repoNameOf('TBN-CMS_Api'), 'tbn-cms_api');
   assert.equal(repoNameOf('.hidden'), 'hidden');
-  assert.deepEqual(updateLocalOf(['feature/x', 'dev', 'main', 'hotfix']), ['main', 'dev']); // feature 브랜치는 안 넣음, 순서 고정
+  assert.deepEqual(updateLocalOf(['feature/x', 'dev', 'main', 'hotfix', 'stage']), ['main', 'dev', 'stage']); // feature 브랜치는 안 넣음, 순서 고정
+  assert.equal(repoNameOf('ncms/ncms-admin-api'), 'ncms-admin-api');
   assert.deepEqual(parsePicks('', 3), [0, 1, 2]);
   assert.deepEqual(parsePicks('3,1', 3), [0, 2]);
   assert.deepEqual(parsePicks('1-2 3', 4), [0, 1, 2]);
@@ -190,6 +191,7 @@ test('setup 단계: 공용 봇만이면 Slack 앱·개인 DM 단계는 해당 �
   for (const id of ['relay-pair', 'relay-owner', 'relay-dm', 'seed-meetings']) assert.ok(ids.includes(id), id);
   // 순서: 그룹 → 공용 봇 → 모델·알림 설정 / 자격 증명 → 워크플로 → MCP → 브리핑 → 시드
   const at = (id: string) => ids.indexOf(id);
+  assert.ok(at('nanoclaw') < at('cjk-fonts') && at('cjk-fonts') < at('naru-group'));
   assert.ok(at('naru-group') < at('relay-pair') && at('relay-pair') < at('relay-owner') && at('relay-owner') < at('relay-dm') && at('relay-dm') < at('notify-config'));
   assert.ok(at('relay-dm') < at('workflows') && at('n8n-credentials') < at('workflows') && at('workflows') < at('seed-meetings'));
   const c = { profile: { slackMode: 'shared' } } as never;
@@ -322,9 +324,10 @@ test('profile slackMode 형식', async () => {
 test('askProfile: 질문 순서대로 profile·repos.json 을 쓴다 (공용 봇·Gemini·업무 레포)', async () => {
   const home = await tempHome();
   const work = path.join(home, 'work');
-  for (const d of ['cms-api', 'notes']) {
+  const branchOf: Record<string, string> = { 'cms-api': 'main', notes: 'feature/x', 'ncms/ncms-admin-api': 'stage', 'ncms/ncms-admin-ui': 'develop', 'node_modules/pkg': 'main' };
+  for (const d of Object.keys(branchOf)) {
     await mkdir(path.join(work, d), { recursive: true });
-    execFileSync('git', ['init', '-q', '-b', d === 'notes' ? 'feature/x' : 'main'], { cwd: path.join(work, d) });
+    execFileSync('git', ['init', '-q', '-b', branchOf[d]!], { cwd: path.join(work, d) });
     execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: path.join(work, d) });
     execFileSync('git', ['remote', 'add', 'origin', 'git@bitbucket.org:corp/x.git'], { cwd: path.join(work, d) });
   }
@@ -336,7 +339,10 @@ test('askProfile: 질문 순서대로 profile·repos.json 을 쓴다 (공용 봇
   const p = await askProfile(io, REPO, {}, inst);
   assert.deepEqual(p, { name: 'colleague-mac', slackMode: 'shared', relayUrl: inst.relayUrl, provider: 'gemini', geminiModel: inst.geminiModel, briefingTemplate: 'developer', reposConfig: '~/.naru/repos.json' });
   const repos = JSON.parse(await readFile(path.join(home, '.naru/repos.json'), 'utf8'));
-  assert.deepEqual(Object.keys(repos.repos), ['cms-api']); // feature 브랜치만 있는 레포는 목록에 안 나옴
+  // feature 브랜치만 있는 레포·node_modules 는 안 나옴, 폴더 안 레포(ncms/…)·stage 브랜치는 나옴 (11/28)
+  assert.deepEqual(Object.keys(repos.repos), ['cms-api', 'ncms-admin-api', 'ncms-admin-ui']);
+  assert.equal(repos.repos['ncms-admin-api'].dir, 'ncms/ncms-admin-api');
+  assert.deepEqual(repos.repos['ncms-admin-api'].updateLocal, ['stage']);
   assert.equal(repos.root, '~/work');
   assert.equal(repos.repos['cms-api'].commitSubjects, false);
   assert.deepEqual(JSON.parse(await readFile(path.join(home, '.naru/profile.json'), 'utf8')), p);
@@ -351,4 +357,32 @@ test('relay-pair ask: 회사 인증서가 있는데 이 프로세스에 NODE_EXT
     const c = await buildCtx(REPO, recorder().run, { io: scriptedIO([]) });
     await assert.rejects(steps().find((s) => s.id === 'relay-pair')!.ask!(c as never), NeedCaRestart);
   } finally { if (before !== undefined) process.env.NODE_EXTRA_CA_CERTS = before; }
+});
+
+test('cjk-fonts: 이미지에 한글 글꼴이 없으면 .env 에 INSTALL_CJK_FONTS=true → build.sh → 그룹 재시작 (11/28)', async () => {
+  const home = await tempHome({ name: 'colleague-mac', provider: 'gemini', slackMode: 'shared', agentGroupId: 'ag-9-abcdef' });
+  const nc = path.join(home, 'nanoclaw');
+  await mkdir(path.join(nc, 'bin'), { recursive: true });
+  await writeFile(path.join(nc, 'bin/ncl'), '');
+  await writeFile(path.join(nc, '.env'), 'ONECLI_URL=http://x\nINSTALL_CJK_FONTS=false\n');
+  let built = false;
+  const { calls, run } = recorder((cmd, args) => {
+    const a = args.join(' ');
+    if (cmd === 'docker' && a.startsWith('image ls')) return { code: 0, stdout: 'nanoclaw-agent-ab12:latest|img1\nnanoclaw-agent-ab12:naru-snap-x|img0\n' };
+    if (cmd === 'docker' && a.startsWith('run --rm')) return { code: 0, stdout: built ? 'Noto Sans CJK KR,Noto Sans CJK KR Regular\n' : '' };
+    if (cmd === 'bash' && a.endsWith('container/build.sh')) { built = true; return { code: 0 }; }
+    return { code: 0 };
+  });
+  const { steps, buildCtx } = await import('./naru/setup.ts');
+  const c = await buildCtx(REPO, run);
+  const step = steps().find((s) => s.id === 'cjk-fonts')!;
+  assert.equal((await step.check(c)).done, false);
+  assert.ok(calls.some((x) => x === 'docker run --rm --network none --entrypoint fc-list nanoclaw-agent-ab12:latest :lang=ko family'));
+  const out = await step.apply!(c);
+  assert.deepEqual(out, ['INSTALL_CJK_FONTS=true', '에이전트 이미지 다시 빌드 (한글 글꼴)', '나루 그룹 재시작']);
+  assert.equal(await readFile(path.join(nc, '.env'), 'utf8'), 'ONECLI_URL=http://x\nINSTALL_CJK_FONTS=true\n');
+  assert.ok(calls.includes('ncl groups restart --id ag-9-abcdef'));
+  const again = await step.check(c);
+  assert.equal(again.done, true);
+  assert.match(again.detail ?? '', /^Noto Sans CJK KR/);
 });

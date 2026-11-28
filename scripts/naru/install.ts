@@ -32,13 +32,13 @@ export function defaultPcName(hostname: string): string {
   return KEYS.name.re.test(s) ? s : 'my-mac';
 }
 
-/** 레포 폴더 이름 → naru-exec 레포 이름 (소문자·숫자·._-) */
+/** 레포 폴더(root 기준, 'ncms/ncms-admin-api' 처럼 한 단계 아래일 수 있음) → naru-exec 레포 이름 (소문자·숫자·._-, 마지막 폴더 이름) */
 export function repoNameOf(dir: string): string {
-  return dir.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 64) || 'repo';
+  return (dir.split('/').filter(Boolean).pop() ?? dir).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 64) || 'repo';
 }
 
 /** 로컬 브랜치 중 나루가 ff 해도 되는 것만 (feature 브랜치는 사람이 — 11/14 sync_repos 기본 규칙) */
-export const SYNC_BRANCHES = ['main', 'master', 'develop', 'dev', 'stg', 'staging'];
+export const SYNC_BRANCHES = ['main', 'master', 'develop', 'dev', 'stage', 'stg', 'staging'];
 export function updateLocalOf(localBranches: string[]): string[] {
   return SYNC_BRANCHES.filter((b) => localBranches.includes(b));
 }
@@ -80,18 +80,35 @@ export function looksInstalled(x: { n8nContainer: boolean; execAgent: boolean; n
 
 // ---------- 질문 ----------
 
+/** 건너뛸 폴더 (레포를 찾을 때 들어가지 않음) */
+const SKIP_DIRS = new Set(['node_modules', 'build', 'dist', 'target', 'out', 'vendor', 'Library']);
+
+/**
+ * root 바로 아래 레포 + 레포가 아닌 폴더는 한 단계 더 (예: ~/IdeaProjects/ncms/ncms-admin-api, 11/28 회사 맥).
+ * 고를 수 있는 것: origin 이 있고, 로컬 브랜치 중 SYNC_BRANCHES 가 하나라도 있는 레포
+ */
 async function scanRepos(run: Runner, root: string): Promise<RepoPick[]> {
   const abs = expandHome(root);
   const out: RepoPick[] = [];
-  for (const d of (await readdir(abs)).sort()) {
-    if (d.startsWith('.')) continue;
-    const p = path.join(abs, d);
-    try { if (!(await stat(p)).isDirectory() || !existsSync(path.join(p, '.git'))) continue; } catch { continue; }
-    if ((await run('git', ['-C', p, 'remote', 'get-url', 'origin'])).code !== 0) continue; // 동기화는 origin 에서 fetch
+  const isDir = async (p: string) => { try { return (await stat(p)).isDirectory(); } catch { return false; } };
+  const consider = async (rel: string) => {
+    const p = path.join(abs, rel);
+    if ((await run('git', ['-C', p, 'remote', 'get-url', 'origin'])).code !== 0) return; // 동기화는 origin 에서 fetch
     const r = await run('git', ['-C', p, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/']);
     const branches = updateLocalOf(r.stdout.split('\n').map((x) => x.trim()).filter(Boolean));
-    if (branches.length) out.push({ dir: d, branches });
+    if (branches.length) out.push({ dir: rel, branches });
+  };
+  for (const d of (await readdir(abs)).sort()) {
     if (out.length >= 50) break;
+    if (d.startsWith('.') || SKIP_DIRS.has(d) || !(await isDir(path.join(abs, d)))) continue;
+    if (existsSync(path.join(abs, d, '.git'))) { await consider(d); continue; }
+    let inner: string[] = [];
+    try { inner = (await readdir(path.join(abs, d))).sort(); } catch { continue; }
+    for (const e of inner.slice(0, 200)) {
+      if (out.length >= 50) break;
+      if (e.startsWith('.') || SKIP_DIRS.has(e)) continue;
+      if (existsSync(path.join(abs, d, e, '.git'))) await consider(`${d}/${e}`);
+    }
   }
   return out;
 }
@@ -105,7 +122,7 @@ async function askRepos(io: IO, run: Runner, profile: Profile): Promise<void> {
   for (let tries = 0; tries < 3; tries++) {
     const root = await askValue(io, '  레포들이 들어 있는 폴더', { def: existsSync(expandHome('~/IdeaProjects')) ? '~/IdeaProjects' : '~/work', check: (v) => (existsSync(expandHome(v)) ? undefined : '폴더가 없음') });
     const found = await scanRepos(run, root);
-    if (!found.length) { io.print(`  ⚠️ ${root} 바로 아래에 origin 이 있고 main·master·develop·dev·stg 중 로컬 브랜치가 있는 git 레포가 없습니다. 다른 폴더를 적어 주세요`); continue; }
+    if (!found.length) { io.print(`  ⚠️ ${root} 아래(한 단계 안쪽 폴더까지)에 origin 이 있고 main·master·develop·dev·stage·stg 중 로컬 브랜치가 있는 git 레포가 없습니다. 다른 폴더를 적어 주세요`); continue; }
     io.print(`  찾은 레포 ${found.length}개:`);
     found.forEach((f, i) => io.print(`    ${i + 1}) ${f.dir}   (${f.branches.join(', ')})`));
     let picks: number[] = [];

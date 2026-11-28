@@ -273,9 +273,18 @@ node scripts/naru.ts install
 
 | 항목 | 결과 | 메모 |
 |---|---|---|
-| install 코드 | 완료 (11/27) | `naru.ts install`, setup 27단계(공용 봇 3·seed 추가, mcp 자동), n8n-api·onecli·prompt, uninstall `--keep-profile`, bootstrap-mac.sh, 시험 scripts 242개 |
+| install 코드 | 완료 (11/27, 11/28 보강) | `naru.ts install`, setup 28단계(11/28 cjk-fonts)(공용 봇 3·seed 추가, mcp 자동), n8n-api·onecli·prompt, uninstall `--keep-profile`, bootstrap-mac.sh, 시험 scripts 242개 |
 | 준비 1~5 | |  |
 | 회사 맥 리허설 | ✅ 설치·대화·일정 (11/28) | 걸린 시간: **약 20분** (회사 Wi-Fi, Gemini). 첫 DM 실패 2건(남은 OneCLI 볼트) → 키 다시 넣기·MCP 비밀값 다시 만들기·그룹 재시작 뒤 인사·오늘 일정 정상. 남은 확인: 회의 분석·아침 루틴·내 브리핑·충돌 카드 |
+
+#### 리허설 뒤 고친 것 (11/28 밤, 담당자 의견 4가지)
+
+| 의견 | 고친 것 |
+|---|---|
+| 공용 봇의 `연결` 대답에 `node scripts/naru.ts relay pair …` 안내는 이제 필요 없음 | 중계 문구: "나루 설치 화면의 "연결 코드" 질문에 이 코드를 붙여 넣어 주세요" (relay/src/router.ts — **VM 다시 배포 필요**, relay.md "다시 배포") |
+| 레포 고르기에 stage 브랜치 레포가 안 보임, `ncms/ncms-admin-api`처럼 폴더 안 레포가 안 보임 | 동기화 브랜치에 `stage` 추가, 고른 폴더 **한 단계 안쪽**까지 찾음(node_modules·build 등 건너뜀), 레포 이름은 마지막 폴더 이름 |
+| 회의 분석 차트 한글 | 마법사 전에 나노클로 .env 에 `INSTALL_CJK_FONTS=true` (마법사 이미지 빌드에 글꼴 포함) + 새 자동 단계 `cjk-fonts`(이미지로 `fc-list :lang=ko` 확인 → 없으면 .env → `container/build.sh` → 그룹 재시작) → setup 28단계 |
+| 오래 걸리는 단계에 로딩 표시 | 자동 단계 실행·나노클로 받기·자격 증명 넣기·나노클로 재시작·`안녕` 기다리기·시연 레포 받기에 한 줄 진행 표시(⠋ … (12초)), 터미널일 때만 |
 
 #### 리허설에서 만난 것 (11/28, 회사 맥)
 

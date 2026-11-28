@@ -26,7 +26,7 @@ import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
 import { applyCa, caGaps, caState, defaultPemPath, exportKeychainPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
-import { type IO, askValue, pause } from './prompt.ts';
+import { type IO, askValue, pause, withSpinner } from './prompt.ts';
 import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
 import { MCP_URL, connectMcp, groupHasMcp } from './onecli.ts';
 import { PATCH_MARKER, RELAY_INSTANCE, type NclWiringRow, findRelayMg, isPairCode, normalizeRelayUrl, notifyRouteFile, notifyRouteFor, pcNameFrom, relayEnvText, requestPair } from './relay.ts';
@@ -201,6 +201,26 @@ async function envSecret(file: string, key: string): Promise<string | undefined>
   let v: string | undefined;
   for (const line of all) { const m = line.match(new RegExp(`^\\s*${key}\\s*=(.*)$`)); if (m) v = m[1]!.trim().replace(/^['"]|['"]$/g, ''); } // 같은 키가 여럿이면 뒤의 것 (나노클로 .env 규칙)
   return v || undefined;
+}
+
+/** 나노클로 .env 에 INSTALL_CJK_FONTS=true (컨테이너 빌드가 읽는 값, 비밀 아님). 바꿨으면 true */
+async function ensureCjkEnv(c: Ctx): Promise<boolean> {
+  const f = path.join(c.nanoclawDir, '.env');
+  const text = existsSync(f) ? await readFile(f, 'utf8') : '';
+  if (envValue(text, 'INSTALL_CJK_FONTS') === 'true') return false;
+  const r = setEnvLines(text, { INSTALL_CJK_FONTS: 'true' });
+  await writeFile(f, r.text.endsWith('\n') ? r.text : `${r.text}\n`, { mode: 0o600 });
+  return true;
+}
+
+/** 에이전트 이미지(latest)에 한글 글꼴이 있는지 — 이미지로 잠깐 컨테이너를 띄워 fc-list */
+async function agentImageFonts(c: Ctx): Promise<{ image?: string; font?: string }> {
+  const { agentImages } = await import('./snapshot.ts');
+  const ls = await c.run('docker', ['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}|{{.ID}}']);
+  const img = agentImages(ls.stdout).find((x) => x.tag === 'latest');
+  if (!img) return {};
+  const r = await c.run('docker', ['run', '--rm', '--network', 'none', '--entrypoint', 'fc-list', img.ref, ':lang=ko', 'family'], { timeoutMs: 60_000 });
+  return { image: img.ref, font: r.code === 0 ? r.stdout.split('\n').map((x) => x.trim()).find(Boolean) : undefined };
 }
 
 async function restartNanoclaw(c: Ctx): Promise<string> {
@@ -467,8 +487,7 @@ export function steps(): Step[] {
         const out: string[] = [];
         const ref = c.install.nanoclaw.sharedRef;
         if (!existsSync(path.join(c.nanoclawDir, '.git'))) {
-          c.io.print(`  나노클로 받는 중 (${c.install.nanoclaw.repo}, ${ref}) …`);
-          const cl = await c.run('git', ['clone', '--quiet', c.install.nanoclaw.repo, c.nanoclawDir], { timeoutMs: 900_000 });
+          const cl = await withSpinner(`나노클로 받는 중 (${ref})`, () => c.run('git', ['clone', '--quiet', c.install.nanoclaw.repo, c.nanoclawDir], { timeoutMs: 900_000 }));
           if (cl.code !== 0) throw new UsageError(`나노클로 clone 실패: ${(cl.stderr || cl.stdout).trim().split('\n').pop()} — GitHub 초대를 수락했는지, gh auth status · gh auth setup-git 확인`);
           const co = await c.run('git', ['-C', c.nanoclawDir, 'checkout', '--quiet', '-b', 'naru', ref]);
           if (co.code !== 0) throw new UsageError(`나노클로 ${ref} checkout 실패: ${(co.stderr || co.stdout).trim().split('\n').pop()} (태그가 아직 안 올라왔으면 docs/setup.md "동료 설치" 준비 1)`);
@@ -487,6 +506,8 @@ export function steps(): Step[] {
           out.push(`회사 HTTPS 검사 → 회사 인증서 ~/.naru/corp-ca.pem (${n}개)`);
         }
         if (c.profile.caCert) env.NODE_EXTRA_CA_CERTS = expandHome(c.profile.caCert, c.home);
+        // 회의 분석 차트가 한글이라 에이전트 이미지에 CJK 글꼴을 넣는다 — 마법사의 이미지 빌드가 .env 의 이 값을 읽음 (11/28 리허설)
+        await ensureCjkEnv(c);
         const name = await askValue(c.io, '  나루가 나를 부를 이름 (예: 홍길동)', { def: os.userInfo().username, check: (v) => (v.length >= 1 && v.length <= 40 ? undefined : '1~40자') });
         env.NANOCLAW_DISPLAY_NAME = name;
         for (const g of [
@@ -545,6 +566,32 @@ export function steps(): Step[] {
         }
         out.push(...await applyCa(c.run, c.repoRoot, expandHome(pemSetting, c.home), c.home));
         if (await waitN8nHealthy(120)) out.push('n8n 응답 확인');
+        return out;
+      },
+    },
+    {
+      id: 'cjk-fonts', title: '나루 컨테이너 한글 글꼴 (회의 분석 차트)', kind: 'auto',
+      async check(c) {
+        if (!existsSync(c.ncl)) return no('나노클로가 먼저');
+        const f = await agentImageFonts(c);
+        if (!f.image) return no('에이전트 이미지(nanoclaw-agent…:latest)를 못 찾음');
+        return f.font ? ok(`${f.font.split(',')[0]} (${f.image})`) : no(`${f.image} 에 한글 글꼴 없음 → 차트 글자가 네모로 나옴`);
+      },
+      plan: (c) => [
+        `${path.join(c.nanoclawDir, '.env')} 에 INSTALL_CJK_FONTS=true (비밀 아님)`,
+        `cd ${c.nanoclawDir} && ./container/build.sh   (이미지 다시 빌드 5~10분, 약 200MB 늘어남)`,
+        ...(c.profile.agentGroupId ? ['나루 그룹 재시작 (새 이미지로)'] : []),
+      ],
+      async apply(c) {
+        const out: string[] = [];
+        if (await ensureCjkEnv(c)) out.push('INSTALL_CJK_FONTS=true');
+        const b = await c.run('bash', [path.join(c.nanoclawDir, 'container/build.sh')], { cwd: c.nanoclawDir, timeoutMs: 1_800_000 });
+        if (b.code !== 0) throw new UsageError(`컨테이너 빌드 실패: ${(b.stderr || b.stdout).trim().split('\n').filter(Boolean).pop()?.slice(0, 200) ?? ''}`);
+        out.push('에이전트 이미지 다시 빌드 (한글 글꼴)');
+        if (c.profile.agentGroupId) {
+          await c.run(c.ncl, ['groups', 'restart', '--id', c.profile.agentGroupId], { timeoutMs: 60_000 });
+          out.push('나루 그룹 재시작');
+        }
         return out;
       },
     },
@@ -658,9 +705,9 @@ export function steps(): Step[] {
         await saveProfile(c.profile);
         const out = [`연결됨: 내 Slack ID ${r.userId}, 공용 봇 DM ${r.dmChannelId} (토큰은 ${envFile} 에만, 출력 안 함)`];
         // n8n 이 공용 봇으로 알림(10분 전·오류)을 보낼 때 쓰는 자격 증명 — 다시 연결하면 토큰이 바뀌므로 같은 id 로 덮어쓴다
-        await importCredentials(c.run, [bearer('naru-relay-bot', r.botToken)], c.pipe);
+        await withSpinner('n8n 에 공용 봇 토큰 넣는 중', () => importCredentials(c.run, [bearer('naru-relay-bot', r.botToken)], c.pipe));
         out.push(`n8n 자격 증명 ${RELAY_CREDENTIAL.name}`);
-        out.push(await restartNanoclaw(c));
+        out.push(await withSpinner('나노클로 다시 시작하는 중', () => restartNanoclaw(c)));
         return out;
       },
     },
@@ -710,10 +757,14 @@ export function steps(): Step[] {
         if (!mg) {
           c.io.print(`  회사 Slack "${c.install.sharedBotName}" DM에 \`안녕\` 이라고 보내 주세요. 아직 대답이 없는 게 정상이에요 (기다리는 중, 3분까지)`);
           c.io.print('  "New direct message" 같은 등록 카드가 와도 누르지 마세요 (여기서 strict·known 으로 직접 연결합니다)');
-          for (let i = 0; i < 36 && !mg; i++) {
-            if (c.run === defaultRun) await new Promise((r) => setTimeout(r, 5000));
-            mg = findRelayMg(await nclRows<NclMg>(c, ['messaging-groups', 'list']), c.profile.relayDmPlatformId);
-          }
+          mg = await withSpinner('`안녕` 을 기다리는 중', async () => {
+            let found: NclMg | undefined;
+            for (let i = 0; i < 36 && !found; i++) {
+              if (c.run === defaultRun) await new Promise((r) => setTimeout(r, 5000));
+              found = findRelayMg(await nclRows<NclMg>(c, ['messaging-groups', 'list']), c.profile.relayDmPlatformId);
+            }
+            return found;
+          });
           if (!mg) throw new UsageError('3분 동안 공용 봇 DM 대화방이 생기지 않았습니다 — 나노클로 로그(~/nanoclaw/logs/nanoclaw.log)에서 slack-relay 연결을 확인하고 다시 install');
           out.push(`공용 봇 DM 대화방 ${mg.platform_id}`);
         }
@@ -848,8 +899,7 @@ export function steps(): Step[] {
       ],
       async ask(c) {
         if (!c.profile.reposConfig) {
-          c.io.print('  시연 레포(개인 GitHub 비공개 3개)를 받습니다 …');
-          const r = await c.run('bash', [path.join(c.repoRoot, 'scripts/demo-repos-setup.sh'), 'k7125'], { cwd: c.repoRoot, timeoutMs: 600_000 });
+          const r = await withSpinner('시연 레포(개인 GitHub 비공개 3개) 받는 중', () => c.run('bash', [path.join(c.repoRoot, 'scripts/demo-repos-setup.sh'), 'k7125'], { cwd: c.repoRoot, timeoutMs: 600_000 }));
           if (r.code !== 0) throw new UsageError(`시연 레포 받기 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()} — 시연 레포 접근 권한이 없으면 install 을 다시 해서 "내 업무 레포"를 고르세요`);
           return ['시연 레포 3개'];
         }
@@ -923,7 +973,7 @@ export function steps(): Step[] {
           const bot = await envSecret(ncEnv, 'SLACK_BOT_TOKEN');
           if (bot) list.push(slackBot(bot));
         }
-        await importCredentials(c.run, list, c.pipe);
+        await withSpinner('n8n 자격 증명 넣는 중', () => importCredentials(c.run, list, c.pipe));
         out.push(`자동으로 넣음: ${list.map((x) => x.name).join(', ')} (값은 .env 에서 바로, 출력 안 함)`);
 
         if (!c.state['google-imported']) {
@@ -1176,7 +1226,7 @@ export async function runSetup(repoRoot: string, opts: SetupOptions, run: Runner
     const go = opts.yes || (opts.confirm ? await opts.confirm('  진행할까요? (yes 입력) ') : await ask('  진행할까요? (yes 입력) '));
     if (!go) { out('  그만둠'); return { lines, stoppedAt: s.id, allDone: false }; }
     let done: string[];
-    try { done = await s.apply!(c); } catch (e) {
+    try { done = await withSpinner(`${s.title} …`, () => s.apply!(c)); } catch (e) {
       out(`  ❌ ${(e as Error).message}`);
       return { lines, stoppedAt: s.id, allDone: false };
     }

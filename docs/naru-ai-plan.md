@@ -221,7 +221,7 @@
 |---|---|---|---|
 | 11/27 (금) | 분석(1시간이 든 곳) → 코드: `naru.ts install`(질문 한 번·yes 한 번·사람 단계도 터미널에서), 공용 봇만 모드(relay-pair·owner·dm 단계), n8n 소유자·데이터 테이블·자격 증명 자동, MCP 자동, seed 자동, uninstall `--keep-profile`, `bootstrap-mac.sh`, 문서(install-colleague.md, setup.md), 시험 19개(scripts 242개) | Claude Code | ✅ |
 | 11/27~ | 준비 1~5 (집 맥 나노클로 태그 `naru-shared-v1` push, GitHub 초대, GCP 테스트 사용자, 동료용 키, 중계 corp 확인) | 직접 |  |
-| 11/27~ | 회사 맥 리허설: `uninstall --yes --all --keep-profile` → `install` (시간 재기, 막힌 곳 고치기) | 직접 + Claude Code | 🔶 11/28 설치 약 20분 ✅, 남은 OneCLI 볼트 때문에 첫 DM 실패 2건 → 고침(`e05f104`)·인사·오늘 일정 정상. 회의 분석·아침 루틴·내 브리핑·충돌 카드 확인 남음 |
+| 11/27~ | 회사 맥 리허설: `uninstall --yes --all --keep-profile` → `install` (시간 재기, 막힌 곳 고치기) | 직접 + Claude Code | 🔶 11/28 설치 약 20분 ✅, 남은 OneCLI 볼트 때문에 첫 DM 실패 2건 → 고침(`e05f104`)·인사·오늘 일정 정상. 회의 분석 약 5분·아침 루틴 약 3분(Gemini, Claude는 1분 남짓 — 동기화는 8초) → 동료 모델은 정하는 중. 의견 4가지(연결 문구·stage·폴더 안 레포·한글 글꼴·로딩 표시) 반영 |
 | 12/1~ | 동료 설치·피드백 받기 | 동료 + 직접 |  |
 
 ---

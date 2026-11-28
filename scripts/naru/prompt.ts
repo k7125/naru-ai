@@ -80,3 +80,27 @@ export async function yesNo(io: IO, q: string, def = true): Promise<boolean> {
 export async function pause(io: IO, q = '끝나면 Enter'): Promise<void> {
   await io.ask(`  ${q} `);
 }
+
+/**
+ * 오래 걸리는 일 동안 한 줄짜리 진행 표시 (⠋ 나노클로 받는 중 (12초)). 터미널이 아니면(시험·로그 파일) 아무것도 안 그림.
+ * 끝나면 그 줄을 지운다 — 결과 줄은 부르는 쪽이 찍는다
+ */
+export function startSpinner(label: string): () => void {
+  if (!process.stdout.isTTY || process.env.NARU_NO_SPINNER) return () => {};
+  const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+  const t0 = Date.now();
+  let i = 0;
+  const draw = () => {
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    const time = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`;
+    process.stdout.write(`\r  ${frames[i++ % frames.length]} ${label} (${time})\x1b[K`);
+  };
+  draw();
+  const h = setInterval(draw, 120);
+  return () => { clearInterval(h); process.stdout.write('\r\x1b[K'); };
+}
+
+export async function withSpinner<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  const stop = startSpinner(label);
+  try { return await fn(); } finally { stop(); }
+}
