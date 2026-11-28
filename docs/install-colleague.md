@@ -121,6 +121,7 @@ cd ~/naru-ai && node scripts/naru.ts install
 |---|---|
 | "Sorry, something went wrong…" | `cd ~/naru-ai && node scripts/naru.ts doctor --mcp` 결과를 담당자께 |
 | 일정을 물었는데 나루가 `127.0.0.1:10254/…connect=google-calendar` 같은 **연결 링크**를 줌 | 링크는 **누르지 마세요** (나루는 n8n을 거쳐 "나루 데모" 캘린더만 봐야 해요). 담당자께 알려 주세요 |
+| 일정·인사 모두 "Sorry, something went wrong…"이고 담당자이 컨테이너 로그에서 `402` `prepayment credits are depleted`를 봄 | AI 키 선불 크레딧이 떨어진 것. 담당자이 AI Studio에서 충전하거나 Claude로 바꿈(`node scripts/naru.ts model use claude`) |
 | 대답이 한참 없음 | 아래 한 줄로 나루를 다시 시작한 뒤 다시 물어보기 |
 
 ```bash

@@ -263,6 +263,7 @@ docker logs --since 10m onecli 2>&1 | grep -oE 'models/[A-Za-z0-9.-]+:[A-Za-z]+\
 
 - 401·403: 키·API 제한·결제 연결
 - 404: 모델 id. 고르지 않은 모델(예: 2.5-pro)이 보이면 `OPENCODE_SMALL_MODEL`이 남은 것 (4단계)
+- 402 `prepayment credits are depleted`: AI Studio **선불 크레딧이 바닥남** (11/28 회사 맥 리허설 뒤 개인 Tier 1 키). 나루는 "Sorry, something went wrong…"만 보낸다. https://ai.studio/projects 결제에서 충전하거나 `model use claude`. 자동 충전·남은 금액 알림을 켜 두면 시연 중에 끊기지 않는다
 - 429: 할당량. AI Studio에서 프로젝트 등급(무료/유료)과 한도를 본다
 - 503: 구글 쪽 과부하. 10~20분 뒤 다시, 계속되면 그룹에만 다른 정식 모델을 지정해 본다 (`--model "google/<id>"`, 보조 모델도 같이). 그래도 안 되면 그날은 멈춘다
 
