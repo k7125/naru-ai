@@ -1,0 +1,154 @@
+diff --git a/container/agent-runner/src/naru-failure-notice.test.ts b/container/agent-runner/src/naru-failure-notice.test.ts
+new file mode 100644
+index 00000000..6efc5fd9
+--- /dev/null
++++ b/container/agent-runner/src/naru-failure-notice.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, test } from 'bun:test';
++
++import { naruFailureCause, naruFailureNotice } from './naru-failure-notice.js';
++
++describe('naruFailureNotice', () => {
++  test('Gemini 선불 크레딧 소진(402) → 크레딧 부족, 원문은 안 나감', () => {
++    const diag =
++      'OpenCode prompt failed: {"name":"APIError","data":{"message":"Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects","statusCode":402}}';
++    expect(naruFailureCause(diag)).toBe('credit');
++    const n = naruFailureNotice(diag);
++    expect(n).toContain('Gemini 사용 크레딧이 떨어져서');
++    expect(n).not.toContain('ai.studio');
++    expect(n).not.toContain('prepayment');
++  });
++
++  test('Anthropic 크레딧 부족(403 billing) → 크레딧, 키 오류 아님', () => {
++    const d = 'Your credit balance is too low to access the Anthropic API. 403 billing_error';
++    expect(naruFailureCause(d)).toBe('credit');
++    expect(naruFailureNotice(d)).toContain('Claude 사용 크레딧');
++  });
++
++  test('원인별 분류', () => {
++    expect(naruFailureCause('API key not valid. Please pass a valid API key. API_KEY_INVALID 400')).toBe('auth');
++    expect(naruFailureCause('401 {"type":"authentication_error","message":"invalid x-api-key"}')).toBe('auth');
++    expect(naruFailureCause('429 RESOURCE_EXHAUSTED')).toBe('rate');
++    expect(naruFailureCause('503 UNAVAILABLE: The model is overloaded')).toBe('overload');
++    expect(naruFailureCause('529 overloaded_error')).toBe('overload');
++    expect(naruFailureCause('404 models/gemini-2.5-pro is not found')).toBe('model');
++    expect(naruFailureCause('502 Bad Gateway from OneCLI gateway')).toBe('network');
++    expect(naruFailureCause('fetch failed: ECONNREFUSED')).toBe('network');
++    expect(naruFailureCause('something odd')).toBe('unknown');
++    expect(naruFailureCause(undefined)).toBe('unknown');
++  });
++
++  test('모르는 오류도 한국어 일반 문구', () => {
++    const n = naruFailureNotice('weird internal thing');
++    expect(n).toContain('문제가 생겨 대답하지 못했어요');
++    expect(n).not.toContain('weird');
++  });
++});
+diff --git a/container/agent-runner/src/naru-failure-notice.ts b/container/agent-runner/src/naru-failure-notice.ts
+new file mode 100644
+index 00000000..85845103
+--- /dev/null
++++ b/container/agent-runner/src/naru-failure-notice.ts
+@@ -0,0 +1,53 @@
++/**
++ * 나루: 모델 호출이 실패했을 때 채널로 보내는 안내를 한국어 고정 문구로 바꾼다.
++ *
++ * 진단 문자열(제공자 오류 본문)은 원인을 고르는 데만 쓰고 채널에는 내보내지
++ * 않는다 — 고른 원인의 고정 문구만 간다. 원인을 모르면 일반 문구.
++ * 원본: naru-ai scripts/naru/nanoclaw-patches/korean-failure-notice.patch
++ */
++
++export type NaruFailureCause = 'credit' | 'auth' | 'rate' | 'overload' | 'network' | 'model' | 'unknown';
++
++const RULES: Array<[NaruFailureCause, RegExp]> = [
++  // 결제·크레딧이 먼저: Anthropic 은 403 billing_error, Gemini 는 402 로 온다
++  ['credit', /\b402\b|prepayment credits|credits? (?:are |is )?depleted|credit balance is too low|billing|insufficient_quota|payment required|credits_required/i],
++  ['auth', /api key not valid|api_key_invalid|invalid x-api-key|invalid api key|incorrect api key|authentication_error|unauthenticated|permission_denied|\b401\b|\b403\b/i],
++  ['rate', /\b429\b|rate.?limit|resource_exhausted|quota/i],
++  ['overload', /\b503\b|\b529\b|overloaded|unavailable|high demand/i],
++  ['model', /\b404\b|not_found|model[^"]{0,40}not found|unknown model/i],
++  ['network', /onecli|gateway|econnrefused|econnreset|enotfound|etimedout|fetch failed|socket hang up|\b502\b|\b504\b|certificate|self.signed/i],
++];
++
++export function naruFailureCause(diagnostic: string | undefined): NaruFailureCause {
++  const d = diagnostic ?? '';
++  for (const [cause, re] of RULES) if (re.test(d)) return cause;
++  return 'unknown';
++}
++
++/** 어느 AI 인지 — 문구에 "Gemini"/"Claude" 를 붙일 때만 쓴다 */
++function providerLabel(d: string): string {
++  if (/ai\.studio|generativelanguage|gemini|google/i.test(d)) return 'Gemini';
++  if (/anthropic|claude/i.test(d)) return 'Claude';
++  return 'AI';
++}
++
++export function naruFailureNotice(diagnostic: string | undefined): string {
++  const d = diagnostic ?? '';
++  const ai = providerLabel(d);
++  switch (naruFailureCause(d)) {
++    case 'credit':
++      return `⚠️ ${ai} 사용 크레딧이 떨어져서 대답하지 못했어요.\n충전하거나 다른 모델로 바꾸면 다시 대답할 수 있어요. (원인: 크레딧 부족)`;
++    case 'auth':
++      return `⚠️ ${ai} 키가 맞지 않아 대답하지 못했어요.\n나루를 설치한 PC에서 키를 다시 넣어야 해요. (원인: 키 오류)`;
++    case 'rate':
++      return `⚠️ ${ai} 사용 한도에 걸려 대답하지 못했어요.\n몇 분 뒤 다시 물어봐 주세요. (원인: 사용 한도)`;
++    case 'overload':
++      return `⚠️ ${ai} 서비스가 붐벼서 대답하지 못했어요.\n잠시 뒤 다시 물어봐 주세요. (원인: 서비스 과부하)`;
++    case 'model':
++      return `⚠️ 설정된 ${ai} 모델을 찾지 못해 대답하지 못했어요.\n나루를 설치한 PC에서 모델 설정을 확인해야 해요. (원인: 모델 없음)`;
++    case 'network':
++      return `⚠️ ${ai} 서비스에 연결하지 못해 대답하지 못했어요.\n회사 유선망이면 Wi-Fi로 바꾼 뒤 다시 물어봐 주세요. (원인: 연결 실패)`;
++    default:
++      return '⚠️ 문제가 생겨 대답하지 못했어요.\n잠시 뒤 다시 물어봐 주세요. 계속되면 나루를 설치한 PC에서 doctor 와 로그를 확인해 주세요.';
++  }
++}
+diff --git a/container/agent-runner/src/poll-loop.ts b/container/agent-runner/src/poll-loop.ts
+index e4d79829..ec5c558f 100644
+--- a/container/agent-runner/src/poll-loop.ts
++++ b/container/agent-runner/src/poll-loop.ts
+@@ -30,6 +30,7 @@ import {
+   stripInternalTags,
+   type RoutingContext,
+ } from './formatter.js';
++import { naruFailureNotice } from './naru-failure-notice.js';
+ import { stripHarnessTagArtifacts } from './harness-tag-strip.js';
+ import { isUploadTraceCommand, uploadTrace } from './upload-trace.js';
+ import type { AgentProvider, AgentQuery, ProviderEvent, ProviderExchange } from './providers/types.js';
+@@ -643,7 +644,8 @@ export async function processQuery(
+             // A failed turn needs a visible notice even after a partial reply.
+             // Only the provider's dedicated error field is channel content;
+             // unwrapped model output and raw diagnostics remain private.
+-            const notice = event.error ?? GENERIC_FAILURE_NOTICE;
++            const notice = naruFailureNotice(event.error ?? lastErrorDiagnostic);
++            lastErrorDiagnostic = undefined;
+             if (sendsFailureNotice(routing)) await deliverErrorResult(routing, notice);
+             // Keep the reason in the runner log, since the skipped notice may
+             // be the only place it would have been recorded.
+@@ -747,7 +749,7 @@ export async function processQuery(
+           continue;
+         noticed.push(target);
+         try {
+-          await deliverErrorResult(target, GENERIC_FAILURE_NOTICE);
++          await deliverErrorResult(target, naruFailureNotice(errMsg));
+         } catch (noticeError) {
+           log(
+             `Failed to deliver query error notice: ${noticeError instanceof Error ? noticeError.message : String(noticeError)}`,
+@@ -778,6 +780,9 @@ function notifyExchangeComplete(
+   }
+ }
+ 
++/** 나루: 마지막 제공자 오류 — 실패 안내의 원인 고르기에만 쓰고 채널에는 안 보낸다 */
++let lastErrorDiagnostic: string | undefined;
++
+ function handleEvent(event: ProviderEvent, _routing: RoutingContext): void {
+   switch (event.type) {
+     case 'init':
+@@ -787,6 +792,7 @@ function handleEvent(event: ProviderEvent, _routing: RoutingContext): void {
+       log(`Result: ${event.text ? event.text.slice(0, 200) : '(empty)'}`);
+       break;
+     case 'error':
++      if (event.message !== 'API retry') lastErrorDiagnostic = event.message;
+       log(
+         `Error: ${event.message} (retryable: ${event.retryable}${event.classification ? `, ${event.classification}` : ''})`,
+       );

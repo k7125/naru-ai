@@ -26,6 +26,7 @@ import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
 import { applyCa, caGaps, caState, defaultPemPath, exportKeychainPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
+import { applyNoticePatch } from './runner-patch.ts';
 import { type IO, askValue, pause, withSpinner } from './prompt.ts';
 import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
 import { MCP_URL, connectMcp, groupHasMcp } from './onecli.ts';
@@ -493,6 +494,10 @@ export function steps(): Step[] {
           if (co.code !== 0) throw new UsageError(`나노클로 ${ref} checkout 실패: ${(co.stderr || co.stdout).trim().split('\n').pop()} (태그가 아직 안 올라왔으면 docs/setup.md "동료 설치" 준비 1)`);
           out.push(`나노클로 ${ref} → ${c.nanoclawDir}`);
         }
+        // 모델 호출 실패를 DM에 한국어로 알리는 러너 패치 — 마법사 전에 커밋해 두면 마법사가 이 커밋을 기록한다 (11/29)
+        const np = await applyNoticePatch(c.run, c.nanoclawDir, c.repoRoot);
+        if (np === 'applied') out.push('실패 안내 한국어 패치 적용');
+        else if (np !== 'already') out.push(`⚠️ 실패 안내 한국어 패치 못 함 (${np.failed}) — 설치는 계속, 나중에 doctor 안내대로`);
         // 회사 HTTPS 검사 망이면 마법사 터미널에도 회사 인증서가 있어야 한다 (11/23: sandbox 단계 fetch failed)
         const env: Record<string, string> = { NANOCLAW_SKIP: WIZARD_SKIP_SHARED, NANOCLAW_AGENT_PROVIDER: expectedProvider(c.profile), NANOCLAW_NO_DIAGNOSTICS: '1' };
         const t = await probeNodeTls(c.run, c.profile.caCert ? expandHome(c.profile.caCert, c.home) : undefined);

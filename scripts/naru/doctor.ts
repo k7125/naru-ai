@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadBriefingConfig, taskSlug } from '../briefing.ts';
 import { expectedProvider, readProfileSync } from './profile.ts';
+import { judgeNoticePatch, readPollLoop } from './runner-patch.ts';
 import { summarize as summarizeBriefing, validateMyBriefing } from '../../naru/briefing/my-briefing-check.ts';
 import { DEFAULT_PORT, UsageError, describeProbe, nodeFromPlist, nodeVersionOk, parseLaunchctlPrint, paths as execPaths, probe } from './service.ts';
 
@@ -335,6 +336,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     const anc = await run('git', ['-C', nanoclawDir, 'merge-base', '--is-ancestor', pin, 'HEAD']);
     if (anc.code === 0) extraLocal = (await run('git', ['-C', nanoclawDir, 'log', '--format=%s', `${pin}..HEAD`])).stdout.split('\n').filter(Boolean);
   }
+  checks.push(judgeNoticePatch(await readPollLoop(nanoclawDir)));
   checks.push(judgeNanoclawVersion(desc.stdout, desc.code, versions.nanoclaw.tag, dirty.stdout.split('\n').filter(Boolean).length, extraLocal));
   try {
     const providers = await readFile(path.join(nanoclawDir, 'src/providers/index.ts'), 'utf8');

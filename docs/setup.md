@@ -295,6 +295,30 @@ node scripts/naru.ts install
 | "오늘 일정 알려줘"에 대답이 없다가, 나루가 OneCLI 앱 연결 링크(`127.0.0.1:10254/…connect=google-calendar`)를 줌 | 같은 이유: 남은 볼트의 `n8n-mcp` 비밀값(예전 설치의 N8N_MCP_TOKEN)이 지금 .env 와 달라 n8n MCP 가 거절 → 나루가 n8n 도구를 못 봄. install mcp 단계는 이름이 같으면 그대로 썼음 | 코드: mcp 단계가 같은 이름의 비밀값을 **지우고 새로 만듦**. uninstall 이 OneCLI 가 남았으면 지우는 명령을 안내. **OneCLI 앱 연결 링크는 누르지 않는다** (구글 캘린더 전체 권한을 나루에 직접 주게 됨 — n8n·"나루 데모"만 원칙) |
 | 동료 설치 | | 걸린 시간·막힌 곳: |
 
+#### 실패 안내 한국어 (11/29)
+
+11/29 새벽 회사 맥에서 DM이 다시 "Sorry, something went wrong…"만 옴 → 컨테이너 로그 `402 Your prepayment credits are depleted` (개인 Gemini Tier 1 선불 크레딧 소진). 영어 일반 문구만 와서 이유를 알 수 없었음 → 나노클로 에이전트 러너 패치 `scripts/naru/nanoclaw-patches/korean-failure-notice.patch`:
+
+- 제공자 오류 본문으로 원인만 고르고 **고정 한국어 문구**를 보냄 (원문·주소는 채널에 안 나감): 크레딧 부족(402, Anthropic billing) / 키 오류(401·403·API key not valid) / 사용 한도(429) / 과부하(503·529) / 모델 없음(404) / 연결 실패(OneCLI 게이트웨이·502·ECONNREFUSED — "회사 유선망이면 Wi-Fi로") / 그 밖은 일반 문구. 어느 AI인지(Gemini·Claude)는 오류 본문으로 붙임
+- `container/agent-runner/src/naru-failure-notice.ts`(+시험 4개) + `poll-loop.ts` 8줄. 러너 소스는 컨테이너에 읽기 전용으로 붙으므로 **이미지 재빌드 없이 그룹 재시작**으로 적용. upstream 시험 중 영어 문구를 그대로 비교하는 25개는 문구가 달라 실패(동작은 같음)
+- 동료 설치(`install`, 공용 봇만): 나노클로를 받은 직후·마법사 전에 자동 적용·`naru:` 커밋
+- doctor `실패 안내 한국어` 줄: 없으면 ⚠️와 적용 명령
+- 예약 작업(아침 브리핑)은 나노클로가 원래 실패 안내를 보내지 않는다(작업 기록에만) — 그대로
+
+이미 설치한 맥(집 맥·회사 맥)에 적용:
+
+```bash
+cd ~/nanoclaw
+git apply ~/naru-ai/scripts/naru/nanoclaw-patches/korean-failure-notice.patch
+git add -A container/agent-runner/src
+git commit -qm "naru: 모델 실패 안내를 한국어로 (korean-failure-notice)"
+pnpm exec tsx scripts/upgrade-state.ts set      # 다음 나노클로 재시작 때 tripwire 안 걸리게 (troubleshooting 21번)
+~/nanoclaw/bin/ncl groups restart --id $(node -e "console.log(require(require('os').homedir()+'/.naru/profile.json').agentGroupId)")
+cd ~/naru-ai && node scripts/naru.ts doctor | grep '실패 안내'   # ✅ 실패 안내 한국어
+```
+
+집 맥은 profile 이 없으므로 그룹 id 를 `~/nanoclaw/bin/ncl groups list` 에서 본다.
+
 ## S-3: 회사 맥북 설치 순서
 
 ### 명령은 어디서 치나
