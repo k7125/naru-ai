@@ -4,6 +4,7 @@
 
 ### 참고 문서
 
+- **자주 쓰는 터미널 명령·나루 DM 문구 한 장: [docs/commands.md](docs/commands.md)** (명령을 바꾸거나 새로 만들면 여기도 고친다)
 - 자세한 일정과 할 일: [docs/naru-ai-plan.md](docs/naru-ai-plan.md)
 - 결정 이유, 폐기된 선택지, 로드맵: [docs/naru-ai-decisions.md](docs/naru-ai-decisions.md)
 - 아침 브리핑 예약·수동 실행·식단표 복사: [docs/morning-briefing.md](docs/morning-briefing.md)
