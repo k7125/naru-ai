@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { classify, planUpdate, rollbackParts, update } from './naru/update.ts';
+process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 // 명령이 찍는 안내문이 node --test 의 자식 프로세스 통신(stdout)과 섞이면 가끔 'Unable to deserialize cloned data' 로 파일째 실패한다 → 시험 중에는 끈다
 console.log = () => {};

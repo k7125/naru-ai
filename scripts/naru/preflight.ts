@@ -91,6 +91,39 @@ export function judgeNode(version: string): Check {
     : { level: 'warn', label: 'Node', detail: `${version} — 동작은 하지만 집 맥(22)과 다름`, hint: 'nvm install 22 && nvm alias default 22 권장' };
 }
 
+// ---------- Linux·WSL2 전용 판정 (S-4) ----------
+
+/** PID 1 이 systemd 인지 — naru-exec·나노클로를 systemd 사용자 서비스로 띄우므로 필요 */
+export function judgeSystemdHost(pid1: string, userBusOk: boolean, osKind: 'linux' | 'wsl'): Check {
+  const label = 'systemd';
+  const fix = osKind === 'wsl' ? '/etc/wsl.conf 에 [boot] systemd=true → Windows PowerShell 에서 wsl --shutdown → 다시 열기 (scripts/bootstrap-wsl.sh 가 해 줌)' : 'systemd 를 쓰는 배포판에서 실행';
+  if (pid1.trim() !== 'systemd') return { level: 'fail', label, detail: `PID 1 이 ${pid1.trim() || '?'} (systemd 아님)`, hint: fix };
+  if (!userBusOk) return { level: 'fail', label, detail: 'systemctl --user 가 안 됨 (사용자 세션 없음)', hint: '로그인 셸에서 다시 (sudo su 로 바꾼 셸이 아님)' };
+  return { level: 'ok', label, detail: 'PID 1 systemd, systemctl --user 됨' };
+}
+
+/** WSL 네트워크 모드 — mirrored 면 Windows·WSL 의 127.0.0.1 이 같아 Docker Desktop 컨테이너가 naru-exec(127.0.0.1:8790)에 닿는다 */
+export function judgeWslNetworking(out: string, code: number): Check {
+  const label = 'WSL 네트워크';
+  const mode = out.trim().toLowerCase();
+  if (code !== 0 || !mode) return { level: 'warn', label, detail: '모드를 모름 (wslinfo 없음 — WSL 이 오래됨)', hint: 'PowerShell: wsl --update, 그리고 %UserProfile%\\.wslconfig 에 [wsl2] networkingMode=mirrored' };
+  if (mode === 'mirrored') return { level: 'ok', label, detail: 'mirrored' };
+  return { level: 'warn', label, detail: `${mode} — n8n(컨테이너)이 naru-exec(127.0.0.1)에 못 닿을 수 있음`, hint: '%UserProfile%\\.wslconfig 에 [wsl2] networkingMode=mirrored → wsl --shutdown (doctor 의 "n8n → naru-exec" 줄로 확인)' };
+}
+
+/** Docker 가 Docker Desktop 인지 (맥과 같은 host.docker.internal 동작을 기대하는 구성) */
+export function judgeDockerFlavor(osname: string, osKind: 'linux' | 'wsl'): Check {
+  const label = 'Docker 종류';
+  if (/Docker Desktop/i.test(osname)) return { level: 'ok', label, detail: `Docker Desktop (${osname})` };
+  return { level: 'warn', label, detail: `${osname || '?'} — Docker Desktop 아님 (시험 안 한 구성)`, hint: osKind === 'wsl' ? 'Windows 에 Docker Desktop(WSL2 백엔드)을 설치하고 Settings → Resources → WSL integration 에서 이 배포판을 켠다. 배포판 안 docker-ce 는 n8n → naru-exec(127.0.0.1) 이 안 닿음' : 'Docker Engine 이면 n8n 이 127.0.0.1 의 naru-exec 에 못 닿는다 — Docker Desktop for Linux 권장' };
+}
+
+/** 저장소 위치 — /mnt/c 같은 Windows 드라이브는 느리고 권한·줄바꿈이 달라 쓰지 않는다 */
+export function judgeRepoLocation(repoRoot: string): Check {
+  if (/^\/mnt\/[a-z]\//i.test(repoRoot)) return { level: 'fail', label: '저장소 위치', detail: `${repoRoot} (Windows 드라이브)`, hint: 'WSL 리눅스 쪽 홈에 clone: cd ~ && git clone … naru-ai (나노클로도 ~/nanoclaw)' };
+  return { level: 'ok', label: '저장소 위치', detail: repoRoot };
+}
+
 export async function preflight(repoRoot: string, run: Runner = defaultRun): Promise<Check[]> {
   const checks: Check[] = [];
   const plat = detectPlatform();
@@ -98,6 +131,16 @@ export async function preflight(repoRoot: string, run: Runner = defaultRun): Pro
     ? { level: 'fail', label: 'OS', detail: `${plat.label} — macOS 또는 리눅스(Windows는 WSL2 안에서)만` }
     : { level: 'ok', label: 'OS', detail: `${plat.label}, ${os.arch()}${plat.os === 'macos' && os.arch() === 'x64' ? ' (Intel: Node는 미리 빌드된 것으로, Homebrew 소스 빌드 피함)' : ''}` });
   checks.push(judgeNode(process.version));
+  if (plat.os === 'linux' || plat.os === 'wsl') {
+    const pid1 = await run('ps', ['-p', '1', '-o', 'comm=']);
+    const bus = await run('systemctl', ['--user', 'show-environment']);
+    checks.push(judgeSystemdHost(pid1.stdout, bus.code === 0, plat.os));
+    checks.push(judgeRepoLocation(repoRoot));
+    if (plat.os === 'wsl') {
+      const nm = await run('wslinfo', ['--networking-mode']);
+      checks.push(judgeWslNetworking(nm.stdout, nm.code));
+    }
+  }
   checks.push(await tool(run, 'git', 'git', ['--version'], 'required', plat.os === 'macos' ? 'xcode-select --install' : 'sudo apt install git'));
   checks.push(await tool(run, 'curl', 'curl', ['--version'], 'required', '바깥 주소 확인에 필요'));
   const dv = await tool(run, 'Docker CLI', 'docker', ['--version'], 'required', plat.os === 'macos' ? 'Docker Desktop 설치' : 'Docker Desktop(WSL 통합 켜기) 또는 Docker Engine');
@@ -109,6 +152,7 @@ export async function preflight(repoRoot: string, run: Runner = defaultRun): Pro
       const [ver, osname, mem] = info.stdout.trim().split('|');
       const memGb = Number(mem) / 1024 ** 3;
       checks.push({ level: memGb && memGb < 4 ? 'warn' : 'ok', label: 'Docker 엔진', detail: `${ver}, ${osname}${memGb ? `, 메모리 ${memGb.toFixed(1)}GB` : ''}${memGb && memGb < 4 ? ' (4GB 이상 권장)' : ''}` });
+      if (plat.os === 'linux' || plat.os === 'wsl') checks.push(judgeDockerFlavor(osname ?? '', plat.os));
     }
     checks.push(await tool(run, 'docker compose', 'docker', ['compose', 'version', '--short'], 'required', 'Docker Desktop 최신으로'));
   }

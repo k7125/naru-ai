@@ -17,6 +17,7 @@ import { type Runner, defaultRun, doctorFresh, waitN8nHealthy } from './doctor.t
 import { importAndPublish } from './rollback.ts';
 import { readProfileSync, renderWorkflow } from './profile.ts';
 import { snapshot } from './snapshot.ts';
+import { requireHost } from './platform.ts';
 import { UsageError } from './service.ts';
 
 const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
@@ -176,7 +177,7 @@ export async function updateMain(repoRoot: string, args: string[]) {
   const unknown = args.filter((a) => a !== '--dry-run' && a !== '--yes');
   if (unknown.length) throw new UsageError(`알 수 없는 옵션: ${unknown.join(' ')}`);
   const dryRun = args.includes('--dry-run');
-  if (process.platform !== 'darwin' && !dryRun) throw new UsageError('macOS에서만 동작합니다 (--dry-run 은 어디서나 됨)');
+  if (!dryRun) requireHost();
   const r = await update(repoRoot, { dryRun, yes: args.includes('--yes') });
   if (!r.snapshotId) return;
   console.log(`\n한 일:\n${r.done.map((d) => `  ✅ ${d}`).join('\n')}`);

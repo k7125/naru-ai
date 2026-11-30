@@ -19,13 +19,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { spawn } from 'node:child_process';
-import { type Runner, defaultRun, doctor, findNanoclawLabel, parseNcl, summarize, waitN8nHealthy } from './doctor.ts';
+import { type Runner, defaultRun, doctor, findNanoclawLabel, findNanoclawService, parseNcl, summarize, waitN8nHealthy } from './doctor.ts';
+import { clipboardCmd, clipboardClearCmd, hostOs, hostPlatform, installHint, requireHost } from './platform.ts';
 import { preflight } from './preflight.ts';
 import { KEYS, RELAY_CREDENTIAL, type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
 import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
-import { applyCa, caGaps, caState, defaultPemPath, exportKeychainPem, isInterception, probeNodeTls } from './corp-ca.ts';
-import { DEFAULT_PORT, UsageError, paths as execPaths, probe } from './service.ts';
+import { applyCa, caGaps, caState, defaultPemPath, exportSystemPem, isInterception, probeNodeTls } from './corp-ca.ts';
+import { DEFAULT_PORT, UsageError, execServiceLoaded, probe } from './service.ts';
 import { applyNoticePatch } from './runner-patch.ts';
 import { type IO, askValue, pause, withSpinner } from './prompt.ts';
 import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
@@ -224,10 +225,19 @@ async function agentImageFonts(c: Ctx): Promise<{ image?: string; font?: string 
   return { image: img.ref, font: r.code === 0 ? r.stdout.split('\n').map((x) => x.trim()).find(Boolean) : undefined };
 }
 
+/** 회사 인증서를 꺼내 오는 곳 (맥 키체인 / WSL Windows 인증서 저장소 / 리눅스 시스템 묶음) — 안내 문구용 */
+function certSourceWord(): string {
+  const o = hostOs();
+  return o === 'macos' ? '키체인' : o === 'wsl' ? 'Windows 인증서 저장소' : '시스템 인증서 묶음';
+}
+
 async function restartNanoclaw(c: Ctx): Promise<string> {
-  const label = findNanoclawLabel((await c.run('launchctl', ['list'])).stdout);
-  if (!label) return '⚠️ 나노클로 서비스(com.nanoclaw*)를 못 찾아 재시작 못 함';
-  const r = await c.run('launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? ''}/${label}`], { timeoutMs: 60_000 });
+  const linux = hostPlatform() === 'linux';
+  const label = linux ? await findNanoclawService(c.run, 'linux') : findNanoclawLabel((await c.run('launchctl', ['list'])).stdout);
+  if (!label) return `⚠️ 나노클로 서비스(${linux ? 'nanoclaw*.service' : 'com.nanoclaw*'})를 못 찾아 재시작 못 함`;
+  const r = linux
+    ? await c.run('systemctl', ['--user', 'restart', label], { timeoutMs: 60_000 })
+    : await c.run('launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? ''}/${label}`], { timeoutMs: 60_000 });
   if (r.code !== 0) return `⚠️ 나노클로 재시작 실패: ${(r.stderr || r.stdout).trim().split('\n').pop()}`;
   for (let i = 0; i < 30 && c.run === defaultRun; i++) { // ncl 이 다시 답할 때까지 (최대 60초)
     await new Promise((r2) => setTimeout(r2, 2000));
@@ -317,7 +327,7 @@ export function steps(): Step[] {
         const r = await c.run('git', ['-C', c.repoRoot, 'config', '--get', 'core.hooksPath']);
         return r.stdout.trim() === '.githooks' ? ok() : no();
       },
-      plan: () => ['git config core.hooksPath .githooks  (이 PC에서 커밋하지 않으면 영향 없음. gitleaks 가 없으면 커밋이 막힘 → brew install gitleaks)'],
+      plan: () => [`git config core.hooksPath .githooks  (이 PC에서 커밋하지 않으면 영향 없음. gitleaks 가 없으면 커밋이 막힘 → ${installHint('gitleaks')})`],
       async apply(c) { await c.run('git', ['-C', c.repoRoot, 'config', 'core.hooksPath', '.githooks']); return ['core.hooksPath = .githooks']; },
     },
     {
@@ -447,8 +457,12 @@ export function steps(): Step[] {
         const onPin = !want || head.startsWith(want) || (await c.run('git', ['-C', c.nanoclawDir, 'merge-base', '--is-ancestor', want, 'HEAD'])).code === 0;
         if (!onPin) return no(`커밋 ${head.slice(0, 9)} — 고정값 ${want} 이 이력에 없음`);
         if (!existsSync(c.ncl)) return no('bin/ncl 없음 (마법사가 아직 안 끝남)');
-        const list = await c.run('launchctl', ['list']);
-        if (!/com\.nanoclaw/.test(list.stdout)) return no('나노클로 서비스(com.nanoclaw*) 없음');
+        if (hostPlatform() === 'linux') {
+          if (!(await findNanoclawService(c.run, 'linux'))) return no('나노클로 서비스(nanoclaw*.service, systemd 사용자 유닛) 없음');
+        } else {
+          const list = await c.run('launchctl', ['list']);
+          if (!/com\.nanoclaw/.test(list.stdout)) return no('나노클로 서비스(com.nanoclaw*) 없음');
+        }
         if (isShared(c.profile)) {
           let slackTs = '';
           try { slackTs = await readFile(path.join(c.nanoclawDir, 'src/channels/slack.ts'), 'utf8'); } catch { slackTs = ''; }
@@ -470,7 +484,9 @@ export function steps(): Step[] {
           '1. 나노클로는 개인 비공개 저장소에서 받는다 (집 맥 고정 커밋 9cceb160 = upstream df750f67 + 집 맥 로컬 커밋 setup: apply add-onecli·add-opencode 라 upstream 에 없음, docs/setup.md S-3)',
           '     집 맥에서 한 번: git -C ~/nanoclaw push naru HEAD:refs/heads/main && git -C ~/nanoclaw push naru v2026.11.0-beta.1',
           `2. git clone https://github.com/k7125/naru-nanoclaw.git ${c.nanoclawDir} && git -C ${c.nanoclawDir} checkout -b naru 9cceb160`,
-          '   회사 HTTPS 검사 망이면(Node 접속이 SELF_SIGNED_CERT_IN_CHAIN) 먼저: security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem && export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem',
+          hostOs() === 'macos'
+            ? '   회사 HTTPS 검사 망이면(Node 접속이 SELF_SIGNED_CERT_IN_CHAIN) 먼저: security find-certificate -a -p /Library/Keychains/System.keychain > ~/.naru/corp-ca.pem && export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem'
+            : '   회사 HTTPS 검사 망이면(Node 접속이 SELF_SIGNED_CERT_IN_CHAIN) 먼저: 회사 루트 인증서(.pem)를 ~/.naru/corp-ca.pem 에 두고 export NODE_EXTRA_CA_CERTS=~/.naru/corp-ca.pem (setup corp-ca 단계가 WSL 이면 Windows 인증서 저장소에서 꺼내 줌)',
           `3. cd ${c.nanoclawDir} && bash nanoclaw.sh   — 마법사에서:`,
           '     런타임 Docker / 모델: provider=claude 면 Anthropic API 키, gemini 면 Anthropic 은 건너뛰고 뒤의 model 단계에서',
           '     채널 Slack: 방금 만든 앱의 xoxb-·xapp- 토큰 / 첫 에이전트 이름 "나루", 폴더 naru (물으면)',
@@ -504,8 +520,8 @@ export function steps(): Step[] {
         if (!t.ok && isInterception(t.code)) {
           const pem = defaultPemPath(c.home);
           await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
-          const n = await exportKeychainPem(c.run, pem, c.home);
-          if (!(await probeNodeTls(c.run, pem)).ok) throw new UsageError(`회사 HTTPS 검사 망인데 키체인 인증서 ${n}개로도 Node 접속이 안 됩니다 — IT 에 회사 루트 인증서(.pem)를 받아 profile set caCert <경로>`);
+          const n = await exportSystemPem(c.run, pem, c.home);
+          if (!(await probeNodeTls(c.run, pem)).ok) throw new UsageError(`회사 HTTPS 검사 망인데 ${certSourceWord()} 인증서 ${n}개로도 Node 접속이 안 됩니다 — IT 에 회사 루트 인증서(.pem)를 받아 profile set caCert <경로>`);
           c.profile.caCert = '~/.naru/corp-ca.pem';
           await saveProfile(c.profile);
           out.push(`회사 HTTPS 검사 → 회사 인증서 ~/.naru/corp-ca.pem (${n}개)`);
@@ -520,7 +536,7 @@ export function steps(): Step[] {
           '  ── 나노클로 설치 마법사를 이 터미널에서 띄웁니다 (10~20분, 대부분 이미지 빌드 기다림) ──',
           '  물어보면 이렇게 답하세요:',
           '    • 런타임(컨테이너): Docker',
-          '    • "Echo hardened image" 같은 미리 만든 이미지 질문: No (이 맥에서 빌드)',
+          `    • "Echo hardened image" 같은 미리 만든 이미지 질문: No (${hostOs() === 'macos' ? '이 맥' : '이 PC'}에서 빌드)`,
           c.profile.provider === 'gemini' ? '    • AI 키: Google AI Studio(Gemini) API 키 붙여 넣기 (받은 키, 화면에 안 보임)' : '    • AI 키: Anthropic API 키(sk-ant-…) 붙여 넣기 (받은 키, 화면에 안 보임)',
           '    • "Want to debug this with Claude?": No',
           '    • Slack·채널 질문은 안 나옵니다 (공용 봇은 마법사 뒤에 연결)',
@@ -544,9 +560,15 @@ export function steps(): Step[] {
         const t = await probeNodeTls(c.run, pem);
         if (!t.ok) return no(`이 인증서로도 Node 접속 실패: ${t.code}`);
         const gaps = caGaps(await caState(c.run, c.repoRoot, pem, c.home), pem);
-        return gaps.length ? no(gaps.join(' / ')) : ok(`${c.profile.caCert} — 로그인 LaunchAgent·나노클로 서비스·n8n 적용됨`);
+        return gaps.length ? no(gaps.join(' / ')) : ok(`${c.profile.caCert} — ${hostPlatform() === 'linux' ? '사용자 환경(environment.d)·나노클로 유닛' : '로그인 LaunchAgent·나노클로 서비스'}·n8n 적용됨`);
       },
-      plan: (c) => [
+      plan: (c) => hostPlatform() === 'linux' ? [
+        ...(c.profile.caCert ? [] : [`${certSourceWord()}의 인증서를 ~/.naru/corp-ca.pem 으로 (공개 인증서, 비밀값 아님) → Node 로 다시 시험 → profile.caCert`]),
+        '~/.config/environment.d/naru-ca.conf + systemctl --user set-environment NODE_EXTRA_CA_CERTS (재부팅해도 유지)',
+        '나노클로 유닛 drop-in(naru-ca.conf)에도 같은 값 → 서비스 다시 띄움',
+        'docker-compose.override.yml(커밋 안 함): n8n 에 인증서 읽기 전용 마운트 + NODE_EXTRA_CA_CERTS → n8n 다시 띄움',
+        '인증서 검사를 끄는 설정(NODE_TLS_REJECT_UNAUTHORIZED=0)은 쓰지 않음',
+      ] : [
         ...(c.profile.caCert ? [] : ['키체인(시스템·로그인)의 인증서를 ~/.naru/corp-ca.pem 으로 (공개 인증서, 비밀값 아님) → Node 로 다시 시험 → profile.caCert']),
         '로그인할 때 launchctl setenv NODE_EXTRA_CA_CERTS 하는 LaunchAgent com.naru-ai.ca-env (재부팅해도 유지)',
         '나노클로 서비스 plist 에도 같은 값 → 서비스 다시 띄움',
@@ -561,9 +583,9 @@ export function steps(): Step[] {
           if (!isInterception(t0.code)) throw new UsageError(`회사 HTTPS 검사로 보이지 않습니다 (${t0.code ?? '정상'}). 프록시·방화벽이면 preflight 를 보세요`);
           const pem = defaultPemPath(c.home);
           await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
-          const n = await exportKeychainPem(c.run, pem, c.home);
+          const n = await exportSystemPem(c.run, pem, c.home);
           const t = await probeNodeTls(c.run, pem);
-          if (!t.ok) throw new UsageError(`키체인 인증서 ${n}개로도 Node 접속 실패 (${t.code}). 회사 루트 인증서 파일을 IT 에서 받아 profile set caCert <경로.pem>`);
+          if (!t.ok) throw new UsageError(`${certSourceWord()} 인증서 ${n}개로도 Node 접속 실패 (${t.code}). 회사 루트 인증서 파일을 IT 에서 받아 profile set caCert <경로.pem>`);
           pemSetting = '~/.naru/corp-ca.pem';
           c.profile.caCert = pemSetting;
           await saveProfile(c.profile);
@@ -851,7 +873,7 @@ export function steps(): Step[] {
         await writeFile(`${f}.tmp`, out, { mode: 0o600 });
         await rename(`${f}.tmp`, f);
         const done = [`채움·바꿈: ${[...new Set(changed)].join(', ') || '없음'} (토큰 값은 출력하지 않음)`];
-        if (changed.length && (await c.run('launchctl', ['print', execPaths().target])).code === 0) {
+        if (changed.length && await execServiceLoaded(c.run)) {
           const rs = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/naru.ts'), 'service', 'restart'], { cwd: c.repoRoot, timeoutMs: 60_000 });
           done.push(rs.code === 0 ? 'naru-exec 재시작 (새 설정 적용)' : `⚠️ naru-exec 재시작 실패: ${(rs.stdout + rs.stderr).trim().split('\n').pop()}`);
         }
@@ -916,15 +938,14 @@ export function steps(): Step[] {
       },
     },
     {
-      id: 'naru-exec-service', title: 'naru-exec 상시 서비스 (LaunchAgent)', kind: 'auto',
+      id: 'naru-exec-service', title: hostPlatform() === 'linux' ? 'naru-exec 상시 서비스 (systemd 사용자 유닛)' : 'naru-exec 상시 서비스 (LaunchAgent)', kind: 'auto',
       async check(c) {
-        const l = await c.run('launchctl', ['print', execPaths().target]);
-        if (l.code !== 0) return no('등록 안 됨');
+        if (!(await execServiceLoaded(c.run))) return no('등록 안 됨');
         return (await probe(DEFAULT_PORT)).kind === 'auth_required' ? ok('running, 401') : no('응답 없음');
       },
       plan: () => ['node scripts/naru.ts service install (설정이 바뀌었으면 restart)'],
       async apply(c) {
-        const already = (await c.run('launchctl', ['print', execPaths().target])).code === 0;
+        const already = await execServiceLoaded(c.run);
         const r = await c.run(process.execPath, [path.join(c.repoRoot, 'scripts/naru.ts'), 'service', already ? 'restart' : 'install'], { cwd: c.repoRoot, timeoutMs: 60_000 });
         if (r.code !== 0) throw new UsageError(`service ${already ? 'restart' : 'install'} 실패:\n${(r.stdout + r.stderr).trim()}`);
         return [(r.stdout.trim().split('\n').pop() ?? '').trim()];
@@ -955,10 +976,10 @@ export function steps(): Step[] {
         'n8n(http://localhost:5678) → Overview → Credentials → Create credential. **이름을 그대로** (워크플로를 가져올 때 이름으로 연결됨):',
         ...requiredCredentials(c.profile).map((x) => `  • ${x.name}  — ${x.how}`),
         '토큰 값 복사 (화면에 안 보이게, 붙여 넣은 뒤 클립보드 비우기):',
-        `  sed -n 's/^NARU_EXEC_TOKEN=//p' ${path.join(c.repoRoot, 'naru-exec/.env')} | tr -d '\\n' | pbcopy`,
-        `  sed -n 's/^N8N_MCP_TOKEN=//p' ${path.join(c.repoRoot, '.env')} | tr -d '\\n' | pbcopy`,
-        `  sed -n 's/^SLACK_BOT_TOKEN=//p' ${path.join(c.nanoclawDir, '.env')} | tr -d '\\n' | pbcopy     # naru-slack-bot (이 PC 앱 xoxb-)`,
-        '  pbcopy < /dev/null',
+        `  sed -n 's/^NARU_EXEC_TOKEN=//p' ${path.join(c.repoRoot, 'naru-exec/.env')} | tr -d '\\n' | ${clipboardCmd()}`,
+        `  sed -n 's/^N8N_MCP_TOKEN=//p' ${path.join(c.repoRoot, '.env')} | tr -d '\\n' | ${clipboardCmd()}`,
+        `  sed -n 's/^SLACK_BOT_TOKEN=//p' ${path.join(c.nanoclawDir, '.env')} | tr -d '\\n' | ${clipboardCmd()}     # naru-slack-bot (이 PC 앱 xoxb-)`,
+        `  ${clipboardClearCmd()}`,
         '구글 OAuth: Google Cloud 콘솔(naru-ai 프로젝트) → 사용자 인증 정보의 웹 클라이언트 ID·비밀번호. 리디렉션 URI 는 집 맥과 같은 localhost 라 그대로 된다',
         '  비밀번호가 가려져 안 보이면 그 클라이언트 화면에서 "Add secret"으로 새로 만들고 복사 (기존 비밀번호는 집 맥이 계속 씀 — 지우지 않음)',
         '  Sign in 에서 인증서 오류(certificate)가 나면: node scripts/naru.ts profile set caCert ~/.naru/corp-ca.pem → setup (n8n 에 회사 인증서)',
@@ -1273,7 +1294,7 @@ export async function setupMain(repoRoot: string, args: string[]) {
   const rest = statusOnly ? args.slice(1) : args;
   const unknown = rest.filter((a) => a !== '--yes');
   if (unknown.length) throw new UsageError('사용법: node scripts/naru.ts setup [--yes] | setup status | setup done <단계>');
-  if (process.platform !== 'darwin') throw new UsageError('지금은 macOS만 (리눅스·WSL2 는 S-4)');
+  requireHost();
   const r = await runSetup(repoRoot, { statusOnly, yes: rest.includes('--yes') });
   if (!r.allDone) process.exitCode = 1;
 }

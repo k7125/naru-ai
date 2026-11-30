@@ -19,8 +19,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { loadBriefingConfig } from '../briefing.ts';
-import { type Runner, defaultRun, doctorFresh, waitN8nHealthy } from './doctor.ts';
+import { type Runner, defaultRun, doctorFresh, nanoclawRestartHint, waitN8nHealthy } from './doctor.ts';
 import { type Manifest, backupRoot, listSnapshots, snapshot } from './snapshot.ts';
+import { hostPlatform, requireHost } from './platform.ts';
 import { UsageError } from './service.ts';
 
 const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
@@ -243,7 +244,7 @@ export async function rollback(repoRoot: string, opts: RollbackOptions, run: Run
       `  git -C ${nc} status --short          # 바뀐 파일 확인 (스냅샷의 nanoclaw.diff 와 비교)`,
       `  git -C ${nc} reset --hard ${m.nanoclaw.tag}`,
       `  cd ${nc} && pnpm install --frozen-lockfile && pnpm run build`,
-      `  launchctl kickstart -k gui/$(id -u)/<나노클로 라벨>   # doctor 의 "나노클로 서비스" 줄`,
+      `  ${hostPlatform() === 'linux' ? nanoclawRestartHint() : 'launchctl kickstart -k gui/$(id -u)/<나노클로 라벨>'}   # doctor 의 "나노클로 서비스" 줄`,
     ].join('\n'));
   }
 
@@ -279,7 +280,7 @@ export async function rollbackMain(repoRoot: string, args: string[]) {
     else target = a;
   }
   if (!target) throw new UsageError('사용법: node scripts/naru.ts rollback <스냅샷 id | latest> [--only repo,provider,workflows,group,image,n8n-data,nanoclaw] [--dry-run] [--yes]');
-  if (process.platform !== 'darwin' && !dryRun) throw new UsageError('macOS에서만 동작합니다 (--dry-run 은 어디서나 됨)');
+  if (!dryRun) requireHost();
   const { done, notes } = await rollback(repoRoot, { target, parts: parseParts(only), dryRun, yes });
   if (!done.length && !notes.length) return;
   console.log(`\n한 일:\n${done.map((d) => `  ✅ ${d}`).join('\n')}`);

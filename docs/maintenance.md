@@ -54,6 +54,8 @@
 
 지금은 터미널에서 `npm start`로 띄워 두고 있어서, 터미널을 닫거나 맥을 재시작하면 소스 동기화·충돌 알림이 멈춘다. LaunchAgent로 등록해 로그인하면 자동으로 뜨고, 죽으면 다시 뜨게 한다.
 
+> Linux·WSL2(11/30, S-4)에서는 같은 명령이 systemd 사용자 유닛 `~/.config/systemd/user/naru-ai-naru-exec.service`를 만든다 (`systemctl --user`, 같은 실행 명령·재시작 30초, 로그 `~/.local/state/naru-ai/`, linger 켬). 맥은 아래 그대로 — docs/setup.md "Windows (WSL2)"
+
 **만드는 plist** (`~/Library/LaunchAgents/com.naru-ai.naru-exec.plist`, `service install`이 만든다)
 
 - 실행: `<node 절대 경로> --env-file=<저장소>/naru-exec/.env <저장소>/naru-exec/src/server.ts` (= `npm start`와 같다. npm을 거치지 않아 종료 신호가 바로 간다)

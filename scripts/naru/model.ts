@@ -18,7 +18,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { type Runner, defaultRun, findNanoclawLabel, parseNcl } from './doctor.ts';
+import { type Runner, defaultRun, findNanoclawService, parseNcl } from './doctor.ts';
+import { hostPlatform } from './platform.ts';
 import { KEYS, type Profile, profileFile, readProfileSync, validateProfile } from './profile.ts';
 import { UsageError } from './service.ts';
 import { loadBriefingConfig } from '../briefing.ts';
@@ -118,9 +119,10 @@ export async function useModel(repoRoot: string, which: 'claude' | 'gemini', opt
       await writeFile(`${envFile}.tmp`, r.text, { mode: 0o600 });
       await rename(`${envFile}.tmp`, envFile);
       done.push(`~/nanoclaw/.env ${r.changed.join('·')} = ${model}`);
-      const label = findNanoclawLabel((await run('launchctl', ['list'])).stdout);
-      if (!label) throw new UsageError('나노클로 서비스(com.nanoclaw*)를 못 찾음 — 직접 재시작한 뒤 다시');
-      await must(run, 'launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? 0}/${label}`], '나노클로 재시작');
+      const label = await findNanoclawService(run);
+      if (!label) throw new UsageError('나노클로 서비스(맥 com.nanoclaw*, 리눅스 nanoclaw*.service)를 못 찾음 — 직접 재시작한 뒤 다시');
+      if (hostPlatform() === 'linux') await must(run, 'systemctl', ['--user', 'restart', label], '나노클로 재시작');
+      else await must(run, 'launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? 0}/${label}`], '나노클로 재시작');
       await new Promise((res) => setTimeout(res, opts.run ? 0 : 8000));
       done.push(`나노클로 서비스 재시작 (${label})`);
     } else {

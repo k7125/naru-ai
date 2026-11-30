@@ -67,6 +67,13 @@ tail -50 ~/Library/Logs/naru-ai/naru-exec.log  # naru-exec 로그
 docker logs naru-n8n --tail 50                 # n8n 로그
 ```
 
+Windows (WSL2) PC면 이 둘만 다르다 (docs/setup.md "Windows (WSL2)", 실제 PC 확인 전):
+
+```bash
+systemctl --user restart $(systemctl --user list-unit-files --no-legend --plain 'nanoclaw*' | awk '{print $1; exit}')   # 나노클로 재시작
+tail -50 ~/.local/state/naru-ai/naru-exec.log  # naru-exec 로그 (또는 journalctl --user -u naru-ai-naru-exec -n 50)
+```
+
 ## 5. 스냅샷·되돌리기 — docs/maintenance.md
 
 ```bash
@@ -107,6 +114,8 @@ node scripts/naru.ts install repos           # 동기화 레포만 다시 고르
 node scripts/naru.ts profile                 # 이 PC 값 보기 (~/.naru/profile.json)
 node scripts/naru.ts profile set briefingTemplate developer
 node scripts/naru.ts uninstall               # 지울 것 목록만 (--yes 로 실제, 집 맥은 거부)
+bash scripts/bootstrap-mac.sh                # 새 맥 준비 (도구·Node 22·Docker·gh)
+bash scripts/bootstrap-wsl.sh                # 새 Windows PC 준비 — WSL2 Ubuntu 안에서 (systemd·mirrored·도구·Node 22·Docker Desktop·gh)
 ```
 
 ## 9. 시연 준비

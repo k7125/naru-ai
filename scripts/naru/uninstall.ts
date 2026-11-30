@@ -19,8 +19,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { type Runner, defaultRun } from './doctor.ts';
 import { type Profile, readProfileSync } from './profile.ts';
-import { UsageError, paths as execPaths } from './service.ts';
-import { caAgentPlist, overrideFile, removeCa } from './corp-ca.ts';
+import { UsageError, execService } from './service.ts';
+import { caAgentExists, overrideFile, removeCa } from './corp-ca.ts';
+import { hostPlatform, requireHost } from './platform.ts';
 
 const expandHome = (p: string, home: string) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(1)) : p);
 
@@ -29,7 +30,8 @@ export interface Inventory {
   repoRoot: string;
   profile: Profile;
   nanoclawDir: string;
-  exec: { loaded: boolean; plist?: string; target: string };
+  /** manager 가 'systemd' 면 plist 자리에 유닛 파일, target 은 유닛 이름 (리눅스·WSL2) */
+  exec: { loaded: boolean; plist?: string; target: string; manager?: 'launchd' | 'systemd' };
   ca?: { agent: boolean; override: boolean };
   logDir?: string;
   n8n: { container: boolean; volumes: string[] };
@@ -42,7 +44,7 @@ export interface Inventory {
 }
 
 export type Action =
-  | { kind: 'exec-service'; target: string; plist?: string; loaded: boolean }
+  | { kind: 'exec-service'; target: string; plist?: string; loaded: boolean; manager?: 'launchd' | 'systemd' }
   | { kind: 'ca-env' }
   | { kind: 'n8n-down'; volumes: boolean; images: boolean; volumeNames: string[] }
   | { kind: 'nanoclaw-uninstall'; dir: string; script: string }
@@ -73,7 +75,7 @@ export const FRESH_KEYS = ['agentGroupId', 'groupFolder', 'destination', 'slackD
 export function buildPlan(inv: Inventory, opts: { all: boolean; keepProfile?: boolean }): Plan {
   const actions: Action[] = [];
   const kept: string[] = [];
-  if (inv.exec.loaded || inv.exec.plist) actions.push({ kind: 'exec-service', target: inv.exec.target, plist: inv.exec.plist, loaded: inv.exec.loaded });
+  if (inv.exec.loaded || inv.exec.plist) actions.push({ kind: 'exec-service', target: inv.exec.target, plist: inv.exec.plist, loaded: inv.exec.loaded, ...(inv.exec.manager === 'systemd' ? { manager: 'systemd' as const } : {}) });
   if (inv.ca && (inv.ca.agent || inv.ca.override)) actions.push({ kind: 'ca-env' });
   if (inv.n8n.container || (opts.all && inv.n8n.volumes.length)) {
     actions.push({ kind: 'n8n-down', volumes: opts.all, images: opts.all, volumeNames: inv.n8n.volumes });
@@ -119,8 +121,12 @@ export function buildPlan(inv: Inventory, opts: { all: boolean; keepProfile?: bo
 
 export function describe(a: Action): string {
   switch (a.kind) {
-    case 'exec-service': return `naru-exec 상시 서비스 내리기 (${a.loaded ? 'launchctl bootout' : '등록 안 됨'}${a.plist ? ' + plist 지우기' : ''})`;
-    case 'ca-env': return '회사 인증서 설정 걷기 (LaunchAgent com.naru-ai.ca-env, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)';
+    case 'exec-service': return a.manager === 'systemd'
+      ? `naru-exec 상시 서비스 내리기 (${a.loaded ? 'systemctl --user disable --now' : '등록 안 됨'}${a.plist ? ' + 유닛 파일 지우기' : ''})`
+      : `naru-exec 상시 서비스 내리기 (${a.loaded ? 'launchctl bootout' : '등록 안 됨'}${a.plist ? ' + plist 지우기' : ''})`;
+    case 'ca-env': return hostPlatform() === 'linux'
+      ? '회사 인증서 설정 걷기 (environment.d naru-ca.conf, 나노클로 유닛 drop-in, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)'
+      : '회사 인증서 설정 걷기 (LaunchAgent com.naru-ai.ca-env, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)';
     case 'n8n-down': return `n8n 컨테이너 내리기 (docker compose down${a.volumes ? ` -v --rmi all: 데이터 볼륨 ${a.volumeNames.join(', ') || '-'}·이미지까지` : ', 데이터 볼륨은 남김'})`;
     case 'nanoclaw-uninstall': return `나노클로 자체 제거기 실행 (cd ${a.dir} && bash nanoclaw.sh --uninstall — 서비스·에이전트 컨테이너·이미지·ncl·OneCLI·데이터, 따로 목록과 확인)`;
     case 'rmi': return `snapshot 이 남긴 에이전트 이미지 태그 ${a.refs.length}개 (${a.refs.slice(0, 3).join(', ')}${a.refs.length > 3 ? ' …' : ''})`;
@@ -134,8 +140,10 @@ export function describe(a: Action): string {
 export async function scan(repoRoot: string, run: Runner = defaultRun, home = os.homedir()): Promise<Inventory> {
   const profile = readProfileSync();
   const nanoclawDir = expandHome(profile.nanoclawDir ?? '~/nanoclaw', home);
-  const ep = execPaths(home);
-  const loaded = (await run('launchctl', ['print', ep.target])).code === 0;
+  const ep = execService(undefined, home);
+  const loaded = ep.manager === 'systemd'
+    ? /LoadState=loaded/.test((await run('systemctl', ['--user', 'show', ep.target, '-p', 'LoadState'])).stdout)
+    : (await run('launchctl', ['print', ep.target])).code === 0;
   const container = (await run('docker', ['inspect', 'naru-n8n', '--format', '{{.Name}}'])).code === 0;
   const vols = await run('docker', ['volume', 'ls', '--filter', 'label=com.docker.compose.volume=n8n_data', '--format', '{{.Name}}']);
   const imgs = await run('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}']);
@@ -160,8 +168,8 @@ export async function scan(repoRoot: string, run: Runner = defaultRun, home = os
   const backups = path.join(home, 'naru-backups');
   return {
     home, repoRoot, profile, nanoclawDir,
-    exec: { loaded, plist: existsSync(ep.plist) ? ep.plist : undefined, target: ep.target },
-    ca: { agent: existsSync(caAgentPlist(home)), override: existsSync(overrideFile(repoRoot)) },
+    exec: { loaded, plist: existsSync(ep.file) ? ep.file : undefined, target: ep.target, ...(ep.manager === 'systemd' ? { manager: 'systemd' as const } : {}) },
+    ca: { agent: caAgentExists(home), override: existsSync(overrideFile(repoRoot)) },
     logDir: existsSync(ep.logDir) ? ep.logDir : undefined,
     n8n: { container, volumes: vols.code === 0 ? vols.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [] },
     nanoclaw: { script: existsSync(path.join(nanoclawDir, 'nanoclaw.sh')) ? path.join(nanoclawDir, 'nanoclaw.sh') : undefined },
@@ -188,6 +196,15 @@ export async function execute(plan: Plan, inv: Inventory, run: Runner = defaultR
   for (const a of plan.actions) {
     switch (a.kind) {
       case 'exec-service': {
+        if (a.manager === 'systemd') {
+          if (a.loaded) {
+            const r = await run('systemctl', ['--user', 'disable', '--now', a.target]);
+            done(r.code === 0, r.code === 0 ? 'naru-exec disable --now' : `naru-exec disable 실패: ${r.stderr.trim()}`);
+          }
+          if (a.plist) { await unlink(a.plist).catch(() => {}); done(!existsSync(a.plist), `유닛 파일 지움 ${a.plist}`); }
+          await run('systemctl', ['--user', 'daemon-reload']);
+          break;
+        }
         if (a.loaded) {
           const r = await run('launchctl', ['bootout', a.target]);
           done(r.code === 0, r.code === 0 ? 'naru-exec bootout' : `naru-exec bootout 실패: ${r.stderr.trim()}`);
@@ -266,7 +283,7 @@ export function renderAfter(plan: Plan): string[] {
 export async function uninstallMain(repoRoot: string, args: string[]) {
   const unknown = args.filter((a) => !['--yes', '--all', '--dry-run', '--keep-profile'].includes(a));
   if (unknown.length) throw new UsageError('사용법: node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]   (--yes 없으면 목록만)');
-  if (process.platform !== 'darwin') throw new UsageError('지금은 macOS만 (리눅스·WSL2 는 S-4)');
+  requireHost();
   const profile = readProfileSync();
   if (!profile.name) {
     throw new UsageError('이 PC의 profile 에 name 이 없습니다 — 집 맥(시연 기준)으로 보고 지우지 않습니다.\n  설치 시험한 PC면 profile 에 name 이 있어야 합니다 (setup 이 요구했던 값)');

@@ -18,7 +18,7 @@ import { readFile, rename, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { loadBriefingConfig } from '../briefing.ts';
-import { type Check, type Runner, defaultRun, parseNcl, summarize } from './doctor.ts';
+import { type Check, type Runner, defaultRun, nanoclawRestartHint, parseNcl, summarize } from './doctor.ts';
 import { KEYS, type Profile, readProfileSync, validateProfile } from './profile.ts';
 import { UsageError } from './service.ts';
 
@@ -285,7 +285,7 @@ async function pair(repoRoot: string, args: string[]) {
     '',
     '다음 (docs/relay.md R3-3):',
     `  1. 나노클로 .env 에 붙이고 지우기:  { echo; cat ${file}; } >> ${path.join(nanoclawDir, '.env')} && rm ${file}`,
-    '  2. 나노클로 재시작:  launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk \'/com\\.nanoclaw/{print $3; exit}\')',
+    `  2. 나노클로 재시작:  ${nanoclawRestartHint()}`,
     '  3. 공용 봇 DM에 아무 말이나 한 번 → 대화방이 생김 (아직 대답 없음이 정상)',
     '  4. node scripts/naru.ts relay status  → 나오는 명령으로 strict·나루 연결',
   ].join('\n'));

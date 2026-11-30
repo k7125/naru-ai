@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { REPO_VALUES, applyProfile, renderWorkflow, toRelayNotifySlack, validateProfile } from './naru/profile.ts';
 import { PATCH_MARKER, judgeNotifyVia, notifyRouteFor } from './naru/relay.ts';
 import { countCredential, credentialHint, nextProfile, planLines, setNotifyVia } from './naru/notify-via.ts';
+process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const NOTIFY = path.join(REPO, 'n8n/workflows/notify-slack.json');

@@ -9,12 +9,17 @@
 // 3. 나노클로 서비스 plist 에도 같은 값 (로그인 직후 순서 문제 대비, 나노클로 setup 이 plist 를 다시 쓰면 다시 넣음)
 // 4. n8n: docker-compose.override.yml(커밋 안 함)로 pem 을 읽기 전용 마운트 + NODE_EXTRA_CA_CERTS
 // 인증서 검사를 끄는 방법(NODE_TLS_REJECT_UNAUTHORIZED=0)은 쓰지 않는다.
+//
+// Linux·WSL2 (S-4, 실제 Windows PC 확인 전): 1 은 WSL 이면 Windows 인증서 저장소(루트)를, 그냥 리눅스면 시스템 묶음을 pem 으로,
+// 2 는 ~/.config/environment.d/naru-ca.conf + systemctl --user set-environment, 3 은 나노클로 유닛 drop-in(naru-ca.conf), 4 는 같음.
 
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Runner } from './doctor.ts';
+import { hostOs, hostPlatform } from './platform.ts';
+import { systemdQuote } from './service.ts';
 
 export const CA_LABEL = 'com.naru-ai.ca-env';
 export const CONTAINER_CA_PATH = '/etc/naru/corp-ca.pem';
@@ -88,7 +93,113 @@ export async function exportKeychainPem(run: Runner, dest: string, home = os.hom
   return countCerts(text);
 }
 
+// ---------- Linux·WSL2 ----------
+
+export const caEnvdFile = (home = os.homedir()) => path.join(home, '.config', 'environment.d', 'naru-ca.conf');
+export const caDropInFile = (unit: string, home = os.homedir()) => path.join(home, '.config', 'systemd', 'user', `${unit}.d`, 'naru-ca.conf');
+
+export function renderEnvd(pem: string): string {
+  return `# naru-ai setup 이 만든 파일 (corp-ca 단계). 로그인한 사용자 서비스(systemd --user)에 회사 루트 인증서\nNODE_EXTRA_CA_CERTS=${pem}\n`;
+}
+
+export function renderDropIn(pem: string): string {
+  return `# naru-ai setup 이 만든 파일 (corp-ca 단계). 나노클로 서비스에 회사 루트 인증서\n[Service]\nEnvironment=${systemdQuote(`NODE_EXTRA_CA_CERTS=${pem}`)}\n`;
+}
+
+/** Windows 인증서 저장소(로컬 컴퓨터·현재 사용자 루트)를 pem 으로 내보내는 PowerShell 한 줄 — 회사 루트 인증서는 보통 그룹 정책으로 여기 들어 있음 */
+export const WINDOWS_ROOT_PS = "$c=@(Get-ChildItem Cert:\\LocalMachine\\Root)+@(Get-ChildItem Cert:\\CurrentUser\\Root); foreach($x in $c){ '-----BEGIN CERTIFICATE-----'; [Convert]::ToBase64String($x.RawData,'InsertLineBreaks'); '-----END CERTIFICATE-----' }";
+
+/** 키체인(맥) / Windows 저장소(WSL) / 시스템 묶음(리눅스)의 인증서를 pem 하나로. 몇 개인지 돌려준다 */
+export async function exportSystemPem(run: Runner, dest: string, home = os.homedir(), platform: NodeJS.Platform = hostPlatform()): Promise<number> {
+  if (platform !== 'linux') return exportKeychainPem(run, dest, home);
+  let text = '';
+  if (hostOs(platform) === 'wsl') {
+    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_ROOT_PS], { timeoutMs: 60_000 });
+    if (r.code === 0) text = r.stdout.replace(/\r/g, '').trim();
+  }
+  if (!countCerts(text)) {
+    const bundle = '/etc/ssl/certs/ca-certificates.crt';
+    if (existsSync(bundle)) text = (await readFile(bundle, 'utf8')).trim();
+  }
+  text = `${text}\n`;
+  await writeFile(dest, text, { mode: 0o644 });
+  return countCerts(text);
+}
+
+async function nanoclawUnit(run: Runner): Promise<string | undefined> {
+  const r = await run('systemctl', ['--user', 'list-unit-files', '--no-legend', '--plain', 'nanoclaw*']);
+  return r.stdout.split('\n').map((l) => l.trim().split(/\s+/)[0]).find((u): u is string => !!u && /^nanoclaw[\w.@-]*\.service$/.test(u));
+}
+
+async function caStateLinux(run: Runner, repoRoot: string, pem: string, home: string): Promise<CaState> {
+  const pemCerts = existsSync(pem) ? countCerts(await readFile(pem, 'utf8')) : 0;
+  const envd = caEnvdFile(home);
+  const agentInstalled = existsSync(envd) && (await readFile(envd, 'utf8')) === renderEnvd(pem);
+  const envOut = (await run('systemctl', ['--user', 'show-environment'])).stdout;
+  const sessionEnv = envOut.split('\n').find((l) => l.startsWith('NODE_EXTRA_CA_CERTS='))?.slice('NODE_EXTRA_CA_CERTS='.length).trim() || undefined;
+  const unit = await nanoclawUnit(run);
+  const nanoclawPlist = unit ? caDropInFile(unit, home) : undefined;
+  const nanoclawEnv = nanoclawPlist && existsSync(nanoclawPlist) && (await readFile(nanoclawPlist, 'utf8')) === renderDropIn(pem) ? pem : undefined;
+  const of = overrideFile(repoRoot);
+  const overrideOk = existsSync(of) && (await readFile(of, 'utf8')) === renderOverride(pem);
+  const ins = await run('docker', ['inspect', 'naru-n8n', '--format', '{{range .Config.Env}}{{println .}}{{end}}']);
+  const n8nEnv = ins.code === 0 ? ins.stdout.split('\n').find((l) => l.startsWith('NODE_EXTRA_CA_CERTS='))?.slice('NODE_EXTRA_CA_CERTS='.length) : undefined;
+  return { manager: 'systemd', pemCerts, agentInstalled, sessionEnv, nanoclawPlist, nanoclawEnv, overrideOk, n8nEnv };
+}
+
+async function applyCaLinux(run: Runner, repoRoot: string, pem: string, home: string): Promise<string[]> {
+  const out: string[] = [];
+  const s = await caStateLinux(run, repoRoot, pem, home);
+  if (!s.agentInstalled) {
+    await mkdir(path.dirname(caEnvdFile(home)), { recursive: true });
+    await writeFile(caEnvdFile(home), renderEnvd(pem), { mode: 0o644 });
+    out.push(`${caEnvdFile(home)} (로그인할 때 사용자 서비스에 NODE_EXTRA_CA_CERTS)`);
+  }
+  if (s.sessionEnv !== pem) {
+    const r = await run('systemctl', ['--user', 'set-environment', `NODE_EXTRA_CA_CERTS=${pem}`]);
+    out.push(r.code === 0 ? '지금 사용자 세션(systemd --user)에 NODE_EXTRA_CA_CERTS' : `⚠️ systemctl --user set-environment 실패: ${r.stderr.trim()}`);
+  }
+  if (s.nanoclawPlist && s.nanoclawEnv !== pem) {
+    const unit = path.basename(path.dirname(s.nanoclawPlist)).replace(/\.d$/, '');
+    await mkdir(path.dirname(s.nanoclawPlist), { recursive: true });
+    await writeFile(s.nanoclawPlist, renderDropIn(pem), { mode: 0o644 });
+    await run('systemctl', ['--user', 'daemon-reload']);
+    const r = await run('systemctl', ['--user', 'restart', unit], { timeoutMs: 60_000 });
+    out.push(r.code === 0 ? `나노클로 유닛 drop-in 에 넣고 다시 띄움 (${unit})` : `⚠️ 나노클로 다시 띄우기 실패: ${r.stderr.trim()} — systemctl --user restart ${unit}`);
+  }
+  if (!s.overrideOk || s.n8nEnv !== CONTAINER_CA_PATH) {
+    await writeFile(overrideFile(repoRoot), renderOverride(pem), { mode: 0o644 });
+    const u = await run('docker', ['compose', 'up', '-d'], { cwd: repoRoot, timeoutMs: 600_000 });
+    out.push(u.code === 0 ? 'docker-compose.override.yml → n8n 다시 띄움 (인증서 읽기 전용 마운트)' : `⚠️ docker compose up -d 실패: ${(u.stderr || u.stdout).trim().split('\n').pop()}`);
+  }
+  return out;
+}
+
+async function removeCaLinux(run: Runner, repoRoot: string, home: string): Promise<string[]> {
+  const out: string[] = [];
+  if (existsSync(caEnvdFile(home))) { await rm(caEnvdFile(home), { force: true }); out.push(`${caEnvdFile(home)} 지움`); }
+  await run('systemctl', ['--user', 'unset-environment', 'NODE_EXTRA_CA_CERTS']);
+  const unit = await nanoclawUnit(run);
+  if (unit && existsSync(caDropInFile(unit, home))) {
+    await rm(caDropInFile(unit, home), { force: true });
+    await run('systemctl', ['--user', 'daemon-reload']);
+    out.push(`나노클로 유닛 drop-in 지움 (${unit})`);
+  }
+  if (existsSync(overrideFile(repoRoot))) {
+    await rm(overrideFile(repoRoot), { force: true });
+    out.push('docker-compose.override.yml 지움');
+  }
+  return out;
+}
+
+/** uninstall 이 "회사 인증서 설정이 있나" 볼 때 (맥: LaunchAgent plist, 리눅스: environment.d 파일) */
+export function caAgentExists(home = os.homedir(), platform: NodeJS.Platform = hostPlatform()): boolean {
+  return existsSync(platform === 'linux' ? caEnvdFile(home) : caAgentPlist(home));
+}
+
 export interface CaState {
+  /** 리눅스면 'systemd' (agentInstalled = environment.d 파일, nanoclawPlist = 나노클로 유닛 drop-in) */
+  manager?: 'launchd' | 'systemd';
   pemCerts: number;
   agentInstalled: boolean;
   sessionEnv?: string;
@@ -99,6 +210,7 @@ export interface CaState {
 }
 
 export async function caState(run: Runner, repoRoot: string, pem: string, home = os.homedir()): Promise<CaState> {
+  if (hostPlatform() === 'linux') return caStateLinux(run, repoRoot, pem, home);
   const pemCerts = existsSync(pem) ? countCerts(await readFile(pem, 'utf8')) : 0;
   const uid = process.getuid?.() ?? 0;
   const agentInstalled = existsSync(caAgentPlist(home)) && (await run('launchctl', ['print', `gui/${uid}/${CA_LABEL}`])).code === 0;
@@ -121,9 +233,10 @@ export async function caState(run: Runner, repoRoot: string, pem: string, home =
 export function caGaps(s: CaState, pem: string): string[] {
   const gaps: string[] = [];
   if (!s.pemCerts) gaps.push(`인증서 파일 없음·비어 있음 (${pem})`);
-  if (!s.agentInstalled) gaps.push('로그인 때 넣는 LaunchAgent 없음');
-  if (s.sessionEnv !== pem) gaps.push('지금 세션 NODE_EXTRA_CA_CERTS 다름');
-  if (s.nanoclawPlist && s.nanoclawEnv !== pem) gaps.push('나노클로 서비스 plist 에 없음');
+  const sd = s.manager === 'systemd';
+  if (!s.agentInstalled) gaps.push(sd ? '로그인 때 넣는 environment.d 파일 없음·다름' : '로그인 때 넣는 LaunchAgent 없음');
+  if (s.sessionEnv !== pem) gaps.push(sd ? '지금 사용자 세션(systemd --user) NODE_EXTRA_CA_CERTS 다름' : '지금 세션 NODE_EXTRA_CA_CERTS 다름');
+  if (s.nanoclawPlist && s.nanoclawEnv !== pem) gaps.push(sd ? '나노클로 유닛 drop-in 에 없음' : '나노클로 서비스 plist 에 없음');
   if (!s.overrideOk) gaps.push('docker-compose.override.yml 없음·다름');
   if (s.n8nEnv !== CONTAINER_CA_PATH) gaps.push('n8n 컨테이너에 아직 없음 (다시 띄워야 함)');
   return gaps;
@@ -131,6 +244,7 @@ export function caGaps(s: CaState, pem: string): string[] {
 
 /** 빠진 것을 채운다. 한 일 목록을 돌려준다 */
 export async function applyCa(run: Runner, repoRoot: string, pem: string, home = os.homedir(), pauseMs = 2000): Promise<string[]> {
+  if (hostPlatform() === 'linux') return applyCaLinux(run, repoRoot, pem, home);
   const out: string[] = [];
   const uid = process.getuid?.() ?? 0;
   const s = await caState(run, repoRoot, pem, home);
@@ -170,6 +284,7 @@ export async function applyCa(run: Runner, repoRoot: string, pem: string, home =
 
 /** uninstall 용: LaunchAgent·세션 값·override 를 걷는다 (pem 은 ~/.naru 와 함께 지워짐) */
 export async function removeCa(run: Runner, repoRoot: string, home = os.homedir()): Promise<string[]> {
+  if (hostPlatform() === 'linux') return removeCaLinux(run, repoRoot, home);
   const out: string[] = [];
   const uid = process.getuid?.() ?? 0;
   if (existsSync(caAgentPlist(home))) {

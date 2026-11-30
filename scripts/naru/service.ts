@@ -1,4 +1,4 @@
-// naru-exec 상시 서비스 (macOS LaunchAgent) — 로드맵 2단계 R2-1, docs/maintenance.md
+// naru-exec 상시 서비스 (macOS LaunchAgent, Linux·WSL2 는 systemd 사용자 유닛) — 로드맵 2단계 R2-1·2-B S-4, docs/maintenance.md
 //
 // node scripts/naru.ts service install [--dry-run] [--port N]
 // node scripts/naru.ts service status  [--port N]
@@ -14,12 +14,13 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { UsageError, hostOs, hostPlatform } from './platform.ts';
 
 export const LABEL = 'com.naru-ai.naru-exec';
 export const DEFAULT_PORT = 8790;
 const MIN_NODE = [22, 18] as const;
 
-export class UsageError extends Error {}
+export { UsageError };
 
 export interface ServiceSpec {
   label: string;
@@ -189,6 +190,7 @@ function requireMac() {
 function line(label: string, value: string) { console.log(`${label.padEnd(10)} ${value}`); }
 
 export async function install(repoRoot: string, opts: { dryRun: boolean; port: number }) {
+  if (hostPlatform() === 'linux') return installLinux(repoRoot, opts);
   const p = paths();
   if (!nodeVersionOk(process.version)) throw new UsageError(`Node ${MIN_NODE.join('.')} 이상이 필요합니다 (지금 ${process.version})`);
   const spec: ServiceSpec = { label: LABEL, node: process.execPath, repoRoot, pathEnv: buildPathEnv(process.execPath, process.env.PATH), logDir: p.logDir };
@@ -232,6 +234,7 @@ export async function install(repoRoot: string, opts: { dryRun: boolean; port: n
 }
 
 export async function status(opts: { port: number }) {
+  if (hostPlatform() === 'linux') return statusLinux(opts);
   requireMac();
   const p = paths();
   const st = await launchdState(p);
@@ -250,6 +253,7 @@ export async function status(opts: { port: number }) {
 }
 
 export async function restart(opts: { port: number }) {
+  if (hostPlatform() === 'linux') return restartLinux(opts);
   requireMac();
   const p = paths();
   const st = await launchdState(p);
@@ -263,6 +267,7 @@ export async function restart(opts: { port: number }) {
 }
 
 export async function uninstall() {
+  if (hostPlatform() === 'linux') return uninstallLinux();
   requireMac();
   const p = paths();
   const st = await launchdState(p);
@@ -274,6 +279,205 @@ export async function uninstall() {
   }
   if (existsSync(p.plist)) { await unlink(p.plist); line('plist', `지움: ${p.plist}`); }
   line('로그', `남겨 둠: ${p.logDir}`);
+  console.log('\n예전처럼 쓰려면: cd naru-exec && npm start');
+}
+
+// ---------- Linux·WSL2: systemd 사용자 유닛 (S-4, 실제 Windows PC 확인 전) ----------
+//
+// ~/.config/systemd/user/naru-ai-naru-exec.service, systemctl --user, 로그 ~/.local/state/naru-ai/
+// 맥 plist 와 같은 명령(node --env-file=.env src/server.ts)·같은 재시작 간격(30초)·같은 로그 파일 이름.
+
+export const SYSTEMD_UNIT = 'naru-ai-naru-exec.service';
+const SHOW_PROPS = 'LoadState,ActiveState,SubState,MainPID,NRestarts,Result,ExecMainStatus';
+
+export interface LinuxPaths { unit: string; logDir: string }
+
+export function linuxPaths(home = os.homedir(), env: NodeJS.ProcessEnv = process.env): LinuxPaths {
+  const state = env.XDG_STATE_HOME && path.isAbsolute(env.XDG_STATE_HOME) ? env.XDG_STATE_HOME : path.join(home, '.local', 'state');
+  return { unit: path.join(home, '.config', 'systemd', 'user', SYSTEMD_UNIT), logDir: path.join(state, 'naru-ai') };
+}
+
+/** systemd 유닛 값 따옴표 (공백·따옴표·역슬래시, % 지정자는 %% 로) */
+export function systemdQuote(s: string): string {
+  return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%')}"`;
+}
+
+export function buildSystemdUnit(spec: ServiceSpec): string {
+  const env: Record<string, string> = { PATH: spec.pathEnv };
+  if (spec.node.includes('/.nvm/')) env.NVM_BIN = path.dirname(spec.node);
+  return `# naru-ai: scripts/naru.ts service install 이 만든 파일. 직접 고치지 말고 다시 install 한다 (docs/maintenance.md)
+[Unit]
+Description=naru-ai naru-exec (호스트 작업 실행기, 127.0.0.1)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${systemdQuote(path.join(spec.repoRoot, 'naru-exec'))}
+ExecStart=${programArgs(spec).map(systemdQuote).join(' ')}
+${Object.entries(env).map(([k, v]) => `Environment=${systemdQuote(`${k}=${v}`)}`).join('\n')}
+Restart=always
+RestartSec=30
+StandardOutput=append:${path.join(spec.logDir, 'naru-exec.log')}
+StandardError=append:${path.join(spec.logDir, 'naru-exec.err.log')}
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+/** 유닛에서 ExecStart 첫 값(node 경로)을 꺼낸다 */
+export function nodeFromUnit(text: string): string | undefined {
+  const m = text.match(/^ExecStart="((?:[^"\\]|\\.)*)"/m);
+  return m ? m[1]!.replace(/\\(.)/g, '$1').replace(/%%/g, '%') : undefined;
+}
+
+export interface SystemdState { loaded: boolean; active?: string; sub?: string; pid?: number; restarts?: number; result?: string; exitStatus?: string }
+
+/** `systemctl --user show <unit> -p …` 출력 (KEY=값 줄). 없는 유닛도 code 0 + LoadState=not-found */
+export function parseSystemctlShow(out: string): SystemdState {
+  const kv = new Map(out.split('\n').map((l) => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim()] as const; }).filter(([k]) => k));
+  const num = (k: string) => { const v = kv.get(k); return v && /^\d+$/.test(v) && v !== '0' ? Number(v) : undefined; };
+  return {
+    loaded: kv.get('LoadState') === 'loaded',
+    active: kv.get('ActiveState') || undefined,
+    sub: kv.get('SubState') || undefined,
+    pid: num('MainPID'),
+    restarts: num('NRestarts'),
+    result: kv.get('Result') || undefined,
+    exitStatus: kv.get('ExecMainStatus') || undefined,
+  };
+}
+
+export type CmdRunner = (cmd: string, args: string[], opts?: { timeoutMs?: number; cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+export async function systemdState(unit: string, r: CmdRunner = (c, a) => run(c, a)): Promise<SystemdState> {
+  const x = await r('systemctl', ['--user', 'show', unit, '-p', SHOW_PROPS]);
+  return x.code === 0 ? parseSystemctlShow(x.stdout) : { loaded: false };
+}
+
+/** systemctl --user 가 안 되면(WSL 에 systemd 꺼짐 등) 알아보기 쉬운 오류로 */
+function systemdHint(stderr: string): string {
+  if (/Failed to connect to bus|System has not been booted with systemd|No medium found/i.test(stderr)) {
+    return hostOs() === 'wsl'
+      ? 'systemd 가 꺼져 있습니다. /etc/wsl.conf 에 [boot] systemd=true 를 넣고 Windows 에서 wsl --shutdown 뒤 다시 여세요 (scripts/bootstrap-wsl.sh 가 해 줌)'
+      : 'systemd 사용자 세션이 없습니다 (systemctl --user). 로그인 세션에서 실행하세요';
+  }
+  return stderr.trim();
+}
+
+/** 서비스 관리 방식 하나로 보기 — doctor·setup·install·uninstall 이 같이 쓴다 (맥은 예전 값 그대로) */
+export interface ExecService { manager: 'launchd' | 'systemd'; file: string; logDir: string; target: string }
+
+export function execService(platform: NodeJS.Platform = hostPlatform(), home = os.homedir()): ExecService {
+  if (platform === 'linux') { const l = linuxPaths(home); return { manager: 'systemd', file: l.unit, logDir: l.logDir, target: SYSTEMD_UNIT }; }
+  const p = paths(home);
+  return { manager: 'launchd', file: p.plist, logDir: p.logDir, target: p.target };
+}
+
+/** 등록돼 있는지 (맥: launchctl print, 리눅스: LoadState=loaded) */
+export async function execServiceLoaded(r: CmdRunner, platform: NodeJS.Platform = hostPlatform()): Promise<boolean> {
+  if (platform === 'linux') return (await systemdState(SYSTEMD_UNIT, r)).loaded;
+  return (await r('launchctl', ['print', paths().target])).code === 0;
+}
+
+/** 다시 띄우기 (맥: launchctl kickstart -k, 리눅스: systemctl --user restart) */
+export async function execServiceRestart(r: CmdRunner, platform: NodeJS.Platform = hostPlatform()) {
+  if (platform === 'linux') return r('systemctl', ['--user', 'restart', SYSTEMD_UNIT]);
+  return r('launchctl', ['kickstart', '-k', paths().target]);
+}
+
+async function mustSystemctl(args: string[], what: string) {
+  const r = await run('systemctl', ['--user', ...args]);
+  if (r.code !== 0) throw new UsageError(`${what} 실패 (code ${r.code}): ${systemdHint(r.stderr)}`);
+}
+
+/** 로그아웃해도(WSL 창을 닫아도) 사용자 서비스가 남도록 linger. 못 켜도 설치는 계속 */
+async function ensureLinger(): Promise<string> {
+  const user = os.userInfo().username;
+  const s = await run('loginctl', ['show-user', user, '-p', 'Linger']);
+  if (/Linger=yes/.test(s.stdout)) return 'linger 켜져 있음';
+  const e = await run('loginctl', ['enable-linger', user]);
+  return e.code === 0 ? 'linger 켬 (로그아웃해도 유지)' : `⚠️ linger 를 못 켬 (${e.stderr.trim() || e.code}) — sudo loginctl enable-linger ${user}`;
+}
+
+export async function installLinux(repoRoot: string, opts: { dryRun: boolean; port: number }) {
+  const l = linuxPaths();
+  if (!nodeVersionOk(process.version)) throw new UsageError(`Node ${MIN_NODE.join('.')} 이상이 필요합니다 (지금 ${process.version})`);
+  const spec: ServiceSpec = { label: SYSTEMD_UNIT, node: process.execPath, repoRoot, pathEnv: buildPathEnv(process.execPath, process.env.PATH), logDir: l.logDir };
+  const unit = buildSystemdUnit(spec);
+  if (opts.dryRun) {
+    console.log(`# ${l.unit} 에 쓸 내용 (--dry-run: 아무것도 바꾸지 않음)\n`);
+    console.log(unit);
+    return;
+  }
+  if (!existsSync(path.join(repoRoot, 'naru-exec', '.env'))) {
+    throw new UsageError('naru-exec/.env 가 없습니다. naru-exec/README.md "실행"대로 먼저 만들어 주세요');
+  }
+  const before = await systemdState(SYSTEMD_UNIT);
+  if (!before.loaded || before.active !== 'active') {
+    const pr = await probe(opts.port);
+    if (pr.kind !== 'down') {
+      throw new UsageError(`포트 ${opts.port}에 이미 무언가 떠 있습니다: ${describeProbe(pr)}\n  터미널에서 돌던 npm start가 있으면 그 창에서 Ctrl+C로 끄고 다시 실행하세요`);
+    }
+  }
+  await mkdir(l.logDir, { recursive: true, mode: 0o700 });
+  await mkdir(path.dirname(l.unit), { recursive: true });
+  const tmp = `${l.unit}.tmp-${process.pid}`;
+  await writeFile(tmp, unit, { mode: 0o644 });
+  await rename(tmp, l.unit);
+  line('unit', `작성: ${l.unit}`);
+  await mustSystemctl(['daemon-reload'], 'systemctl --user daemon-reload');
+  await mustSystemctl(['enable', SYSTEMD_UNIT], 'systemctl --user enable');
+  await mustSystemctl(['restart', SYSTEMD_UNIT], 'systemctl --user restart');
+  line('systemd', `enable + restart ${SYSTEMD_UNIT} 완료`);
+  line('linger', await ensureLinger());
+  const up = await waitUp(opts.port, 10);
+  line('응답', describeProbe(up));
+  if (up.kind !== 'auth_required') {
+    console.log(`\n뜨지 않았습니다. 오류 로그를 보세요: tail -n 20 ${path.join(l.logDir, 'naru-exec.err.log')}  (또는 journalctl --user -u ${SYSTEMD_UNIT} -n 20)`);
+    process.exitCode = 1;
+  }
+}
+
+export async function statusLinux(opts: { port: number }) {
+  const l = linuxPaths();
+  const st = await systemdState(SYSTEMD_UNIT);
+  if (!st.loaded) line('systemd', '등록 안 됨');
+  else line('systemd', `${st.active ?? '?'}/${st.sub ?? '?'}${st.pid ? ` (pid ${st.pid})` : ''}${st.exitStatus && st.exitStatus !== '0' ? `, 마지막 종료 코드 ${st.exitStatus}` : ''}${st.restarts ? `, 재시작 ${st.restarts}번` : ''}`);
+  if (existsSync(l.unit)) {
+    const node = nodeFromUnit(await readFile(l.unit, 'utf8'));
+    if (node) line('node', existsSync(node) ? node : `${node} — 없음! Node를 바꿨으면 service install 을 다시 하세요`);
+  } else {
+    line('unit', '없음');
+  }
+  const pr = await probe(opts.port);
+  line('응답', `127.0.0.1:${opts.port} → ${describeProbe(pr)}`);
+  line('로그', path.join(l.logDir, 'naru-exec.log'));
+  if (st.loaded && pr.kind !== 'auth_required') process.exitCode = 1;
+}
+
+export async function restartLinux(opts: { port: number }) {
+  const st = await systemdState(SYSTEMD_UNIT);
+  if (!st.loaded) throw new UsageError('등록되어 있지 않습니다. service install 을 먼저 하세요');
+  await mustSystemctl(['restart', SYSTEMD_UNIT], 'systemctl --user restart');
+  line('systemd', 'restart 완료');
+  const up = await waitUp(opts.port, 10);
+  line('응답', describeProbe(up));
+  if (up.kind !== 'auth_required') process.exitCode = 1;
+}
+
+export async function uninstallLinux() {
+  const l = linuxPaths();
+  const st = await systemdState(SYSTEMD_UNIT);
+  if (st.loaded) {
+    const r = await run('systemctl', ['--user', 'disable', '--now', SYSTEMD_UNIT]);
+    line('systemd', r.code === 0 ? 'disable --now 완료' : `disable 실패 (code ${r.code}): ${systemdHint(r.stderr)}`);
+  } else {
+    line('systemd', '등록 안 됨');
+  }
+  if (existsSync(l.unit)) { await unlink(l.unit); line('unit', `지움: ${l.unit}`); }
+  await run('systemctl', ['--user', 'daemon-reload']);
+  line('로그', `남겨 둠: ${l.logDir}`);
   console.log('\n예전처럼 쓰려면: cd naru-exec && npm start');
 }
 

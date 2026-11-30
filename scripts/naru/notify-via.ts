@@ -24,6 +24,7 @@ import { type BriefingLike, type Profile, RELAY_CREDENTIAL, applyProfile, readPr
 import { type NclMgRow, findRelayMg, judgeNotifyVia, notifyRouteFile, notifyRouteFor, relayChecks } from './relay.ts';
 import { importAndPublish } from './rollback.ts';
 import { type NclDest, destinationFor } from './setup.ts';
+import { clipboardCmd, hostOs } from './platform.ts';
 import { UsageError } from './service.ts';
 
 const N8N = 'naru-n8n';
@@ -56,9 +57,9 @@ export function nextProfile(p: Profile, via: Via, relayDestination?: string): Pr
 export function credentialHint(nanoclawEnv: string): string {
   return [
     `n8n 자격 증명 ${RELAY_CREDENTIAL.name} (Bearer Auth) 이 필요합니다. n8n 이 공용 봇 중계로 알림을 보낼 때 씁니다:`,
-    `  1. 이 PC 공용 봇 토큰을 화면에 띄우지 않고 클립보드로:  grep '^SLACK_BOT_TOKEN_RELAY=' ${nanoclawEnv} | cut -d= -f2- | tr -d '\\n' | pbcopy`,
+    `  1. 이 PC 공용 봇 토큰을 화면에 띄우지 않고 클립보드로:  grep '^SLACK_BOT_TOKEN_RELAY=' ${nanoclawEnv} | cut -d= -f2- | tr -d '\\n' | ${clipboardCmd()}`,
     '  2. n8n(http://localhost:5678) → Overview → Credentials → Create credential → Bearer Auth',
-    `     이름 ${RELAY_CREDENTIAL.name} (그대로), Bearer Token 칸에 ⌘V → Save`,
+    `     이름 ${RELAY_CREDENTIAL.name} (그대로), Bearer Token 칸에 ${hostOs() === 'macos' ? '⌘V' : 'Ctrl+V'} → Save`,
     '  3. 다시: node scripts/naru.ts relay notify shared',
     '  (relay pair 로 다시 연결하면 토큰이 바뀌므로 이 자격 증명도 다시 붙여 넣는다)',
   ].join('\n');

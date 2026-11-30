@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadBriefingConfig } from '../briefing.ts';
 import { type Runner, defaultRun, parseNcl } from './doctor.ts';
+import { requireHost } from './platform.ts';
 import { UsageError } from './service.ts';
 
 const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
@@ -219,7 +220,7 @@ export async function snapshotMain(repoRoot: string, args: string[]) {
     console.log(`\n위치: ${backupRoot()}  (오래된 것은 폴더째 지우면 됨. git 태그 naru-snap-*·이미지 태그도 남아 있음)`);
     return;
   }
-  if (process.platform !== 'darwin') throw new UsageError('macOS에서만 동작합니다');
+  requireHost();
   let name: string | undefined;
   let n8nData = true;
   for (const a of args) {

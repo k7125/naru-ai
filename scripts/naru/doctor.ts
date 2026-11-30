@@ -17,7 +17,8 @@ import { loadBriefingConfig, taskSlug } from '../briefing.ts';
 import { expectedProvider, readProfileSync } from './profile.ts';
 import { judgeNoticePatch, readPollLoop } from './runner-patch.ts';
 import { summarize as summarizeBriefing, validateMyBriefing } from '../../naru/briefing/my-briefing-check.ts';
-import { DEFAULT_PORT, UsageError, describeProbe, nodeFromPlist, nodeVersionOk, parseLaunchctlPrint, paths as execPaths, probe } from './service.ts';
+import { DEFAULT_PORT, SYSTEMD_UNIT, UsageError, describeProbe, linuxPaths, nodeFromPlist, nodeFromUnit, nodeVersionOk, parseLaunchctlPrint, parseSystemctlShow, paths as execPaths, probe } from './service.ts';
+import { hostOs, hostPlatform, requireHost } from './platform.ts';
 
 export type Level = 'ok' | 'warn' | 'fail' | 'info';
 export interface Check { level: Level; label: string; detail: string; hint?: string }
@@ -70,6 +71,50 @@ export function judgeLaunchd(label: string, printOut: string, code: number, miss
   if (st.state !== 'running') return { level: 'fail', label, detail: `${st.state ?? '?'}${st.lastExit ? `, 마지막 종료 코드 ${st.lastExit}` : ''}`, hint: missingHint };
   return { level: 'ok', label, detail: `running (pid ${st.pid ?? '?'})` };
 }
+
+// ---------- 나노클로 서비스 (맥 launchd / 리눅스 systemd 사용자 유닛 nanoclaw-v2-<slug>) ----------
+
+/** `systemctl --user list-unit-files --no-legend --plain 'nanoclaw*'` 에서 첫 유닛 */
+export function findNanoclawUnit(listUnitFiles: string): string | undefined {
+  return listUnitFiles.split('\n').map((l) => l.trim().split(/\s+/)[0]).find((u): u is string => !!u && /^nanoclaw[\w.@-]*\.service$/.test(u));
+}
+
+/** 나노클로 서비스 이름 (맥: com.nanoclaw* 라벨, 리눅스: nanoclaw*.service). 못 찾으면 undefined */
+export async function findNanoclawService(run: Runner, platform: NodeJS.Platform = hostPlatform()): Promise<string | undefined> {
+  if (platform === 'linux') return findNanoclawUnit((await run('systemctl', ['--user', 'list-unit-files', '--no-legend', '--plain', 'nanoclaw*'])).stdout);
+  return findNanoclawLabel((await run('launchctl', ['list'])).stdout);
+}
+
+/** 나노클로 서비스 다시 띄우기 (맥: launchctl kickstart -k gui/<uid>/<라벨>, 리눅스: systemctl --user restart) */
+export function restartNanoclawService(run: Runner, name: string, opts: { timeoutMs?: number; uid?: string } = {}, platform: NodeJS.Platform = hostPlatform()) {
+  if (platform === 'linux') return run('systemctl', ['--user', 'restart', name], { timeoutMs: opts.timeoutMs });
+  return run('launchctl', ['kickstart', '-k', `gui/${opts.uid ?? String(process.getuid?.() ?? 0)}/${name}`], opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : undefined);
+}
+
+/** 사람에게 보여 줄 재시작 명령 (이름을 모르면 찾아서 하는 한 줄) */
+export function nanoclawRestartHint(name?: string, platform: NodeJS.Platform = hostPlatform()): string {
+  if (platform === 'linux') return `systemctl --user restart ${name ?? "$(systemctl --user list-unit-files --no-legend --plain 'nanoclaw*' | awk '{print $1; exit}')"}`;
+  return name ? `launchctl kickstart -k gui/$(id -u)/${name}` : 'launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk \'/com\\.nanoclaw/{print $3; exit}\')';
+}
+
+/** systemd 사용자 유닛 판정 (judgeLaunchd 의 리눅스 짝) */
+export function judgeSystemd(label: string, showOut: string, code: number, missingHint: string): Check {
+  const st = code === 0 ? parseSystemctlShow(showOut) : { loaded: false } as ReturnType<typeof parseSystemctlShow>;
+  if (!st.loaded) return { level: 'fail', label, detail: '등록 안 됨', hint: missingHint };
+  if (st.active !== 'active') return { level: 'fail', label, detail: `${st.active ?? '?'}/${st.sub ?? '?'}${st.exitStatus && st.exitStatus !== '0' ? `, 마지막 종료 코드 ${st.exitStatus}` : ''}`, hint: missingHint };
+  return { level: 'ok', label, detail: `running (pid ${st.pid ?? '?'})` };
+}
+
+/** 리눅스: n8n 컨테이너 안에서 host.docker.internal:8790 (naru-exec) 에 닿는지 — WSL2 네트워크가 맞는지 보는 줄 */
+export function judgeN8nToExec(out: string, code: number): Check {
+  const label = 'n8n → naru-exec';
+  const st = out.match(/^STATUS (\d+)/m)?.[1];
+  if (code === 0 && st === '401') return { level: 'ok', label, detail: 'host.docker.internal:8790 → 401 (정상)' };
+  const why = st ? `HTTP ${st}` : (out.match(/^ERR (.+)$/m)?.[1] ?? `exit ${code}`);
+  return { level: 'fail', label, detail: `닿지 않음 (${why})`, hint: hostOs() === 'wsl' ? 'Docker Desktop(WSL2 백엔드) + WSL 네트워크 mirrored 인지 — docs/setup.md "Windows (WSL2)"' : 'Docker Desktop 이 아닌 Docker Engine 이면 host.docker.internal 이 127.0.0.1 naru-exec 에 닿지 않음 — docs/setup.md "Windows (WSL2)"' };
+}
+
+export const N8N_TO_EXEC_JS = `fetch("http://host.docker.internal:${DEFAULT_PORT}/actions/sync_repos",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(5000)}).then(r=>console.log("STATUS "+r.status)).catch(e=>{console.log("ERR "+(e.cause?.code||e.name));process.exit(3)})`;
 
 export function judgeNanoclawVersion(describe: string, code: number, wantTag: string | null, dirtyCount: number, extraLocal?: string[]): Check {
   if (code !== 0) return { level: 'fail', label: '나노클로 버전', detail: 'git describe 실패 (~/nanoclaw 확인)' };
@@ -275,7 +320,7 @@ function getJson(url: string, timeoutMs = 3000): Promise<number> {
 }
 
 export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runner = defaultRun): Promise<Check[]> {
-  if (process.platform !== 'darwin') throw new UsageError('macOS에서만 동작합니다');
+  const platform = requireHost();
   const checks: Check[] = [];
   const versions = JSON.parse(await readFile(path.join(repoRoot, 'config/versions.json'), 'utf8')) as { node: { min: string }; nanoclaw: { tag: string | null }; opencodeSdk?: string };
   const cfg = await loadBriefingConfig(repoRoot);
@@ -304,29 +349,50 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   checks.push(hz === 200 ? { level: 'ok', label: 'n8n 응답', detail: '/healthz 200' } : { level: 'fail', label: 'n8n 응답', detail: hz ? `/healthz ${hz}` : '연결 안 됨' });
 
   // 3. naru-exec
-  const ep = execPaths();
-  const eprint = await run('launchctl', ['print', ep.target]);
-  checks.push(judgeLaunchd('naru-exec 서비스', eprint.stdout, eprint.code, 'node scripts/naru.ts service install'));
+  const ep = platform === 'linux' ? { ...linuxPaths(), plist: linuxPaths().unit } : execPaths();
+  if (platform === 'linux') {
+    const show = await run('systemctl', ['--user', 'show', SYSTEMD_UNIT, '-p', 'LoadState,ActiveState,SubState,MainPID,NRestarts,Result,ExecMainStatus']);
+    checks.push(judgeSystemd('naru-exec 서비스', show.stdout, show.code, 'node scripts/naru.ts service install'));
+  } else {
+    const eprint = await run('launchctl', ['print', execPaths().target]);
+    checks.push(judgeLaunchd('naru-exec 서비스', eprint.stdout, eprint.code, 'node scripts/naru.ts service install'));
+  }
   if (existsSync(ep.plist)) {
-    const node = nodeFromPlist(await readFile(ep.plist, 'utf8'));
+    const text = await readFile(ep.plist, 'utf8');
+    const node = platform === 'linux' ? nodeFromUnit(text) : nodeFromPlist(text);
     if (node && !existsSync(node)) checks.push({ level: 'fail', label: 'naru-exec node', detail: `${node} 없음`, hint: 'Node를 바꿨으면 node scripts/naru.ts service install 다시' });
     else if (node && node !== process.execPath) checks.push({ level: 'info', label: 'naru-exec node', detail: `서비스 ${node}, 지금 셸 ${process.execPath}` });
   }
   const pr = await probe(DEFAULT_PORT);
   checks.push(pr.kind === 'auth_required' ? { level: 'ok', label: 'naru-exec 응답', detail: '401 (정상)' } : { level: 'fail', label: 'naru-exec 응답', detail: describeProbe(pr) });
+  if (platform === 'linux' && pr.kind === 'auth_required') {
+    // 맥은 Docker Desktop 이 host.docker.internal → 맥 127.0.0.1 로 이어 줘서 확인된 길. 리눅스·WSL2 는 구성에 따라 달라 따로 본다
+    const ne = await run('docker', ['exec', 'naru-n8n', 'node', '-e', N8N_TO_EXEC_JS], { timeoutMs: 20_000 });
+    checks.push(judgeN8nToExec(ne.stdout, ne.code));
+  }
   {
     const cc = await run(process.execPath, ['--env-file-if-exists=.env', 'src/cli.ts', 'check-config'], { cwd: path.join(repoRoot, 'naru-exec'), timeoutMs: 60_000 });
     checks.push(judgeRepos(cc.stdout, cc.code, cc.stderr));
   }
 
   // 4. 나노클로
-  const list = await run('launchctl', ['list']);
-  const ncLabel = findNanoclawLabel(list.stdout);
-  if (!ncLabel) checks.push({ level: 'fail', label: '나노클로 서비스', detail: 'com.nanoclaw* 등록 안 됨' });
-  else {
-    const p = await run('launchctl', ['print', `gui/${uid}/${ncLabel}`]);
-    const c = judgeLaunchd('나노클로 서비스', p.stdout, p.code, `launchctl kickstart -k gui/$(id -u)/${ncLabel}`);
-    checks.push({ ...c, detail: `${c.detail} — ${ncLabel}` });
+  if (platform === 'linux') {
+    const unit = await findNanoclawService(run, platform);
+    if (!unit) checks.push({ level: 'fail', label: '나노클로 서비스', detail: 'nanoclaw*.service (systemd 사용자 유닛) 등록 안 됨', hint: '나노클로 마법사가 systemd 가 없어 nohup 으로 띄웠을 수 있음 — WSL 이면 systemd=true 뒤 마법사 다시' });
+    else {
+      const sh = await run('systemctl', ['--user', 'show', unit, '-p', 'LoadState,ActiveState,SubState,MainPID,NRestarts,Result,ExecMainStatus']);
+      const c = judgeSystemd('나노클로 서비스', sh.stdout, sh.code, nanoclawRestartHint(unit, platform));
+      checks.push({ ...c, detail: `${c.detail} — ${unit}` });
+    }
+  } else {
+    const list = await run('launchctl', ['list']);
+    const ncLabel = findNanoclawLabel(list.stdout);
+    if (!ncLabel) checks.push({ level: 'fail', label: '나노클로 서비스', detail: 'com.nanoclaw* 등록 안 됨' });
+    else {
+      const p = await run('launchctl', ['print', `gui/${uid}/${ncLabel}`]);
+      const c = judgeLaunchd('나노클로 서비스', p.stdout, p.code, `launchctl kickstart -k gui/$(id -u)/${ncLabel}`);
+      checks.push({ ...c, detail: `${c.detail} — ${ncLabel}` });
+    }
   }
   const desc = await run('git', ['-C', nanoclawDir, 'describe', '--tags', '--always', '--match', 'v*']);
   const dirty = await run('git', ['-C', nanoclawDir, 'status', '--porcelain']);
@@ -359,7 +425,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
       const gaps = caGaps(await caState(run, repoRoot, pem), pem);
       checks.push(gaps.length
         ? { level: 'warn', label: '회사 인증서', detail: gaps.join(' / '), hint: 'node scripts/naru.ts setup (corp-ca 단계)' }
-        : { level: 'ok', label: '회사 인증서', detail: `${prof.caCert} — 로그인 LaunchAgent·나노클로 서비스·n8n` });
+        : { level: 'ok', label: '회사 인증서', detail: `${prof.caCert} — ${platform === 'linux' ? '사용자 환경(environment.d)·나노클로 유닛' : '로그인 LaunchAgent·나노클로 서비스'}·n8n` });
     }
     const t = await run(ncl, ['tasks', 'list', '--group', cfg.agentGroupId, '--json']);
     checks.push(...judgeTasks(parseNcl(t.stdout), taskSlug(cfg.task.name)));

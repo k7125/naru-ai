@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { Runner } from './naru/doctor.ts';
 import { CONTAINER_CA_PATH, applyCa, caGaps, countCerts, isInterception, probeNodeTls, renderCaAgent, renderOverride } from './naru/corp-ca.ts';
+process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 console.log = () => {};
 

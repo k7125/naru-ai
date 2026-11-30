@@ -151,14 +151,15 @@
 - 절차·설계: [docs/setup.md](setup.md)
 - 11/22 결정: 3단계(공용 봇 + 중계 서버)는 미루고 이것 먼저. PC마다 Slack 앱·데모 캘린더를 따로, Windows는 WSL2, 나노클로는 집 맥과 같은 커밋
 - 11/23 결정: 맥 두 대(집·회사) 설치를 확인했으니 2-B는 여기서 멈춘다. **다음은 로드맵 3단계(공용 봇 + 중계 서버)**. S-4(리눅스·WSL2 지원)는 3단계 뒤에 코드만, S-5(Windows 설치 시험)는 시험할 PC가 생길 때까지 보류
+- 11/30: S-4 코드 완료 (맥 동작은 그대로 — 맥에서는 예전 명령을 그대로 부름). S-5는 예선 뒤, 결선 진출 시. 예선 문서에는 "WSL2로 Windows도 지원(코드), 실제 PC 확인은 결선 전"으로 쓴다
 
 | 날짜 | 할 일 | 누가 | 상태 |
 |---|---|---|---|
 | 11/23 (월) | S-1: `preflight`(설치 전 점검: OS·도구·바깥 주소, 프록시·인증서 오류 구분) + `profile`(~/.naru/profile.json, 없으면 집 맥 값) + briefing.ts·관리 명령이 profile을 따르게, update가 워크플로를 이 PC 캘린더·Slack id로 바꿔 가져오게 / 회사 맥 사전 확인(칩, 회사망에서 Claude·Slack·Docker 접속) | Claude Code + 직접 | ✅ (11/22에 당겨서 완료: 집 맥 그대로 확인, 회사 맥 M4·Claude 접속·Docker 가능) |
 | 11/24 (화) | S-2: `setup`(macOS) — 자동 단계(.env 만들기, n8n 띄우기, 워크플로 이 PC 값으로 가져오기·게시, naru-exec .env·서비스, 충돌 알림 설정, 브리핑 sync·예약, doctor)와 사람 단계(나노클로 같은 커밋 설치, 새 Slack 앱, OneCLI 키, n8n 소유자·자격 증명 4개·데이터 테이블, 새 캘린더, 시연 레포 접근) 확인, 이어서 하기, **모델 선택(Claude/Gemini)**과 `model use` | Claude Code + 직접 | ✅ (11/22에 당겨서 완료: setup 22단계·model use·시험 169개, 집 맥 status·model show·doctor 정상) |
 | 11/25 (수) | S-3: 회사 맥북에 설치 → 고친 것 반영 | 직접 + Claude Code | ✅ (11/23에 당겨서 완료: setup 23단계 통과·doctor --mcp ✅, Slack DM 5가지 확인. 고친 것 12건 — docs/setup.md "회사 맥 설치 중 만난 것") |
-| ~~11/26 (목)~~ | S-4: 리눅스(WSL2) 지원 — naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 | Claude Code | ⏸ 로드맵 3단계 뒤로 (11/23 결정) |
-| ~~11/27~28~~ | S-5: 집 Windows PC에 WSL2 + Docker Desktop으로 설치 | 직접 + Claude Code | ⏸ 보류 — 시험할 Windows PC가 마땅치 않음 (11/23 결정) |
+| 11/30 | S-4: 리눅스(WSL2) 지원 — naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 | Claude Code | ✅ 코드 (11/30: 관리 명령 전부 리눅스 분기, 회사 인증서·preflight·bootstrap-wsl.sh, 맥 동작 그대로 — 맥 시험 248개 + 리눅스 시험 18개. 실제 Windows PC 확인은 S-5, docs/setup.md "Windows (WSL2)") |
+| ~~11/27~28~~ | S-5: 집 Windows PC에 WSL2 + Docker Desktop으로 설치 | 직접 + Claude Code | ⏸ 예선 뒤 (결선 진출 시) — 11/30 결정: 예선 문서에는 "WSL2로 Windows 지원(코드)"까지만 |
 | 11/29~30 | 여유 (밀린 것) | 직접 | ➖ 동료 설치·리허설에 씀 |
 
 ---
@@ -251,6 +252,7 @@
 - 미뤄 둔 11/28~30 작업: 3장면 연속 테스트, 시연 대본, 백업 영상
 - 확인 안 한 것: 재부팅 뒤 naru-exec 자동 시작, 깨우기 예약(pmset), PC가 꺼졌다 켜질 때 놓친 브리핑
 - 동료 설치·피드백 (준비 2~5, 동료 모델 결정, 충돌 카드 확인)
+- S-5: Windows PC에 WSL2로 설치해 보기 (docs/setup.md "Windows (WSL2)" 순서·"아직 모르는 것" 4가지)
 - 시간이 남으면 open_ide(IntelliJ 실행), 놓친 루틴 따라잡기, 목업 그룹웨어 Playwright 수집기 (naru-exec collect_groupware) — 결정 문서 참고
 
 ---
@@ -268,7 +270,8 @@
 8. 기대 효과: 아침 루틴 시간 × 사용자 수 (가정을 밝힌 추정치)
 9. 로드맵 — 이미 된 것과 남은 것을 나눠 쓴다 (11/30 기준)
    - 된 것: 모델 Claude ↔ Gemini 한 줄 전환(회사 유선망에서는 Gemini만 통과), 공용 봇 + 중계 서버(개인봇·공용 봇·혼용), 설치 20분·업데이트·되돌리기, 내 브리핑(템플릿 + 말로 바꾸기)
-   - 남은 것: 그룹웨어 연동(Playwright), 회사 키·서버로 이전(중계·키 배포), 컨테이너 외부 접속 제한, 브리핑 새 데이터 도구(환율 등), Windows(WSL2)
+   - 된 것(코드): Windows 지원 — WSL2(Ubuntu) + Docker Desktop, 관리 명령이 systemd 사용자 서비스로 (실제 Windows PC 확인은 결선 진출 시)
+   - 남은 것: 그룹웨어 연동(Playwright), 회사 키·서버로 이전(중계·키 배포), 컨테이너 외부 접속 제한, 브리핑 새 데이터 도구(환율 등), Windows PC 실제 설치 확인
    - 그림으로 (11/24 요청): 메시지가 가는 길 — 개인봇은 Slack 서버 ⇄ PC 나노클로 직접(Socket Mode), 공용 봇은 Slack 서버 ⇄ 중계 서버(진짜 토큰, 사람별 길 안내) ⇄ 각자 PC 나노클로(PC 토큰). Slack 서버·중계·PC가 각각 하는 일, 진짜 토큰은 중계에만·PC는 자기 DM만, 중계는 내용을 저장하지 않음, PC는 바깥으로 나가는 연결만(포트 열지 않음)
 
 ### 예상 질문
@@ -325,7 +328,7 @@
 | 회사 Vertex AI(Gemini) 연결 | 로드맵 1단계 완료 — 개인 Gemini 키로 전환 가능(11/23), 회사 키는 신청 안 함 |
 | n8n 완전 컨테이너화 + naru-exec 상시 서비스(launchd 등록, 자동 시작) | 로드맵 2단계 완료 (R2-1 LaunchAgent, 재부팅 뒤 자동 시작은 아직 확인 전) |
 | 설치 마법사, 업데이트, 롤백 | 완료 — 2단계(update·rollback), 2-B(setup), 동료 설치(`install`, 약 20분) |
-| macOS·Windows 동시 지원 | 맥 두 대(집·회사) 완료, Windows(WSL2)는 보류 |
+| macOS·Windows 동시 지원 | 맥 두 대(집·회사) 완료, Windows는 WSL2 코드 지원 완료(11/30, S-4) — 실제 PC 설치 확인(S-5)은 결선 진출 시 |
 | 공용 봇 + 중계 서버 | 로드맵 3단계 완료 (11/25, 회사 Slack "나루 비서") — 회사 서버·관리 계정으로 이전은 남음 |
 | 브리핑 새 데이터(환율·미국 증시 등), 승인해 두고 나중에 일정 옮기기 | 동결 뒤 로드맵 (11/25 결정: n8n 도구 먼저 / 실행할 때 다시 확인하는 장치) |
 | IntelliJ 실행 | 12월 예비 기간에 시간 남으면 |

@@ -13,6 +13,7 @@ import {
 } from './naru/relay.ts';
 import { dmCandidates } from './naru/setup.ts';
 import { validateProfile } from './naru/profile.ts';
+process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const RELAY = 'https://34-1-2-3.sslip.io';

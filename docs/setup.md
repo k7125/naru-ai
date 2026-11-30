@@ -53,7 +53,7 @@ node scripts/naru.ts profile unset calendarId
 | S-1 | `preflight`(설치 전 점검) + `profile`(PC별 값) + 관리 명령·briefing.ts가 profile을 따르게 + update가 워크플로를 이 PC 값으로 바꿔 가져오게 |
 | S-2 | `setup`(macOS): 자동으로 할 수 있는 것(.env 만들기, n8n 띄우기, 워크플로를 이 PC 값으로 가져오기·게시, naru-exec .env·서비스, 충돌 알림 설정, 브리핑 sync·예약, doctor)과 사람이 할 것(나노클로를 같은 커밋으로 설치, 새 Slack 앱, OneCLI 키, n8n 소유자 계정·자격 증명 4개·데이터 테이블, 새 캘린더, 시연 레포 접근)을 단계별로 확인. 멈춘 곳부터 이어서 |
 | S-3 | 회사 맥북에 실제 설치 (직접) |
-| S-4 | 리눅스(WSL2) 지원: naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 |
+| S-4 | 리눅스(WSL2) 지원: naru-exec 서비스를 systemd 사용자 유닛으로, doctor·snapshot의 launchctl 부분을 OS별로 — **11/30 코드 완료, 실제 Windows PC 확인 전** (아래 "Windows (WSL2)") |
 | S-5 | 집 Windows PC에 WSL2로 설치 (직접) |
 
 ## S-1: preflight
@@ -444,6 +444,65 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | `wirings create … --session-mode per-thread` 오류 "requires honored thread ids" | Slack DM은 기본적으로 스레드를 안 씀 | 마법사가 만든 연결과 같게 `--threads true` 추가 |
 | naru-exec 서비스 "응답 연결 안 됨", 로그 `root 폴더가 없음` | 레포 목록의 root·clone이 아직 없음 (naru-exec는 목록 검사가 틀리면 뜨지 않음) | 레포 단계를 서비스 앞으로 옮김 (11/23). 시연 `demo-repos-setup.sh k7125` 또는 업무 레포 clone 후 다시 setup |
 | setup 11번 "나루 그룹에 연결된 Slack DM이 2개" | DM이 둘 다 나루에 연결됨 | 하나만 남기고(`wirings delete`) 다시 setup. 연결 안 된 DM은 자동으로 무시 |
+
+## Windows (WSL2) — S-4 (11/30 코드, 실제 PC 확인 전)
+
+> **상태**: 관리 명령(`naru.ts` install·setup·doctor·service·snapshot·rollback·update·model·uninstall·preflight)이 리눅스·WSL2 분기를 갖췄다. 맥 시험 248개 + 리눅스 분기 시험 18개 통과. **실제 Windows PC에서 돌려 본 적은 없다** (S-5, 예선 뒤 — 결선 진출 시). 맥 동작은 바꾸지 않았다: 맥에서는 예전과 같은 명령(launchctl·plist·키체인)을 그대로 부른다.
+
+### 구성 (권장 하나만)
+
+| 부분 | Windows (WSL2) | 맥과 비교 |
+|---|---|---|
+| 리눅스 | WSL2 **Ubuntu 24.04**, `/etc/wsl.conf` `[boot] systemd=true` | — |
+| 저장소·나노클로 | WSL 리눅스 홈(`~/naru-ai`, `~/nanoclaw`). `/mnt/c` 금지 (느리고 권한·줄바꿈이 다름, preflight가 막음) | 같음 |
+| Docker | **Windows의 Docker Desktop (WSL2 백엔드) + WSL integration 켜기** | 맥과 같은 Docker Desktop |
+| 네트워크 | `%UserProfile%\.wslconfig` `[wsl2] networkingMode=mirrored` | 맥은 필요 없음 |
+| naru-exec 상시 서비스 | systemd 사용자 유닛 `~/.config/systemd/user/naru-ai-naru-exec.service` (`systemctl --user`), 로그 `~/.local/state/naru-ai/` | 맥은 LaunchAgent, 로그 `~/Library/Logs/naru-ai/` |
+| 나노클로 서비스 | 마법사가 만드는 systemd 사용자 유닛 `nanoclaw-v2-<slug>.service` (upstream `setup/service.ts`) | 맥은 `com.nanoclaw-v2-<slug>` LaunchAgent |
+| 회사 인증서(corp-ca) | Windows 인증서 저장소(루트)를 PowerShell로 꺼내 `~/.naru/corp-ca.pem` → `~/.config/environment.d/naru-ca.conf` + 나노클로 유닛 drop-in + n8n override | 맥은 키체인 → LaunchAgent + 나노클로 plist + n8n override |
+| 클립보드 안내 | `clip.exe` | `pbcopy` |
+
+**왜 mirrored + Docker Desktop인가**: naru-exec는 보안 원칙대로 127.0.0.1에만 붙는다. 맥에서는 Docker Desktop이 컨테이너의 `host.docker.internal` → 맥의 127.0.0.1로 이어 줘서 n8n이 naru-exec에 닿는다. WSL2에서도 Docker Desktop은 `host.docker.internal`을 Windows 쪽 127.0.0.1로 잇고, mirrored 모드면 Windows와 WSL의 127.0.0.1이 같아진다 → 맥과 같은 길. 배포판 안에 docker-ce를 깔면 `host.docker.internal`이 docker0 주소(172.17.0.1)라 127.0.0.1의 naru-exec에 닿지 않는다 — naru-exec를 0.0.0.0에 붙이는 것은 보안 원칙에 어긋나서 이 구성은 쓰지 않는다 (preflight가 "Docker 종류" ⚠️로 알림). doctor는 리눅스에서만 **"n8n → naru-exec"** 줄로 컨테이너 안에서 실제로 닿는지(401) 본다.
+
+### 순서 (S-5 때 이대로)
+
+```powershell
+# Windows PowerShell (관리자 아님, 한 번)
+wsl --install -d Ubuntu-24.04        # 재부팅을 물으면 재부팅. 이미 있으면: wsl --update
+# Docker Desktop 설치 → Settings → General "Use the WSL 2 based engine"
+#                     → Settings → Resources → WSL integration → Ubuntu-24.04 켜기
+#                     → Settings → General "Start Docker Desktop when you sign in"
+```
+
+```bash
+# Ubuntu 창
+git clone https://github.com/k7125/naru-ai.git ~/naru-ai     # gh 가 아직 없으면 bootstrap 뒤에 clone 해도 됨
+bash ~/naru-ai/scripts/bootstrap-wsl.sh
+#   1. systemd 켜기 → 바꿨으면 "wsl --shutdown 뒤 다시" 하고 멈춤 (PowerShell 에서 wsl --shutdown, Ubuntu 다시 열고 다시 실행)
+#   2. .wslconfig 에 networkingMode=mirrored → 바꿨으면 같은 식으로 멈춤
+#   3. apt: git curl jq unzip ca-certificates fonts-noto-cjk + gh / 4. Node 22(nvm)·pnpm / 5. Docker Desktop 응답
+#   6. linger / 7. gh 로그인
+cd ~/naru-ai && node scripts/naru.ts preflight      # systemd·저장소 위치·WSL 네트워크·Docker 종류 줄이 ✅ 인지
+node scripts/naru.ts install                          # 맥과 같은 질문·단계 (나노클로 마법사도 리눅스에서 그대로)
+node scripts/naru.ts doctor --mcp                     # "n8n → naru-exec" ✅ 가 핵심
+```
+
+### 맥과 다른 명령
+
+| 하는 일 | macOS | Windows (WSL2) |
+|---|---|---|
+| naru-exec 상태·재시작 | `node scripts/naru.ts service status\|restart` (같음) | 같음 (안에서 `systemctl --user`) |
+| naru-exec 로그 | `tail ~/Library/Logs/naru-ai/naru-exec.err.log` | `tail ~/.local/state/naru-ai/naru-exec.err.log` 또는 `journalctl --user -u naru-ai-naru-exec -n 50` |
+| 나노클로 재시작 | `launchctl kickstart -k gui/$(id -u)/com.nanoclaw-v2-…` | `systemctl --user restart nanoclaw-v2-….service` |
+| 나노클로 서비스 이름 찾기 | `launchctl list \| grep nanoclaw` | `systemctl --user list-unit-files 'nanoclaw*'` |
+| 토큰을 화면에 안 띄우고 복사 | `… \| pbcopy` | `… \| clip.exe` |
+
+### 아직 모르는 것 (S-5에서 확인)
+
+- mirrored 모드에서 Docker Desktop 컨테이너 → `host.docker.internal:8790` → WSL의 127.0.0.1 naru-exec 가 실제로 닿는지 (doctor "n8n → naru-exec"). 안 되면 대안: Windows 방화벽 Hyper-V 규칙, 또는 naru-exec 바인딩 주소를 설정으로 (보안 검토 필요)
+- 나노클로 에이전트 컨테이너 → OneCLI 게이트웨이 → n8n MCP(`host.docker.internal:5678`) 경로 (나노클로는 리눅스에서 `--add-host=host.docker.internal:host-gateway` 를 붙임 — Docker Desktop이면 같은 곳)
+- WSL 이 꺼지는 문제: Windows 는 WSL 창을 모두 닫고 잠시 지나면 WSL VM 을 끈다 (systemd 서비스가 있어도). 08:30 브리핑을 받으려면 Ubuntu 창을 열어 두거나 작업 스케줄러에 "로그온할 때 `wsl.exe -d Ubuntu-24.04 --exec /bin/true`"(+ 필요하면 `.wslconfig` `vmIdleTimeout`). 맥의 잠자기(pmset)와 같은 종류의 과제 — 결선 진출 시
+- 회사 PC면 Windows 인증서 저장소 내보내기(PowerShell)가 회사 정책으로 막히는지
 
 ## 지우기: 설치 시험한 PC에서 (11/23)
 

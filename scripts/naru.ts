@@ -2,7 +2,7 @@
 //
 // 사용 (저장소 어디서나):
 //   node scripts/naru.ts service <install [--dry-run] | status | restart | uninstall> [--port N]
-//       naru-exec 를 LaunchAgent(com.naru-ai.naru-exec)로 등록·관리 (R2-1)
+//       naru-exec 를 LaunchAgent(com.naru-ai.naru-exec)로 등록·관리 (R2-1). Linux·WSL2 는 systemd 사용자 유닛 naru-ai-naru-exec.service (S-4)
 //   node scripts/naru.ts doctor [--mcp]          읽기만 하는 점검 (R2-2)
 //   node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]  n8n 구글 자격 증명 다시 로그인한 날 기록 (doctor가 7일 만료 경고)
 //

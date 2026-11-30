@@ -15,11 +15,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { type Runner, defaultRun, findNanoclawLabel } from './doctor.ts';
+import { type Runner, defaultRun, findNanoclawService } from './doctor.ts';
+import { hostOs, requireHost } from './platform.ts';
 import { type IO, askValue, choose, terminalIO, yesNo } from './prompt.ts';
 import { KEYS, type Profile, readProfileSync, validateProfile, profileFile } from './profile.ts';
 import { type InstallConfig, loadInstallConfig, runSetup } from './setup.ts';
-import { UsageError, paths as execPaths } from './service.ts';
+import { UsageError, execServiceLoaded, execServiceRestart } from './service.ts';
 
 const expandHome = (p: string, home = os.homedir()) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(1)) : p);
 const tildify = (p: string, home = os.homedir()) => (p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
@@ -189,7 +190,7 @@ async function reposOnly(repoRoot: string, run: Runner, io: IO) {
   await rename(`${f}.tmp`, f);
   io.print('\n이어서 naru-exec 에 새 목록을 넣습니다 (.env 경로 확인 → 다시 시작)');
   await runSetup(repoRoot, { statusOnly: false, yes: true, io, skipDoctor: true }, run, io.print);
-  const r = await run('launchctl', ['kickstart', '-k', execPaths().target]);
+  const r = await execServiceRestart(run);
   io.print(r.code === 0 ? '  ✅ naru-exec 다시 시작 — Slack 에서 "레포 동기화해줘"' : '  ⚠️ naru-exec 다시 시작 실패: node scripts/naru.ts service restart');
 }
 
@@ -197,20 +198,20 @@ export async function installMain(repoRoot: string, args: string[], run: Runner 
   if (args[0] === 'repos' && args.length === 1) return reposOnly(repoRoot, run, io);
   const cont = args.includes('--continue');
   if (args.some((a) => a !== '--continue')) throw new UsageError('사용법: node scripts/naru.ts install   (질문에 답하면 끝까지 이어서 함. 멈추면 다시 같은 명령)\n        node scripts/naru.ts install repos   (동기화 레포만 다시 고르기)');
-  if (process.platform !== 'darwin') throw new UsageError('지금은 macOS만');
+  requireHost();
   const prof = readProfileSync();
   if (prof.caCert && !process.env.NODE_EXTRA_CA_CERTS) { process.exitCode = continueWithCa(repoRoot, prof.caCert); return; }
   if (!prof.name) {
     const installed = looksInstalled({
       n8nContainer: (await run('docker', ['inspect', 'naru-n8n', '--format', '{{.Name}}'])).code === 0,
-      execAgent: (await run('launchctl', ['print', execPaths().target])).code === 0,
-      nanoclawService: !!findNanoclawLabel((await run('launchctl', ['list'])).stdout),
+      execAgent: await execServiceLoaded(run),
+      nanoclawService: !!(await findNanoclawService(run)),
     });
     if (installed) throw new UsageError('이 PC 는 이미 나루가 돌고 있는데 profile(~/.naru/profile.json)에 name 이 없습니다 — 집 맥(시연 기준)으로 보고 install 을 하지 않습니다.\n  설치 시험한 PC를 다시 설치하려면 먼저: node scripts/naru.ts uninstall --yes --all --keep-profile');
   }
   const inst = await loadInstallConfig(repoRoot);
   if (!cont) io.print([
-    '나루 설치 (macOS) — 30분쯤 걸려요. 대부분은 기다리는 시간이고, 손으로 할 일은 아래 넷뿐이에요:',
+    `나루 설치 (${hostOs() === 'macos' ? 'macOS' : hostOs() === 'wsl' ? 'Windows WSL2' : 'Linux'}) — 30분쯤 걸려요. 대부분은 기다리는 시간이고, 손으로 할 일은 아래 넷뿐이에요:`,
     '  1. 처음 질문 몇 개',
     '  2. 나노클로 설치 마법사에서 AI 키 붙여 넣기',
     `  3. 회사 Slack "${inst.sharedBotName}" DM 에 \`연결\` → 코드 붙여 넣기, 그리고 \`안녕\` 한 번`,

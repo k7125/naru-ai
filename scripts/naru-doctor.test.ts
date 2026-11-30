@@ -6,6 +6,7 @@ import {
   composeImage, expectedTools, findNanoclawLabel, judgeGoogle, judgeLaunchd, judgeMcp, judgeN8nContainer, judgeNanoclawVersion,
   judgePortBinding, judgeProvider, judgeSync, judgeTasks, parseNcl, summarize,
 } from './naru/doctor.ts';
+process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 test('composeImage: 저장소 docker-compose.yml 의 n8n 이미지', async () => {
   const img = composeImage(await readFile(new URL('../docker-compose.yml', import.meta.url), 'utf8'));
