@@ -41,9 +41,10 @@ export function judgeReach(t: Target, code: number, out: string, err: string): C
 }
 
 // 설치에 드는 공간 (12/1 동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패).
-// 대부분 Docker 안: 에이전트 이미지 3.5GB(한글 글꼴 포함) + 빌드 중간 단계 + n8n·OneCLI 이미지, 그 밖에 나노클로 폴더(node_modules).
-export const DISK_NEED = { macFailGb: 15, macWarnGb: 25, dockerFailGb: 12, dockerWarnGb: 20 };
-export const DISK_NEED_TEXT = '설치에 약 12GB를 써요 (대부분 Docker 이미지). 맥 남은 공간 25GB 이상을 권장해요';
+// 회사 맥 실측(12/1, docker system df): 이미지 9.6GB(에이전트 3.5GB + n8n·OneCLI + 스냅샷 태그) + 빌드 캐시 7.2GB, Docker.raw 실제 약 16GB, 나노클로 폴더 0.25GB.
+// 새 설치(스냅샷 태그 없음)는 이미지 약 6GB + 빌드 캐시 수 GB → 약 15GB 로 본다.
+export const DISK_NEED = { macFailGb: 20, macWarnGb: 30, dockerFailGb: 15, dockerWarnGb: 25 };
+export const DISK_NEED_TEXT = '설치에 약 15GB를 써요 (대부분 Docker 이미지·빌드 캐시). 맥 남은 공간 30GB 이상을 권장해요';
 
 function availGb(dfOut: string): number {
   const line = dfOut.trim().split('\n').pop() ?? '';
@@ -54,8 +55,8 @@ export function judgeDisk(dfOut: string): Check {
   const gb = availGb(dfOut);
   const hint = '휴지통 비우기, ~/Downloads 정리, 시스템 설정 → 일반 → 저장 공간에서 큰 파일 확인. Docker를 쓰던 맥이면: docker system prune';
   if (!Number.isFinite(gb)) return { level: 'warn', label: '디스크', detail: '확인 못 함' };
-  if (gb < DISK_NEED.macFailGb) return { level: 'fail', label: '디스크', detail: `남은 공간 ${gb.toFixed(1)}GB — 설치에 약 12GB를 써서 ${DISK_NEED.macFailGb}GB 이상 필요`, hint };
-  if (gb < DISK_NEED.macWarnGb) return { level: 'warn', label: '디스크', detail: `남은 공간 ${gb.toFixed(1)}GB (${DISK_NEED.macWarnGb}GB 이상 권장 — 설치에 약 12GB)`, hint };
+  if (gb < DISK_NEED.macFailGb) return { level: 'fail', label: '디스크', detail: `남은 공간 ${gb.toFixed(1)}GB — 설치에 약 15GB를 써서 ${DISK_NEED.macFailGb}GB 이상 필요`, hint };
+  if (gb < DISK_NEED.macWarnGb) return { level: 'warn', label: '디스크', detail: `남은 공간 ${gb.toFixed(1)}GB (${DISK_NEED.macWarnGb}GB 이상 권장 — 설치에 약 15GB)`, hint };
   return { level: 'ok', label: '디스크', detail: `남은 공간 ${gb.toFixed(0)}GB` };
 }
 

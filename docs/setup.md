@@ -297,11 +297,21 @@ node scripts/naru.ts install
 
 #### 설치 공간 (12/1)
 
-동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패 → 설치에 약 12GB(대부분 Docker: 에이전트 이미지 3.5GB + 빌드 중간 단계 + n8n·OneCLI 이미지, 나노클로 node_modules)를 쓴다고 보고:
-- preflight `디스크`(맥 남은 공간): ❌ 15GB 미만 / ⚠️ 25GB 미만 (전에는 10·20)
-- preflight `Docker 디스크`(새): Docker 엔진이 응답하면 `docker run --rm --network none busybox:1.37 df -k /`로 Docker 안 남은 공간(Docker Desktop **Disk usage limit**과 맥 공간 중 작은 쪽) → ❌ 12GB 미만 / ⚠️ 20GB 미만, 힌트는 Settings → VM resources → Advanced → Disk usage limit 또는 `docker system prune -a`
-- `install`이 처음 질문 **전에** 둘을 재고 ❌면 할 일을 보여 주고 멈춤, 안내문에 "저장 공간: 약 12GB" 한 줄
-- 숫자는 추정. 실제로 잴 때(설치 끝난 맥): `docker system df` · `du -sh ~/nanoclaw` · `ls -lsh ~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw`
+동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패. 회사 맥 실측(설치 뒤, 12/1):
+
+| 항목 | 크기 |
+|---|---|
+| `docker system df` 이미지 | 9.6GB (5개, 그중 6.1GB는 쓰지 않는 것 — `naru-snap-*` 스냅샷 태그·글꼴 넣기 전 이미지) |
+| 빌드 캐시 | 7.2GB |
+| 볼륨·컨테이너 | 0.2GB |
+| `Docker.raw` 실제 크기 | 약 16GB (`ls -ls` 첫 칸 31854560 × 512바이트. 겉보기 460G는 Disk usage limit이라 실제 차지하는 공간이 아님) |
+| `~/nanoclaw` | 0.25GB |
+
+새 설치는 스냅샷 태그가 없어 이미지 약 6GB + 빌드 캐시 수 GB → **약 15GB**로 본다.
+- preflight `디스크`(맥 남은 공간): ❌ 20GB 미만 / ⚠️ 30GB 미만 (전에는 10·20)
+- preflight `Docker 디스크`(새): Docker 엔진이 응답하면 `docker run --rm --network none busybox:1.37 df -k /`로 Docker 안 남은 공간(Disk usage limit과 맥 공간 중 작은 쪽) → ❌ 15GB 미만 / ⚠️ 25GB 미만, 힌트는 Settings → VM resources → Advanced → Disk usage limit 또는 `docker system prune -a`
+- `install`이 처음 질문 **전에** 둘을 재고 ❌면 할 일을 보여 주고 멈춤, 안내문에 "저장 공간: 약 15GB" 한 줄
+- 설치 뒤 공간을 되찾으려면: `docker builder prune -f`(빌드 캐시, 다음 이미지 빌드가 느려질 뿐), 오래된 `naru-snap-*` 이미지 태그는 `docker image ls | grep naru-snap`으로 보고 필요 없는 것만 `docker image rm`(그 스냅샷으로 이미지 되돌리기를 못 하게 됨)
 
 #### 실패 안내 한국어 (11/29)
 

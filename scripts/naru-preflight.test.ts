@@ -22,17 +22,19 @@ test('judgeReach: 어떤 HTTP 코드든 닿으면 정상, 000·오류는 필수�
 test('judgeDisk', () => {
   const df = (kb: number) => `Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 500000000 1 ${kb} 50% /System/Volumes/Data`;
   assert.equal(judgeDisk(df(50 * 1024 * 1024)).level, 'ok');
-  assert.equal(judgeDisk(df(15 * 1024 * 1024)).level, 'warn');
+  assert.equal(judgeDisk(df(25 * 1024 * 1024)).level, 'warn');
+  assert.equal(judgeDisk(df(15 * 1024 * 1024)).level, 'fail');   // 설치에 약 15GB (12/1 실측)
   assert.equal(judgeDisk(df(5 * 1024 * 1024)).level, 'fail');
   assert.equal(judgeDisk('garbage').level, 'warn');
-  assert.equal(judgeDisk(df(12 * 1024 * 1024)).level, 'fail');   // 12GB: 설치에 약 12GB라 모자람 (12/1)
+  assert.equal(judgeDisk(df(12 * 1024 * 1024)).level, 'fail'); 
   assert.match(judgeDisk(df(12 * 1024 * 1024)).hint ?? '', /휴지통/);
 });
 
 test('judgeDockerDisk: Docker 안 남은 공간 (busybox df)', () => {
   const bb = (kb: number) => `Filesystem           1K-blocks      Used Available Use% Mounted on\noverlay               61255492  20000000 ${kb}  33% /\n`;
   assert.equal(judgeDockerDisk(bb(40 * 1024 * 1024), 0).level, 'ok');
-  assert.equal(judgeDockerDisk(bb(15 * 1024 * 1024), 0).level, 'warn');
+  assert.equal(judgeDockerDisk(bb(20 * 1024 * 1024), 0).level, 'warn');
+  assert.equal(judgeDockerDisk(bb(12 * 1024 * 1024), 0).level, 'fail');
   const f = judgeDockerDisk(bb(8 * 1024 * 1024), 0);
   assert.equal(f.level, 'fail');
   assert.match(f.hint ?? '', /Disk usage limit/);

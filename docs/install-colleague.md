@@ -26,7 +26,7 @@
   - **General** → **Start Docker Desktop when you sign in to your computer** 켜기 → **Apply**
   - 예전 판(4.88 이하)은 첫 실행 때 설치 창이 떠요. **Use recommended settings (requires password)** → **Finish** → 비밀번호를 넣으면 CLI tools가 System으로 들어가요. 이 판은 메모리가 **Resources** → **Advanced**에 있어요
   - 회사 업무용 Docker Desktop은 라이선스가 필요할 수 있어요 (사내 구독 확인)
-- **저장 공간**: 설치에 **약 12GB**를 써요 (대부분 Docker 이미지). 맥 남은 공간이 **25GB 이상**이면 좋아요 — 사과 메뉴 → 시스템 설정 → 일반 → 저장 공간에서 확인. 설치를 시작하면 맥과 Docker 안 남은 공간을 먼저 재고, 모자라면 질문 전에 멈춰요
+- **저장 공간**: 설치에 **약 15GB**를 써요 (대부분 Docker 이미지·빌드 캐시). 맥 남은 공간이 **30GB 이상**이면 좋아요 — 사과 메뉴 → 시스템 설정 → 일반 → 저장 공간에서 확인. 설치를 시작하면 맥과 Docker 안 남은 공간을 먼저 재고, 모자라면 질문 전에 멈춰요
 - **Homebrew**: 터미널에서 `brew -v`가 안 되면
   ```bash
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
