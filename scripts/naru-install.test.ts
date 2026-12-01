@@ -387,3 +387,24 @@ test('cjk-fonts: 이미지에 한글 글꼴이 없으면 .env 에 INSTALL_CJK_FO
   assert.equal(again.done, true);
   assert.match(again.detail ?? '', /^Noto Sans CJK KR/);
 });
+
+test('브리핑 템플릿 고르기 설명이 템플릿 파일 내용과 맞음 (12/1)', async () => {
+  const { BRIEFING_TEMPLATE_CHOICES } = await import('./naru/install.ts');
+  const { readFileSync } = await import('node:fs');
+  for (const c of BRIEFING_TEMPLATE_CHOICES) {
+    const t = JSON.parse(readFileSync(new URL(`../naru/briefing/templates/${c.value}.json`, import.meta.url), 'utf8')) as { items: { key: string; rest?: boolean; general?: number; it?: number }[] };
+    const keys = t.items.map((i) => i.key);
+    const label = c.label;
+    // 셋 다 공통이라고 적은 것
+    for (const k of ['weather', 'events', 'mails', 'suggestion']) assert.ok(keys.includes(k), `${c.value}: ${k}`);
+    const has = (k: string) => keys.includes(k);
+    assert.equal(/소스 동기화 결과/.test(label), has('sync'), `${c.value}: sync`);
+    assert.equal(/점심 메뉴\(/.test(label), has('menu'), `${c.value}: menu`);
+    const mails = t.items.find((i) => i.key === 'mails')!;
+    assert.equal(/\+ .*나머지 메일 요약/.test(label), mails.rest === true, `${c.value}: rest`);
+    const news = t.items.find((i) => i.key === 'news')!;
+    const g = news.general ?? 0, it = news.it ?? 0;
+    if (it === 0) assert.match(label, new RegExp(`헤드라인 ${g}개`));
+    else { assert.match(label, new RegExp(`IT 뉴스 ${it}개`)); assert.match(label, new RegExp(`일반( 뉴스)? ${g}개`)); }
+  }
+});

@@ -114,6 +114,19 @@ async function scanRepos(run: Runner, root: string): Promise<RepoPick[]> {
   return out;
 }
 
+// 브리핑 시작 모양 — 내용은 naru/briefing/templates/*.json 과 맞춘다 (12/1 동료 의견: basic·developer·full 차이가 모호)
+export const BRIEFING_TEMPLATE_QUESTION = [
+  '',
+  '아침 브리핑(평일 08:30, 나루가 Slack DM으로 보냄)에 무엇을 넣을까요?',
+  '  셋 다 들어가는 것: 날씨 · 오늘 일정 · 먼저 볼 메일 · 오늘의 제안 한 줄',
+  '  설치 뒤에도 나루에게 "브리핑에 점심 메뉴 빼줘", "개발자 템플릿으로 바꿔줘"처럼 말하면 바뀌어요',
+].join('\n');
+export const BRIEFING_TEMPLATE_CHOICES: { value: 'basic' | 'developer' | 'full'; label: string }[] = [
+  { value: 'basic', label: '기본 — 가장 짧게, 처음 써 보는 분\n       + 뉴스 헤드라인 2개   (나머지 메일·소스 동기화·점심 메뉴는 없음)' },
+  { value: 'developer', label: '개발자 — 업무 레포를 등록하는 분\n       + 리뷰 요청·빌드 실패·장애 메일을 맨 먼저 · 나머지 메일 요약\n       + 소스 동기화 결과 (다음 질문에서 고르는 레포의 브랜치별 새 커밋 수)\n       + IT 뉴스 2개·일반 1개   (점심 메뉴는 없음)' },
+  { value: 'full', label: '전체 — 시연 브리핑 그대로, 가장 길어요\n       + 나머지 메일 요약 · 소스 동기화 결과 · 점심 메뉴(시연용 가짜 식단표)\n       + 일반 뉴스 2개·IT 뉴스 2개' },
+];
+
 async function askRepos(io: IO, run: Runner, profile: Profile): Promise<void> {
   const how = await choose(io, '\n동기화할 git 레포 ("레포 동기화해줘" — fetch 후 main·dev 같은 브랜치만 앞으로, 작업 중인 브랜치는 안 건드림):', [
     { value: 'work', label: '내 업무 레포 고르기 (한 폴더 아래 clone 해 둔 레포들)' },
@@ -157,11 +170,7 @@ export async function askProfile(io: IO, repoRoot: string, current: Profile, ins
   ], p.provider === 'gemini' ? 2 : 1);
   if (p.provider === 'gemini') p.geminiModel = p.geminiModel ?? inst.geminiModel;
   else delete p.geminiModel;
-  p.briefingTemplate = await choose(io, '\n아침 브리핑(평일 08:30) 시작 모양 — 설치 뒤 나루 DM 으로 언제든 바꿀 수 있음:', [
-    { value: 'basic', label: 'basic: 날씨·오늘 일정·먼저 볼 메일·헤드라인 2개·제안 (가볍게)' },
-    { value: 'developer', label: 'developer: 일정·메일·소스 동기화 결과·날씨·뉴스·제안' },
-    { value: 'full', label: 'full: 시연 브리핑 전체 (+ 점심 메뉴 — 가짜 식단표)' },
-  ], p.briefingTemplate === 'developer' ? 2 : p.briefingTemplate === 'full' ? 3 : 1);
+  p.briefingTemplate = await choose(io, BRIEFING_TEMPLATE_QUESTION, BRIEFING_TEMPLATE_CHOICES, p.briefingTemplate === 'developer' ? 2 : p.briefingTemplate === 'full' ? 3 : 1);
   await askRepos(io, run, p);
   const v = validateProfile(p);
   const f = profileFile();

@@ -67,7 +67,11 @@ export async function askValue(io: IO, q: string, opts: { def?: string; check?: 
 /** 번호로 고르기. 기본값은 def 번째 (1부터) */
 export async function choose<T extends string>(io: IO, q: string, items: { value: T; label: string }[], def = 1): Promise<T> {
   io.print(q);
-  items.forEach((it, i) => io.print(`  ${i + 1}) ${it.label}${i + 1 === def ? '  (기본)' : ''}`));
+  // 여러 줄 설명이면 기본값 표시는 첫 줄 끝에 ("기본" 템플릿과 헷갈리지 않게 'Enter = 이것')
+  items.forEach((it, i) => {
+    const [first, ...rest] = it.label.split('\n');
+    io.print([`  ${i + 1}) ${first}${i + 1 === def ? '  ← Enter = 이것' : ''}`, ...rest].join('\n'));
+  });
   const n = await askValue(io, '  번호', { def: String(def), check: (v) => (/^\d+$/.test(v) && +v >= 1 && +v <= items.length ? undefined : `1~${items.length} 중 하나`) });
   return items[Number(n) - 1]!.value;
 }
