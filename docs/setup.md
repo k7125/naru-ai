@@ -298,8 +298,8 @@ node scripts/naru.ts install
 #### 유선(HTTPS 검사)에서 이미지 빌드 실패 (12/1)
 
 동료가 회사 유선랜에서 install → 나노클로 마법사가 `Container build failed exitCode=1` / `Couldn't build the sandbox`. corp-ca 는 잘 잡혔지만(`회사 인증서 ~/.naru/corp-ca.pem (26개)`) 그것은 **호스트 Node** 용이고, 에이전트 이미지 빌드 안의 `curl https://bun.sh/install`·`corepack prepare pnpm`·`npm install -g` 는 회사 인증서를 모른다(나노클로 Dockerfile·build.sh 에 추가 인증서를 넣는 자리가 없음). 동료 안내가 "Gemini 키는 유선에서도 돼요"라고 해서 유선에서 설치한 것.
-- nanoclaw 단계: 지금 망이 HTTPS 검사(인증서 없이 Node 접속 → 가로채기 오류)면 인증서를 꺼내 둔 뒤 **마법사를 띄우기 전에** Wi-Fi 를 권하고 "그래도 계속할까요? (기본 n)"를 묻는다(`INSPECTED_BUILD_MESSAGE`). profile 에 caCert 가 이미 있어도 인증서 없이 다시 재서 판단. 묻지 않고 진행: `NARU_ALLOW_INSPECTED_BUILD=1`
-- **확정 아님**: 11/23 내 회사 맥은 유선에서 마법사를 돌렸고 그때 만난 것은 호스트 Node `fetch failed`(인증서로 해결)뿐이었다 — 이미지 빌드가 유선에서 됐는지는 기록이 없다. 그래서 멈추지 않고 묻는다. 동료 빌드 로그(`logs/setup-steps/`)에 인증서 오류가 보이면 확정
+- **확정 (동료 빌드 로그)**: `[stage-0 3/16] RUN curl -fsSL https://bun.sh/install …` → `curl: (60) SSL certificate problem: self-signed certificate in certificate chain`. (11/23 내 회사 맥은 유선에서 마법사를 돌렸지만 그때 기록은 호스트 Node `fetch failed`뿐 — 이미지 빌드는 그 뒤 Wi-Fi 에서였던 것으로 본다)
+- nanoclaw 단계: 지금 망이 HTTPS 검사(인증서 없이 Node 접속 → 가로채기 오류)면 인증서를 꺼내 둔 뒤 **마법사를 띄우기 전에 멈추고** Wi-Fi 로 바꾸라고 안내(`INSPECTED_BUILD_MESSAGE`). profile 에 caCert 가 이미 있어도 인증서 없이 다시 재서 판단. 억지로: `NARU_ALLOW_INSPECTED_BUILD=1`
 - 동료 안내: "설치는 꼭 회사 Wi-Fi", 이상할 때 한 줄, 마법사의 "debug with OpenCode?"(Gemini 면 이렇게 물음)도 No
 - 설치 뒤 유선: Gemini 는 됨, Claude 는 안 됨(OneCLI 게이트웨이, 11/23)
 
