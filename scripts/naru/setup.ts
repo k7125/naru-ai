@@ -28,7 +28,7 @@ import { setEnvLines } from './model.ts';
 import { applyCa, caGaps, caState, defaultPemPath, exportSystemPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, execServiceLoaded, probe } from './service.ts';
 import { applyNoticePatch } from './runner-patch.ts';
-import { type IO, askValue, pause, withSpinner } from './prompt.ts';
+import { type IO, askValue, pause, withSpinner, yesNo } from './prompt.ts';
 import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
 import { MCP_URL, connectMcp, groupHasMcp } from './onecli.ts';
 import { PATCH_MARKER, RELAY_INSTANCE, type NclWiringRow, findRelayMg, isPairCode, normalizeRelayUrl, notifyRouteFile, notifyRouteFor, pcNameFrom, relayEnvText, requestPair } from './relay.ts';
@@ -59,11 +59,11 @@ export interface InstallConfig { relayUrl: string; sharedBotName: string; nanocl
 export const SEED_MEETINGS_ID = 'ydEu8meWSsz0DgCY'; // n8n/workflows/seed-meetings.json (수동 실행 전용, 시험이 확인)
 /** 나노클로 마법사에서 건너뛸 단계 (공용 봇만): Slack 은 slack.com 에 직접 토큰 검사(auth.test)를 해서 중계 토큰이 안 되고, 시험용 터미널 에이전트는 만들지 않는다 */
 export const INSPECTED_BUILD_MESSAGE = [
-  '지금 네트워크가 회사 HTTPS 검사 망(보통 회사 유선랜)이라 나노클로 에이전트 이미지를 빌드할 수 없어요.',
-  '  (빌드 중에 bun·pnpm·npm 을 인터넷에서 받는데, 빌드 안에서는 회사 인증서를 몰라 "Couldn\'t build the sandbox" 로 끝나요)',
-  '  → 유선 케이블(또는 USB-C 랜 어댑터)을 빼고 회사 Wi-Fi 에 연결한 뒤, 같은 명령을 다시 쳐 주세요: node scripts/naru.ts install',
+  '지금 네트워크가 회사 HTTPS 검사 망(보통 회사 유선랜)이에요. 나노클로 에이전트 이미지 빌드가 실패할 수 있어요.',
+  '  (빌드 중에 bun·pnpm·npm 을 인터넷에서 받는데, 빌드 안에서는 회사 인증서를 몰라 "Couldn\'t build the sandbox" 로 끝날 수 있어요)',
+  '  → 권장: 유선 케이블(또는 USB-C 랜 어댑터)을 빼고 회사 Wi-Fi 에 연결한 뒤, 같은 명령을 다시: node scripts/naru.ts install',
   '  → 회사 인증서는 ~/.naru/corp-ca.pem 에 넣어 뒀어요. 설치가 끝나면 유선으로 돌아가도 돼요 (Gemini 는 유선에서도 됨, Claude 는 Wi-Fi 에서만)',
-  '  → Wi-Fi 도 HTTPS 검사 망이면 IT 에 문의해 주세요 (억지로 진행: NARU_ALLOW_INSPECTED_BUILD=1 node scripts/naru.ts install)',
+  '  → Wi-Fi 도 HTTPS 검사 망이면 IT 에 문의해 주세요 (이 질문 없이 진행: NARU_ALLOW_INSPECTED_BUILD=1 node scripts/naru.ts install)',
 ].join('\n');
 
 export const WIZARD_SKIP_SHARED = 'channel,slack-reminder,cli-agent,first-chat';
@@ -539,8 +539,10 @@ export function steps(): Step[] {
         if (process.env.NARU_ALLOW_INSPECTED_BUILD !== '1') {
           const raw = c.profile.caCert ? await probeNodeTls(c.run, undefined) : t;
           if (!raw.ok && isInterception(raw.code)) {
+            // 11/23 회사 맥은 유선에서 빌드가 된 것으로 보여 확정이 아님 → 멈추지 않고 권하고 묻는다 (기본 n)
             for (const l of out) c.io.print(`  ${l}`);
-            throw new UsageError(INSPECTED_BUILD_MESSAGE);
+            c.io.print(INSPECTED_BUILD_MESSAGE);
+            if (!(await yesNo(c.io, '  그래도 지금 망에서 계속할까요?', false))) throw new UsageError('Wi-Fi 로 바꾼 뒤 node scripts/naru.ts install 을 다시 쳐 주세요');
           }
         }
         if (c.profile.caCert) env.NODE_EXTRA_CA_CERTS = expandHome(c.profile.caCert, c.home);
