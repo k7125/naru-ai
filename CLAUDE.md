@@ -53,7 +53,7 @@
 | 메신저 | **개인 Slack 워크스페이스(naru-dev)** — 개발 단계에서는 회사 Slack 대신 사용 |
 | 구글 캘린더 | 개인 계정 + "나루 데모" 전용 캘린더만 사용 |
 | 구글 인증 | Google Cloud 프로젝트, OAuth 외부·테스트 모드, 테스트 사용자는 내 계정. **refresh token 7일 만료** → 시연·촬영 전에 n8n 자격 증명 다시 로그인 (troubleshooting 19번). 프로덕션 게시는 홈페이지·개인정보처리방침 링크가 필요해 보류(11/19) |
-| 저장소 | 개인 GitHub 비공개 저장소 naru-ai |
+| 저장소 | 개인 GitHub 저장소 naru-ai — 12/1 공개(이력 정리본, 옛 저장소는 naru-ai-old 비공개 백업) |
 | 데이터 | 시연용 가짜 데이터만 (data/mock/). 예외(11/22): 회사 맥은 업무 레포(Bitbucket) 동기화 가능 — 나가는 것은 레포·브랜치 이름·커밋 제목뿐, 목록은 저장소 밖 ~/.naru/repos.json |
 | 비밀값 커밋 방지 | gitleaks pre-commit 훅 |
 | 나노클로 → n8n 연결 | 에이전트 컨테이너 → http://host.docker.internal:5678/mcp/naru (Streamable HTTP, Bearer 인증). MCP 서버는 사람이 호스트에서 ncl로 추가. 토큰은 OneCLI 볼트에 /mcp/naru 경로 한정으로 등록해 요청 시 주입 |
@@ -180,7 +180,7 @@ naru-ai/
 └── slack/             # Slack 앱 매니페스트
 ```
 
-나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream + 설치 마법사가 만든 로컬 커밋 setup: apply add-onecli·add-opencode). 고정 커밋은 개인 비공개 저장소 k7125/naru-nanoclaw(원격 이름 naru, 11/23)에 push해 두고 다른 PC는 거기서 clone. 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
+나노클로 위치: 저장소 밖 ~/nanoclaw (v2 upstream + 설치 마법사가 만든 로컬 커밋 setup: apply add-onecli·add-opencode). 고정 커밋은 개인 저장소 k7125/naru-nanoclaw(원격 이름 naru, 11/23, 12/1 공개)에 push해 두고 다른 PC는 거기서 clone. 배포 단계에서 서브모듈로 연결. GitHub 포크는 비공개로 만들 수 없어 쓰지 않는다
 
 시연용 레포 위치: 저장소 밖 ~/naru-demo-repos (sync/ 동기화 대상, push/ 가짜 커밋 push용). 개인 GitHub 비공개 레포 3개(payment-api, order-service, common-lib), 가짜 코드만
 

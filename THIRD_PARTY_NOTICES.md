@@ -6,7 +6,7 @@
 
 | 이름 | 라이선스 | 쓰는 방식 |
 |---|---|---|
-| [NanoClaw](https://github.com/nanocoai/nanoclaw) | MIT (Copyright (c) 2026 Gavriel) | 저장소 밖 `~/nanoclaw`에 설치 마법사로 설치. `scripts/naru/nanoclaw-patches/`의 패치 파일에는 NanoClaw 소스의 문맥 몇 줄이 들어 있음 — 그 부분은 NanoClaw의 MIT 라이선스를 따름 |
+| [NanoClaw](https://github.com/nanocoai/nanoclaw) | MIT (Copyright (c) 2026 Gavriel) | 저장소 밖 `~/nanoclaw`에 설치 마법사로 설치. 설치용 고정 판은 [k7125/naru-nanoclaw](https://github.com/k7125/naru-nanoclaw)(원본 + 마법사 커밋 + naru 패치, MIT 그대로). `scripts/naru/nanoclaw-patches/`의 패치 파일에는 NanoClaw 소스의 문맥 몇 줄이 들어 있음 — 그 부분은 NanoClaw의 MIT 라이선스를 따름 |
 | [OneCLI](https://github.com/onecli/onecli) | Apache-2.0 (엔터프라이즈 기능은 별도 라이선스, 쓰지 않음) | 나노클로 마법사가 설치하는 비밀값 볼트·게이트웨이. 수정 없음 |
 | [n8n](https://github.com/n8n-io/n8n) 2.47.3 | [Sustainable Use License](https://docs.n8n.io/sustainable-use-license/) (fair-code, 오픈소스 아님) | 공식 Docker 이미지를 그대로 실행. 내부 업무·개인·비상업 용도로만 쓸 수 있음 — 나루는 각자 PC에서 자기 업무에 씀. `n8n/workflows/`의 워크플로 JSON은 이 저장소 것 |
 | [ws](https://github.com/websockets/ws) 8.23.0 | MIT | 중계 서버(`relay/`) 실행 의존성 |

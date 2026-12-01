@@ -29,7 +29,7 @@
 
 | 구성 요소 | 위치 | 역할 |
 |---|---|---|
-| 나노클로 (NanoClaw) | 저장소 밖 `~/nanoclaw` | 에이전트 런타임. 컨테이너 안에서 Claude 또는 Gemini가 돌고, 비밀값은 OneCLI 게이트웨이가 요청할 때만 넣음 |
+| 나노클로 (NanoClaw) | 저장소 밖 `~/nanoclaw` ([설치용 고정 판](https://github.com/k7125/naru-nanoclaw)) | 에이전트 런타임. 컨테이너 안에서 Claude 또는 Gemini가 돌고, 비밀값은 OneCLI 게이트웨이가 요청할 때만 넣음 |
 | n8n | `docker-compose.yml`, `n8n/workflows/` | 도구 10개(MCP 서버 `mcp_naru`)와 충돌 감지·10분 전 알림·오류 알림 워크플로 |
 | naru-exec | `naru-exec/` | 127.0.0.1 전용 HTTP. 등록된 동작(레포 동기화, 충돌 알림)만 실행 |
 | 나루 지시문 | `naru/` | 상시 지시, 브리핑·재조정·회의 분석 지시문, 브리핑 템플릿 |
@@ -65,7 +65,7 @@ node scripts/naru.ts install                 # 질문에 답하면 끝까지
 node scripts/naru.ts doctor --mcp            # 전체 점검
 ```
 
-필요한 것: Node 22, Docker Desktop, Slack 워크스페이스, 구글 계정(캘린더), Claude API 키 또는 Gemini API 키, 나노클로 고정 판(별도 비공개 저장소). 자주 쓰는 명령은 `docs/commands.md` 한 장에 모았습니다.
+필요한 것: Node 22, Docker Desktop, Slack 워크스페이스, 구글 계정(캘린더), Claude API 키 또는 Gemini API 키, 나노클로 고정 판([k7125/naru-nanoclaw](https://github.com/k7125/naru-nanoclaw) — 원본 NanoClaw + 공식 설치 마법사 커밋 + naru 패치, `install`이 받아 줌). 자주 쓰는 명령은 `docs/commands.md` 한 장에 모았습니다.
 
 ## 개발
 
