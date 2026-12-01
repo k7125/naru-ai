@@ -33,7 +33,7 @@ Slack에 **공용 나루 봇 하나**를 두고, 사람마다 다른 PC의 나�
      wss (PC → 중계)│              │https /api/<메서드> (PC → 중계)
                    ▼              ▼
    [집 맥 나노클로 slack-relay]   [회사 맥 나노클로 slack-relay]
-     (개인 계정 DM만 받음)          (회사 계정 DM만 받음)
+     (개인 계정 DM만 받음)          (회사 계정 DM만 받음)  
      기존 PC별 앱 slack 그대로       기존 PC별 앱 slack 그대로
 ```
 

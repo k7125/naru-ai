@@ -13,7 +13,7 @@
 > 2. `OPENCODE_MODEL`·`OPENCODE_SMALL_MODEL`을 같은 모델로 맞춘다 (`model use gemini --model …`가 둘 다 맞춤. 11/23부터 둘 다 `gemini-3.8-flash`)
 > 3. AI Studio(또는 Cloud 콘솔)에서 키가 속한 프로젝트의 등급·한도를 먼저 본다
 >
-> 회사 맥 유선망(11/23): Gemini 주소 `generativelanguage.googleapis.com`·`aiplatform.googleapis.com`는 게이트웨이를 통과해서 OneCLI 게이트웨이를 그대로 통과한다. Claude(`api.anthropic.com`)는 검사 대상이라 유선에서는 막힘 (docs/setup.md)
+> 회사 맥 유선망(11/23): Gemini는 OneCLI 게이트웨이를 그대로 통과해 동작하고, Claude는 유선에서 막힘(회사망 HTTPS 검사) (docs/setup.md)
 >
 > 2·5단계(모델 두 줄 맞추기·그룹 전환)와 7단계(되돌리기)는 이제 한 명령이다 (11/22 S-2): `node scripts/naru.ts model use gemini --model google/<모델 id>` / `model use claude`. 먼저 스냅샷을 남기고 profile `provider`를 맞춘다 (docs/setup.md)
 
