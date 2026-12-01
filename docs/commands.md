@@ -129,7 +129,7 @@ scripts/mail-test.sh on | off | status       # 인젝션 시험 메일 섞기 (�
 scripts/check-mcp-tools.sh                   # n8n 이 나루에게 주는 도구 목록
 ```
 
-- 회의 데이터: n8n → `seed-meetings` 열기 → **Execute workflow** (MODE `reset` 기본, 목표 뒤 모양은 `after` 로 실행 후 다시 `reset`) — docs/meeting-diet.md
+- 회의 데이터: n8n → `seed-meetings` 열기 → **Execute workflow** (MODE `reset` 기본, 목표 뒤 모양은 `after`, 시연 영상용 오늘~2주 뒤 회의는 `ahead` — 둘 다 끝나면 다시 `reset`. `ahead` 동안은 가짜 회의도 10분 전 알림이 옴) — docs/meeting-diet.md
 
 ## 10. 시험 (코드 바꾼 뒤)
 

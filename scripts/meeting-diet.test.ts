@@ -156,7 +156,7 @@ const seedBuffer = async (override?: (s: any) => any) => {
   const raw = JSON.parse(await readFile(new URL('../data/mock/calendar/meetings-seed.json', import.meta.url), 'utf8'));
   return Buffer.from(JSON.stringify(override ? override(raw) : raw), 'utf8');
 };
-const buildPlan = async (buf?: Buffer, mode?: 'clear' | 'after') => {
+const buildPlan = async (buf?: Buffer, mode?: 'clear' | 'after' | 'ahead') => {
   let code = await loadCodeNode('seed-meetings', 'Build Plan');
   if (mode) {
     assert.ok(code.includes("const MODE = 'reset';"));
@@ -353,6 +353,42 @@ test('seed 작업: reset 상태에서 after로, after에서 reset으로 — 바�
   assert.deepEqual(ins, ['2026-11-12 14:00 아키텍처 리뷰', '2026-11-19 14:00 아키텍처 리뷰', '2026-11-20 16:00 스프린트 회고']);
   const back = await makeOps(reset, [], { items: after.events.map((e: any, i: number) => seeded(`a${i}`, e)) });
   assert.deepEqual([back[0].summary.kept, back.filter((o) => o.op === 'delete').length, back.filter((o) => o.op === 'insert').length], [48, 3, 9]);
+});
+
+test('seed 계획: ahead 모드는 지난 4주 + 오늘(지금+15분 뒤)~14일, 앞날은 같은 요일의 지난 주 모양 (12/1 시연 영상용)', async () => {
+  const reset = await buildPlan();
+  const p = await buildPlan(undefined, 'ahead');
+  assert.equal(p.mode, 'ahead');
+  // 지난 4주는 reset과 같다
+  assert.deepEqual([p.seedCount, p.seedMinutes, p.perWeek], [reset.seedCount, reset.seedMinutes, reset.perWeek]);
+  assert.deepEqual(p.events.filter((e: any) => e.date < '2026-11-23'), reset.events);
+  // NOW = 11/26(목) 09:00 → 09:15 이후부터 12/09까지
+  const ahead = p.events.filter((e: any) => e.date >= '2026-11-23');
+  assert.deepEqual([p.ahead.from, p.ahead.to, p.ahead.count], ['2026-11-26', '2026-12-09', ahead.length]);
+  assert.equal(p.ahead.minutes, ahead.reduce((n: number, e: any) => n + e.minutes, 0));
+  assert.equal(p.timeMax, '2026-12-10T00:00:00+09:00');
+  assert.ok(ahead.length > 10);
+  for (const e of ahead) {
+    assert.ok(`${e.start}` >= '2026-11-26T09:15' && e.date <= '2026-12-09', e.start);
+    const wd = new Date(`${e.date}T00:00:00Z`).getUTCDay();
+    assert.ok(wd >= 1 && wd <= 5, `${e.date} ${e.title}`);
+  }
+  // 오늘 09:00 시작 회의는 지금+15분 안이라 넣지 않음, 이번 주 월·화·수는 넣지 않음
+  assert.ok(!ahead.some((e: any) => e.date < '2026-11-26'));
+  // 다음 주 월요일(12/1)은 3주 전 월요일(11/2)과 같은 모양
+  const shape = (d: string, list: any[]) => list.filter((e) => e.date === d).map((e) => [e.title, e.start.slice(11), e.minutes]);
+  assert.deepEqual(shape('2026-11-30', ahead), shape('2026-11-02', reset.events));
+  assert.ok(shape('2026-11-30', ahead).length > 0);
+});
+
+test('seed 작업: ahead → reset 이면 앞날 시드만 지운다 (촬영 끝나면 알림 멈춤)', async () => {
+  const reset = await buildPlan();
+  const ahead = await buildPlan(undefined, 'ahead');
+  const back = await makeOps(reset, [], { items: ahead.events.map((e: any, i: number) => seeded(`a${i}`, e)) });
+  assert.deepEqual([back[0].summary.kept, back.filter((o) => o.op === 'delete').length, back.filter((o) => o.op === 'insert').length], [reset.seedCount, ahead.ahead.count, 0]);
+  // reset → ahead 는 앞날만 넣는다
+  const fwd = await makeOps(ahead, [], { items: reset.events.map((e: any, i: number) => seeded(`r${i}`, e)) });
+  assert.deepEqual([fwd.filter((o) => o.op === 'delete').length, fwd.filter((o) => o.op === 'insert').length], [0, ahead.ahead.count]);
 });
 
 test('seed-meetings 모양: 수동 실행만, 비활성, 나루 데모 고정, 지우기는 시드 표시로 찾은 것만', async () => {
