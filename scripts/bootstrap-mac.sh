@@ -46,7 +46,7 @@ ok "node $(node -v) ($(command -v node))"
 say "3. Docker Desktop"
 if ! command -v docker >/dev/null 2>&1 && [ -x "$HOME/.docker/bin/docker" ]; then export PATH="$HOME/.docker/bin:$PATH"; fi
 if ! command -v docker >/dev/null 2>&1; then
-  stop "Docker Desktop 이 없습니다. docker.com → Download for Mac (Apple Silicon 이면 Apple Silicon) 설치 → 한 번 실행·약관 동의 → Settings → Advanced → CLI tools 'System' → 이 스크립트 다시. (회사 업무용 Docker Desktop 은 사내 라이선스 확인)"
+  stop "Docker Desktop 이 없습니다. docker.com → Download for Mac (Apple Silicon 이면 Apple Silicon) 설치 → 한 번 실행·Accept → Settings → Advanced → CLI tools installation 'System' → Apply·비밀번호 → 이 스크립트 다시. (회사 업무용 Docker Desktop 은 사내 라이선스 확인)"
 fi
 if ! docker info >/dev/null 2>&1; then
   open -a Docker || true
@@ -54,11 +54,11 @@ if ! docker info >/dev/null 2>&1; then
   for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; printf '.'; sleep 2; done; echo
 fi
 docker info >/dev/null 2>&1 || stop "Docker 엔진이 응답하지 않습니다 — Docker Desktop 을 열고 고래 아이콘이 Running 이 되면 다시"
-[ -x /usr/local/bin/docker ] || printf '  ⚠️ /usr/local/bin/docker 가 없습니다: Docker Desktop → Settings → Advanced → CLI tools 를 "System" 으로 (나노클로 서비스가 docker 를 찾게)\n'
+[ -x /usr/local/bin/docker ] || printf '  ⚠️ /usr/local/bin/docker 가 없습니다: Docker Desktop → Settings → Advanced → CLI tools installation 을 "System" 으로 → Apply·비밀번호 (나노클로 서비스가 docker 를 찾게)\n'
 mem=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
-[ "$mem" -ge 3500000000 ] 2>/dev/null || printf '  ⚠️ Docker 메모리 %s MB — Settings → Resources → Memory 4GB 이상 권장\n' "$((mem/1024/1024))"
+[ "$mem" -ge 3500000000 ] 2>/dev/null || printf '  ⚠️ Docker 메모리 %s MB — Settings → VM resources → Advanced → Memory limit 4GB 이상 권장\n' "$((mem/1024/1024))"
 ok "docker $(docker version --format '{{.Server.Version}}' 2>/dev/null)"
-printf '  (Docker Desktop → Settings → General → "Start Docker Desktop when you sign in" 을 켜 두면 재부팅 뒤에도 나루가 뜹니다)\n'
+printf '  (Docker Desktop → Settings → General → "Start Docker Desktop when you sign in to your computer" 를 켜 두면 재부팅 뒤에도 나루가 뜹니다)\n'
 
 say "4. GitHub 로그인 (비공개 저장소 naru-ai·naru-nanoclaw)"
 if gh auth status -h github.com >/dev/null 2>&1; then ok "gh 로그인됨 ($(gh api user --jq .login 2>/dev/null || echo '?'))"; else

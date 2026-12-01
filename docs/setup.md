@@ -381,10 +381,11 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 
    **Docker Desktop (Apple Silicon)** — 명령이 아니라 앱 설치
    1. docker.com → Docker Desktop → **Download for Mac – Apple Silicon** → .dmg 열어 Applications로 (또는 `brew install --cask docker`)
-   2. Docker 앱을 한 번 실행 → 약관 동의 → 고래 아이콘이 "running"이 될 때까지 기다림 (로그인은 안 해도 됨)
-   3. Settings → Resources → Memory 4GB 이상 → Apply & restart
-   4. Settings → General → "Start Docker Desktop when you sign in" 켜기 (재부팅 뒤 n8n·나루가 뜨게)
-   5. 확인: `docker version` (Client·Server 둘 다 나와야 함), `docker compose version`
+   2. Docker 앱을 한 번 실행 → Docker Subscription Service Agreement **Accept** → 고래 아이콘이 "running"이 될 때까지 기다림 (로그인은 안 해도 됨)
+   3. Settings → **Advanced** → **CLI tools installation: System** → Apply → 맥 비밀번호 (4.89 이후 기본값은 User = `~/.docker/bin`이라 launchd 서비스가 docker를 못 찾음. 4.88 이하는 첫 실행 설치 창의 "Use recommended settings (requires password)"가 같은 일)
+   4. Settings → **VM resources** → **Advanced** → **Memory limit** 4GB 이상 → Apply (4.88 이하: Resources → Advanced)
+   5. Settings → General → "Start Docker Desktop when you sign in to your computer" 켜기 (재부팅 뒤 n8n·나루가 뜨게)
+   6. 확인: `docker version` (Client·Server 둘 다 나와야 함), `docker compose version`, `ls -l /usr/local/bin/docker`
    - **라이선스**: Docker Desktop은 직원 250명 이상 **또는** 매출 1천만 달러 이상인 회사가 업무로 쓰면 유료 구독(Pro·Team·Business)이 필요하다. 회사에 Docker 구독(사내 라이선스)이 있는지 먼저 확인. 없으면 다른 엔진(Colima 등)은 나노클로·`host.docker.internal` 동작을 시험해 본 뒤에 정한다 (아직 미확인)
 0-1. 개인 GitHub 로그인 (한 번, 어디서나): naru-ai·naru-nanoclaw·시연 레포가 모두 비공개라 clone 전에 필요하다
    ```bash
@@ -436,7 +437,7 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 | Echo hardened image 질문 | 포털 로그인(이메일 기록)으로 미리 만든 이미지 받기 | **No** — 이 맥에서 빌드 |
 | "Yes, connect Slack"이 포털(one-click)로만 감 | 이 버전은 저장된 `SLACK_BOT_TOKEN`이 없으면 포털 경로 | Ctrl-C → `read -rs "T?xoxb: " && printf 'SLACK_BOT_TOKEN=%s\n' "$T" >> ~/nanoclaw/.env && unset T` → 다시 `bash nanoclaw.sh` → "Found an existing SLACK_BOT_TOKEN … Use it?" Yes → 직접 넣는 화면 |
 | "Want to debug this with Claude?" | 마법사 오류 | **No** → `logs/setup.log`, `logs/setup-steps/` 마지막 파일, `logs/nanoclaw.error.log` |
-| `spawnSync docker ENOENT`, Container runtime failed | Docker Desktop이 CLI를 `~/.docker/bin`에만 둠 → launchd 서비스 PATH에 없음 | Docker Desktop → Settings → Advanced → CLI tools **System** → `/usr/local/bin/docker` 생김 |
+| `spawnSync docker ENOENT`, Container runtime failed | Docker Desktop이 CLI를 `~/.docker/bin`에만 둠 → launchd 서비스 PATH에 없음 | Docker Desktop → Settings → Advanced → **CLI tools installation: System** → Apply·비밀번호 → `/usr/local/bin/docker` 생김 |
 | 서비스가 바로 안 뜸 "Circuit breaker: delaying startup" | 연속 실패 기록 | 최대 5분 기다리면 다시 시도, 정상으로 한 번 뜨면 풀림 |
 | 유선랜에서만 DM 대답 없음, onecli 로그 `invalid peer certificate: UnknownIssuer` (발급자 = 사내 CA) | 유선망만 HTTPS 검사. **OneCLI 게이트웨이는 내장 공개 인증서(webpki-roots)만 믿고 회사 인증서를 넣을 방법이 없음** (onecli main 11/09 소스 확인, 검사 끄기 옵션 `GATEWAY_SKIP_VERIFY_HOSTS`·`GATEWAY_DANGER_ACCEPT_INVALID_CERTS`만 있음) | **B(11/23 결정)**: 시험할 때는 유선을 끄고 회사 Wi-Fi로. **A**: IT에 Claude API 주소 예외 요청. 회사 제공 Gemini는 유선에서도 돼야 함 → 11/23 유선 확인: `generativelanguage.googleapis.com`·`aiplatform.googleapis.com` 게이트웨이 통과, 게이트웨이 통과 가능 (Claude `api.anthropic.com`만 사내 CA). 검사 끄기(D)는 쓰지 않음 |
 | 다른 Slack 계정 DM에 "polite decline" 알림 | 회사 맥 Slack 로그인 계정(회사 계정)이 owner(`U0CG6C8LUD7`)와 다름 | 회사 맥은 회사 계정를 owner로 (B): `ncl roles grant --user slack:U… --role owner`, 그 DM `messaging-groups update … --unknown-sender-policy strict`, `wirings create … --sender-scope known` → 대답 확인 뒤 개인 계정 `roles revoke`·`wirings delete`, `profile set slackOwnerId U…(회사 계정)` |
@@ -470,8 +471,8 @@ git branch -r --contains HEAD             # 이제 naru/main 이 나와야 함
 # Windows PowerShell (관리자 아님, 한 번)
 wsl --install -d Ubuntu-24.04        # 재부팅을 물으면 재부팅. 이미 있으면: wsl --update
 # Docker Desktop 설치 → Settings → General "Use the WSL 2 based engine"
-#                     → Settings → Resources → WSL integration → Ubuntu-24.04 켜기
-#                     → Settings → General "Start Docker Desktop when you sign in"
+#                     → Settings → VM resources → WSL integration → Ubuntu-24.04 켜기 (4.88 이하: Resources → WSL integration)
+#                     → Settings → General "Start Docker Desktop when you sign in to your computer"
 ```
 
 ```bash

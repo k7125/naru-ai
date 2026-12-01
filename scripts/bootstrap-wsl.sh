@@ -108,7 +108,7 @@ osname="$(docker info --format '{{.OperatingSystem}}' 2>/dev/null || true)"
 case "$osname" in *"Docker Desktop"*) ok "Docker Desktop ($osname)" ;; *) warn "Docker Desktop 이 아닙니다 ($osname) — 배포판 안 docker-ce 는 n8n → naru-exec(127.0.0.1) 이 안 닿아 시험하지 않은 구성" ;; esac
 mem=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
 [ "$mem" -ge 3500000000 ] 2>/dev/null || warn "Docker 메모리 $((mem/1024/1024)) MB — .wslconfig [wsl2] memory=6GB 처럼 4GB 이상 권장"
-printf '  (Docker Desktop → Settings → General → "Start Docker Desktop when you sign in" 을 켜 두면 재부팅 뒤에도 n8n 이 뜹니다)\n'
+printf '  (Docker Desktop → Settings → General → "Start Docker Desktop when you sign in to your computer" 를 켜 두면 재부팅 뒤에도 n8n 이 뜹니다)\n'
 
 say "6. linger (사용자 서비스 유지)"
 if loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then ok "켜져 있음"; else

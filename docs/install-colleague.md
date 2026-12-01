@@ -19,10 +19,12 @@
 ## 준비: 회사 맥에서
 
 - **Wi-Fi**: Claude 키를 받았으면 **회사 Wi-Fi**에서 하세요. 회사 유선랜은 HTTPS 검사 때문에 Claude 연결이 안 돼요. Gemini 키는 유선에서도 돼요.
-- **Docker Desktop**: docker.com → Download for Mac(**Apple Silicon**) → 설치 → 한 번 실행해서 약관 동의 → 고래 아이콘이 Running이 될 때까지 기다리기
-  - Settings → **Advanced → CLI tools: System** (꼭)
-  - Settings → Resources → Memory **4GB 이상**
-  - Settings → General → **Start Docker Desktop when you sign in** 켜기
+- **Docker Desktop**: docker.com → **Docker Desktop for Mac with Apple silicon** 내려받기 → `Docker.dmg`를 열어 Docker 아이콘을 **Applications**로 끌기 → Applications에서 Docker 실행 → **Docker Subscription Service Agreement**에서 **Accept** (Docker 계정 로그인은 안 해도 돼요) → 메뉴 막대의 고래 아이콘이 Running이 될 때까지 기다리기
+  - 최신 판(4.89 이후)은 설치할 때 비밀번호를 묻지 않고, docker 명령을 내 폴더(`~/.docker/bin`)에만 둬요. 나루 서비스가 docker를 찾을 수 있게 **아래 첫 줄은 꼭** 바꿔 주세요. 설정 화면은 고래 아이콘 → **Settings**, 또는 Docker Desktop 창 오른쪽 위의 톱니바퀴로 열어요.
+  - **Advanced** → **CLI tools installation: System** → **Apply** → 맥 비밀번호 입력 (꼭)
+  - **VM resources** → **Advanced** → **Memory limit**를 **4GB 이상**으로 → **Apply**
+  - **General** → **Start Docker Desktop when you sign in to your computer** 켜기 → **Apply**
+  - 예전 판(4.88 이하)은 첫 실행 때 설치 창이 떠요. **Use recommended settings (requires password)** → **Finish** → 비밀번호를 넣으면 CLI tools가 System으로 들어가요. 이 판은 메모리가 **Resources** → **Advanced**에 있어요
   - 회사 업무용 Docker Desktop은 라이선스가 필요할 수 있어요 (사내 구독 확인)
 - **Homebrew**: 터미널에서 `brew -v`가 안 되면
   ```bash
@@ -57,7 +59,7 @@ bash ~/naru-ai/scripts/bootstrap-mac.sh
 |---|---|
 | `⛔ Docker Desktop 이 없습니다` | 위 "준비"의 Docker Desktop 설치 → 다시 |
 | `⚠️ k7125/naru-nanoclaw 에 접근이 안 됩니다` | GitHub 초대 메일에서 Accept → 다시 |
-| `⚠️ /usr/local/bin/docker 가 없습니다` | Docker Desktop → Settings → Advanced → CLI tools **System** → Apply |
+| `⚠️ /usr/local/bin/docker 가 없습니다` | Docker Desktop → Settings → **Advanced** → **CLI tools installation: System** → Apply → 맥 비밀번호 |
 
 ## 2단계: 설치 (20~30분)
 
