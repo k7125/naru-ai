@@ -17,7 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { type Runner, defaultRun, findNanoclawService } from './doctor.ts';
 import { hostOs, requireHost } from './platform.ts';
-import { type IO, askValue, choose, terminalIO, yesNo } from './prompt.ts';
+import { type IO, askValue, choose, terminalIO, withSpinner, yesNo } from './prompt.ts';
+import { DISK_NEED_TEXT, judgeDisk, judgeDockerDisk } from './preflight.ts';
 import { KEYS, type Profile, readProfileSync, validateProfile, profileFile } from './profile.ts';
 import { type InstallConfig, loadInstallConfig, runSetup } from './setup.ts';
 import { UsageError, execServiceLoaded, execServiceRestart } from './service.ts';
@@ -203,6 +204,22 @@ async function reposOnly(repoRoot: string, run: Runner, io: IO) {
   io.print(r.code === 0 ? '  ✅ naru-exec 다시 시작 — Slack 에서 "레포 동기화해줘"' : '  ⚠️ naru-exec 다시 시작 실패: node scripts/naru.ts service restart');
 }
 
+/** 맥·Docker 남은 공간. 모자라면 무엇을 하면 되는지 보여 주고 false */
+export async function diskReady(run: Runner, io: IO): Promise<boolean> {
+  const checks = [];
+  const df = await run('df', ['-k', os.homedir()]);
+  if (df.code === 0) checks.push(judgeDisk(df.stdout));
+  if ((await run('docker', ['info', '--format', '{{.ServerVersion}}'])).code === 0) {
+    const ddf = await withSpinner('Docker 남은 공간 확인 중', () => run('docker', ['run', '--rm', '--network', 'none', 'busybox:1.37', 'df', '-k', '/'], { timeoutMs: 120_000 }));
+    checks.push(judgeDockerDisk(ddf.stdout, ddf.code));
+  }
+  const bad = checks.filter((c) => c.level === 'fail');
+  for (const c of checks.filter((x) => x.level !== 'ok')) io.print(`${c.level === 'fail' ? '❌' : '⚠️'} ${c.label}: ${c.detail}${c.hint ? `\n   → ${c.hint}` : ''}`);
+  if (bad.length) io.print('\n공간을 비운 뒤 같은 명령(node scripts/naru.ts install)을 다시 쳐 주세요.');
+  else if (checks.some((c) => c.level === 'warn')) io.print('  (설치는 계속해요. 중간에 "no space left on device"가 나오면 공간을 비우고 같은 명령을 다시)\n');
+  return bad.length === 0;
+}
+
 export async function installMain(repoRoot: string, args: string[], run: Runner = defaultRun, io: IO = terminalIO) {
   if (args[0] === 'repos' && args.length === 1) return reposOnly(repoRoot, run, io);
   const cont = args.includes('--continue');
@@ -226,9 +243,12 @@ export async function installMain(repoRoot: string, args: string[], run: Runner 
     `  3. 회사 Slack "${inst.sharedBotName}" DM 에 \`연결\` → 코드 붙여 넣기, 그리고 \`안녕\` 한 번`,
     '  4. 구글 캘린더 하나 만들기 + n8n 화면에서 구글 로그인 한 번',
     '준비물: 받은 AI 키, 구글 OAuth 클라이언트 ID·비밀번호, Docker Desktop 실행 중',
+    `저장 공간: ${DISK_NEED_TEXT}`,
     '중간에 멈춰도 같은 명령을 다시 치면 된 단계는 건너뛰고 이어서 해요.',
     '',
   ].join('\n'));
+  // 질문에 답하기 전에 공간부터 (12/1: 나노클로 이미지 빌드 중 공간 부족으로 실패)
+  if (!cont && !(await diskReady(run, io))) { process.exitCode = 1; return; }
   if (!prof.name) await askProfile(io, repoRoot, prof, inst, run);
   else if (!cont) io.print(`이어서 설치: PC ${prof.name}, Slack ${prof.slackMode ?? 'personal'}, 모델 ${prof.provider ?? 'claude'} (바꾸려면 ~/.naru/profile.json 을 지우고 다시)\n`);
 

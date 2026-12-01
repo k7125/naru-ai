@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import { TARGETS, detectPlatform, judgeDisk, judgeReach, preflight } from './naru/preflight.ts';
+import { TARGETS, detectPlatform, judgeDisk, judgeDockerDisk, judgeReach, preflight } from './naru/preflight.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const req = TARGETS.find((t) => t.need === 'required')!;
@@ -25,6 +25,18 @@ test('judgeDisk', () => {
   assert.equal(judgeDisk(df(15 * 1024 * 1024)).level, 'warn');
   assert.equal(judgeDisk(df(5 * 1024 * 1024)).level, 'fail');
   assert.equal(judgeDisk('garbage').level, 'warn');
+  assert.equal(judgeDisk(df(12 * 1024 * 1024)).level, 'fail');   // 12GB: 설치에 약 12GB라 모자람 (12/1)
+  assert.match(judgeDisk(df(12 * 1024 * 1024)).hint ?? '', /휴지통/);
+});
+
+test('judgeDockerDisk: Docker 안 남은 공간 (busybox df)', () => {
+  const bb = (kb: number) => `Filesystem           1K-blocks      Used Available Use% Mounted on\noverlay               61255492  20000000 ${kb}  33% /\n`;
+  assert.equal(judgeDockerDisk(bb(40 * 1024 * 1024), 0).level, 'ok');
+  assert.equal(judgeDockerDisk(bb(15 * 1024 * 1024), 0).level, 'warn');
+  const f = judgeDockerDisk(bb(8 * 1024 * 1024), 0);
+  assert.equal(f.level, 'fail');
+  assert.match(f.hint ?? '', /Disk usage limit/);
+  assert.equal(judgeDockerDisk('', 125).level, 'warn');
 });
 
 test('detectPlatform', () => {

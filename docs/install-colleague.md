@@ -26,6 +26,7 @@
   - **General** → **Start Docker Desktop when you sign in to your computer** 켜기 → **Apply**
   - 예전 판(4.88 이하)은 첫 실행 때 설치 창이 떠요. **Use recommended settings (requires password)** → **Finish** → 비밀번호를 넣으면 CLI tools가 System으로 들어가요. 이 판은 메모리가 **Resources** → **Advanced**에 있어요
   - 회사 업무용 Docker Desktop은 라이선스가 필요할 수 있어요 (사내 구독 확인)
+- **저장 공간**: 설치에 **약 12GB**를 써요 (대부분 Docker 이미지). 맥 남은 공간이 **25GB 이상**이면 좋아요 — 사과 메뉴 → 시스템 설정 → 일반 → 저장 공간에서 확인. 설치를 시작하면 맥과 Docker 안 남은 공간을 먼저 재고, 모자라면 질문 전에 멈춰요
 - **Homebrew**: 터미널에서 `brew -v`가 안 되면
   ```bash
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -126,6 +127,8 @@ cd ~/naru-ai && node scripts/naru.ts install
 | "⚠️ … 크레딧이 떨어져서 대답하지 못했어요" | 담당자께 알려 주세요 (AI 키 충전 또는 모델 바꾸기) |
 | "⚠️ … 서비스에 연결하지 못해…" | 회사 유선랜이면 Wi-Fi로 바꾸고 다시 물어보기 |
 | "⚠️ … 붐벼서" / "사용 한도에 걸려" | 몇 분 뒤 다시 물어보기 |
+| 설치 시작에 `❌ 디스크` / `❌ Docker 디스크` | 맥 공간: 휴지통 비우기·Downloads 정리. Docker 공간: Docker Desktop → Settings → **VM resources** → **Advanced** → **Disk usage limit** 늘리기 → Apply (Docker를 쓰던 맥이면 `docker system prune -a`로 안 쓰는 이미지 정리). 그다음 같은 명령 다시 |
+| 나노클로 설치 마법사 중 `no space left on device` | 위와 같이 공간을 비운 뒤 `cd ~/naru-ai && node scripts/naru.ts install` — 된 단계는 건너뛰고 이어서 해요 |
 | 대답이 한참 없음 | 아래 한 줄로 나루를 다시 시작한 뒤 다시 물어보기 |
 
 ```bash

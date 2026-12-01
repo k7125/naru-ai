@@ -295,6 +295,14 @@ node scripts/naru.ts install
 | "오늘 일정 알려줘"에 대답이 없다가, 나루가 OneCLI 앱 연결 링크(`127.0.0.1:10254/…connect=google-calendar`)를 줌 | 같은 이유: 남은 볼트의 `n8n-mcp` 비밀값(예전 설치의 N8N_MCP_TOKEN)이 지금 .env 와 달라 n8n MCP 가 거절 → 나루가 n8n 도구를 못 봄. install mcp 단계는 이름이 같으면 그대로 썼음 | 코드: mcp 단계가 같은 이름의 비밀값을 **지우고 새로 만듦**. uninstall 이 OneCLI 가 남았으면 지우는 명령을 안내. **OneCLI 앱 연결 링크는 누르지 않는다** (구글 캘린더 전체 권한을 나루에 직접 주게 됨 — n8n·"나루 데모"만 원칙) |
 | 동료 설치 | | 걸린 시간·막힌 곳: |
 
+#### 설치 공간 (12/1)
+
+동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패 → 설치에 약 12GB(대부분 Docker: 에이전트 이미지 3.5GB + 빌드 중간 단계 + n8n·OneCLI 이미지, 나노클로 node_modules)를 쓴다고 보고:
+- preflight `디스크`(맥 남은 공간): ❌ 15GB 미만 / ⚠️ 25GB 미만 (전에는 10·20)
+- preflight `Docker 디스크`(새): Docker 엔진이 응답하면 `docker run --rm --network none busybox:1.37 df -k /`로 Docker 안 남은 공간(Docker Desktop **Disk usage limit**과 맥 공간 중 작은 쪽) → ❌ 12GB 미만 / ⚠️ 20GB 미만, 힌트는 Settings → VM resources → Advanced → Disk usage limit 또는 `docker system prune -a`
+- `install`이 처음 질문 **전에** 둘을 재고 ❌면 할 일을 보여 주고 멈춤, 안내문에 "저장 공간: 약 12GB" 한 줄
+- 숫자는 추정. 실제로 잴 때(설치 끝난 맥): `docker system df` · `du -sh ~/nanoclaw` · `ls -lsh ~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw`
+
 #### 실패 안내 한국어 (11/29)
 
 11/29 새벽 회사 맥에서 DM이 다시 "Sorry, something went wrong…"만 옴 → 컨테이너 로그 `402 Your prepayment credits are depleted` (개인 Gemini Tier 1 선불 크레딧 소진). 영어 일반 문구만 와서 이유를 알 수 없었음 → 나노클로 에이전트 러너 패치 `scripts/naru/nanoclaw-patches/korean-failure-notice.patch`:

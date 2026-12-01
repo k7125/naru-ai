@@ -408,3 +408,25 @@ test('브리핑 템플릿 고르기 설명이 템플릿 파일 내용과 맞음 
     else { assert.match(label, new RegExp(`IT 뉴스 ${it}개`)); assert.match(label, new RegExp(`일반( 뉴스)? ${g}개`)); }
   }
 });
+
+test('diskReady: 맥 공간이 모자라면 질문 전에 멈추고 할 일을 보여 줌 (12/1)', async () => {
+  const { diskReady } = await import('./naru/install.ts');
+  const out: string[] = [];
+  const io = { print: (s: string) => out.push(s), ask: async () => '' };
+  const dfLine = (kb: number) => `Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 500000000 1 ${kb} 99% /System/Volumes/Data\n`;
+  const mk = (macKb: number, dockerKb: number): Runner => async (cmd, args) => {
+    if (cmd === 'df') return { code: 0, stdout: dfLine(macKb), stderr: '' };
+    if (cmd === 'docker' && args[0] === 'info') return { code: 0, stdout: '29.0.0', stderr: '' };
+    if (cmd === 'docker' && args[0] === 'run') return { code: 0, stdout: dfLine(dockerKb), stderr: '' };
+    return { code: 1, stdout: '', stderr: '' };
+  };
+  assert.equal(await diskReady(mk(8 * 1024 * 1024, 50 * 1024 * 1024), io), false);
+  assert.match(out.join('\n'), /❌ 디스크: 남은 공간 8\.0GB/);
+  assert.match(out.join('\n'), /다시 쳐 주세요/);
+  out.length = 0;
+  assert.equal(await diskReady(mk(60 * 1024 * 1024, 5 * 1024 * 1024), io), false);
+  assert.match(out.join('\n'), /Docker 디스크.*Disk usage limit/s);
+  out.length = 0;
+  assert.equal(await diskReady(mk(60 * 1024 * 1024, 60 * 1024 * 1024), io), true);
+  assert.equal(out.length, 0);
+});
