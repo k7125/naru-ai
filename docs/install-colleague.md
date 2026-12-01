@@ -18,7 +18,7 @@
 
 ## 준비: 회사 맥에서
 
-- **Wi-Fi**: Claude 키를 받았으면 **회사 Wi-Fi**에서 하세요. 회사 유선랜은 HTTPS 검사 때문에 Claude 연결이 안 돼요. Gemini 키는 유선에서도 돼요.
+- **Wi-Fi**: 설치는 **꼭 회사 Wi-Fi**에서 하세요 (유선 케이블·랜 어댑터는 빼고). 회사 유선랜은 HTTPS 검사 때문에 나노클로 이미지 빌드가 실패해요(`Couldn't build the sandbox`). 설치가 끝난 뒤에는 Gemini 키면 유선에서도 되고, Claude 키면 Wi-Fi에서만 돼요.
 - **Docker Desktop**: docker.com → **Docker Desktop for Mac with Apple silicon** 내려받기 → `Docker.dmg`를 열어 Docker 아이콘을 **Applications**로 끌기 → Applications에서 Docker 실행 → **Docker Subscription Service Agreement**에서 **Accept** (Docker 계정 로그인은 안 해도 돼요) → 메뉴 막대의 고래 아이콘이 Running이 될 때까지 기다리기
   - 최신 판(4.89 이후)은 설치할 때 비밀번호를 묻지 않고, docker 명령을 내 폴더(`~/.docker/bin`)에만 둬요. 나루 서비스가 docker를 찾을 수 있게 **아래 첫 줄은 꼭** 바꿔 주세요. 설정 화면은 고래 아이콘 → **Settings**, 또는 Docker Desktop 창 오른쪽 위의 톱니바퀴로 열어요.
   - **Advanced** → **CLI tools installation: System** → **Apply** → 맥 비밀번호 입력 (꼭)
@@ -88,7 +88,7 @@ cd ~/naru-ai && node scripts/naru.ts install
    - 런타임: **Docker**
    - 미리 만든 이미지("Echo hardened image") 질문: **No**
    - AI 키: 받은 키 붙여 넣기 (화면에 안 보여요)
-   - "Want to debug this with Claude?": **No**
+   - "Want to debug this with Claude?" 또는 "with OpenCode?": **No**
    - Slack 질문은 안 나와요 (다음 단계에서 연결)
 4. **공용 봇 연결 코드** — 회사 Slack → 왼쪽 "앱" → **나루 비서**(없으면 "앱 추가"에서 검색) → 메시지 탭에 `연결` → 받은 코드(`XXXX-XXXX`)를 터미널의 "연결 코드" 질문에 붙여 넣기
 5. **공용 봇 DM에 `안녕`** — 아직 대답이 없는 게 정상이에요. 등록 카드가 와도 **누르지 마세요**
@@ -127,6 +127,7 @@ cd ~/naru-ai && node scripts/naru.ts install
 | "⚠️ … 크레딧이 떨어져서 대답하지 못했어요" | 담당자께 알려 주세요 (AI 키 충전 또는 모델 바꾸기) |
 | "⚠️ … 서비스에 연결하지 못해…" | 회사 유선랜이면 Wi-Fi로 바꾸고 다시 물어보기 |
 | "⚠️ … 붐벼서" / "사용 한도에 걸려" | 몇 분 뒤 다시 물어보기 |
+| 나노클로 마법사가 `Couldn't build the sandbox`로 끝남, 또는 install이 "회사 HTTPS 검사 망이라 … 빌드할 수 없어요"로 멈춤 | 회사 유선랜이라서예요. 유선을 빼고 회사 Wi-Fi로 바꾼 뒤 `node scripts/naru.ts install` (마법사가 "Want to debug this with OpenCode?"를 물으면 No) |
 | 설치 시작에 `❌ 디스크` / `❌ Docker 디스크` | 맥 공간: 휴지통 비우기·Downloads 정리. Docker 공간: Docker Desktop → Settings → **VM resources** → **Advanced** → **Disk usage limit** 늘리기 → Apply (Docker를 쓰던 맥이면 `docker system prune -a`로 안 쓰는 이미지 정리). 그다음 같은 명령 다시 |
 | 나노클로 설치 마법사 중 `no space left on device` | 위와 같이 공간을 비운 뒤 `cd ~/naru-ai && node scripts/naru.ts install` — 된 단계는 건너뛰고 이어서 해요 |
 | 대답이 한참 없음 | 아래 한 줄로 나루를 다시 시작한 뒤 다시 물어보기 |

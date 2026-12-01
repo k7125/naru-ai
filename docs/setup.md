@@ -295,6 +295,13 @@ node scripts/naru.ts install
 | "오늘 일정 알려줘"에 대답이 없다가, 나루가 OneCLI 앱 연결 링크(`127.0.0.1:10254/…connect=google-calendar`)를 줌 | 같은 이유: 남은 볼트의 `n8n-mcp` 비밀값(예전 설치의 N8N_MCP_TOKEN)이 지금 .env 와 달라 n8n MCP 가 거절 → 나루가 n8n 도구를 못 봄. install mcp 단계는 이름이 같으면 그대로 썼음 | 코드: mcp 단계가 같은 이름의 비밀값을 **지우고 새로 만듦**. uninstall 이 OneCLI 가 남았으면 지우는 명령을 안내. **OneCLI 앱 연결 링크는 누르지 않는다** (구글 캘린더 전체 권한을 나루에 직접 주게 됨 — n8n·"나루 데모"만 원칙) |
 | 동료 설치 | | 걸린 시간·막힌 곳: |
 
+#### 유선(HTTPS 검사)에서 이미지 빌드 실패 (12/1)
+
+동료가 회사 유선랜에서 install → 나노클로 마법사가 `Container build failed exitCode=1` / `Couldn't build the sandbox`. corp-ca 는 잘 잡혔지만(`회사 인증서 ~/.naru/corp-ca.pem (26개)`) 그것은 **호스트 Node** 용이고, 에이전트 이미지 빌드 안의 `curl https://bun.sh/install`·`corepack prepare pnpm`·`npm install -g` 는 회사 인증서를 모른다(나노클로 Dockerfile·build.sh 에 추가 인증서를 넣는 자리가 없음). 동료 안내가 "Gemini 키는 유선에서도 돼요"라고 해서 유선에서 설치한 것.
+- nanoclaw 단계: 지금 망이 HTTPS 검사(인증서 없이 Node 접속 → 가로채기 오류)면 인증서를 꺼내 둔 뒤 **마법사를 띄우기 전에 멈추고** Wi-Fi 로 바꾸라고 안내(`INSPECTED_BUILD_MESSAGE`). profile 에 caCert 가 이미 있어도 인증서 없이 다시 재서 판단. 억지로: `NARU_ALLOW_INSPECTED_BUILD=1`
+- 동료 안내: "설치는 꼭 회사 Wi-Fi", 이상할 때 한 줄, 마법사의 "debug with OpenCode?"(Gemini 면 이렇게 물음)도 No
+- 설치 뒤 유선: Gemini 는 됨, Claude 는 안 됨(OneCLI 게이트웨이, 11/23)
+
 #### 설치 공간 (12/1)
 
 동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패. 회사 맥 실측(설치 뒤, 12/1):
