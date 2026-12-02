@@ -130,6 +130,7 @@ cd ~/naru-ai && node scripts/naru.ts install
 | 나노클로 마법사가 `Couldn't build the sandbox`로 끝남, 또는 install이 "회사 HTTPS 검사 망이라 … 빌드할 수 없어요"로 멈춤 | 회사 유선랜이라서예요. 유선을 빼고 회사 Wi-Fi로 바꾼 뒤 `node scripts/naru.ts install` (마법사가 "Want to debug this with OpenCode?"를 물으면 No) |
 | 설치 시작에 `❌ 디스크` / `❌ Docker 디스크` | 맥 공간: 휴지통 비우기·Downloads 정리. Docker 공간: Docker Desktop → Settings → **VM resources** → **Advanced** → **Disk usage limit** 늘리기 → Apply (Docker를 쓰던 맥이면 `docker system prune -a`로 안 쓰는 이미지 정리). 그다음 같은 명령 다시 |
 | 나노클로 설치 마법사 중 `no space left on device` | 위와 같이 공간을 비운 뒤 `cd ~/naru-ai && node scripts/naru.ts install` — 된 단계는 건너뛰고 이어서 해요 |
+| **회사 유선랜**에서만 대답이 몇 분 늦거나 안 옴 (Wi-Fi에서는 됨) | Wi-Fi에서 설치하면 회사 인증서 설정이 건너뛰어져요. **유선을 켠 상태에서** `cd ~/naru-ai && node scripts/naru.ts setup` → "회사 인증서" 단계에 yes (12/2) |
 | 대답이 한참 없음 | 아래 한 줄로 나루를 다시 시작한 뒤 다시 물어보기 |
 
 ```bash
