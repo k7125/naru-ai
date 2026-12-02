@@ -49,6 +49,12 @@ test('judgeNanoclawVersion', () => {
   assert.equal(judgeNanoclawVersion('v2026.11.0', 0, 'v2026.10.0', 2).level, 'warn');
   assert.match(judgeNanoclawVersion('v2026.10.0', 0, 'v2026.10.0', 3).detail, /바뀐 파일 3개/);
   assert.equal(judgeNanoclawVersion('', 128, 'x', 0).level, 'fail');
+  const pin = 'v2026.11.0-beta.1-11-g9cceb160';
+  assert.equal(judgeNanoclawVersion('v2026.11.0-beta.1-14-gaaaaaaa', 0, pin, 0, ['naru: x', 'setup: apply add-slack', 'naru: y']).level, 'ok');
+  const odd = judgeNanoclawVersion('v2026.11.0-beta.1-15-g260344c', 0, pin, 0, ['naru: x', 'chore: 무언가', 'setup: apply add-slack']);
+  assert.equal(odd.level, 'warn');
+  assert.match(odd.detail, /아닌 커밋 1개: "chore: 무언가"/);
+  assert.match(odd.hint ?? '', /log --oneline 9cceb160\.\.HEAD/);
 });
 
 test('judgeProvider: claude 기본·명시는 정상, 모델이 남았거나 opencode면 경고', () => {

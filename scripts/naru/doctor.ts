@@ -128,6 +128,9 @@ export function judgeNanoclawVersion(describe: string, code: number, wantTag: st
     const ours = extraLocal.length - wiz;
     return { level: 'ok', label: '나노클로 버전', detail: `${wantTag} + 이 PC 마법사 커밋 ${wiz}개${ours ? ` + naru 패치 ${ours}개` : ''}${dirty}` };
   }
+  // 고정 커밋 위인데 다른 커밋이 섞였으면 그 제목을 보여 준다 (12/2 동료 맥: 무엇이 섞였는지 doctor 만으로 안 보였음)
+  const odd = extraLocal?.filter((s) => !/^(setup: apply |naru: )/.test(s)) ?? [];
+  if (now !== wantTag && odd.length) return { level: 'warn', label: '나노클로 버전', detail: `${wantTag} 위에 마법사·naru 패치가 아닌 커밋 ${odd.length}개: ${odd.slice(0, 3).map((s) => `"${s.slice(0, 60)}"`).join(', ')}${odd.length > 3 ? ' …' : ''}${dirty}`, hint: `git -C ~/nanoclaw log --oneline ${wantTag.match(/-g([0-9a-f]+)$/)?.[1] ?? wantTag}..HEAD 로 확인 (설치·패치 외에 직접 받은 커밋인지)` };
   if (now !== wantTag) return { level: 'warn', label: '나노클로 버전', detail: `${now}${dirty}, 고정값 ${wantTag}`, hint: '나노클로를 올렸으면 versions.json 도 함께 바꾼다' };
   return { level: 'ok', label: '나노클로 버전', detail: `${now}${dirty}` };
 }
