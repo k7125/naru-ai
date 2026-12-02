@@ -27,15 +27,23 @@ export const caAgentPlist = (home = os.homedir()) => path.join(home, 'Library', 
 export const defaultPemPath = (home = os.homedir()) => path.join(home, '.naru', 'corp-ca.pem');
 export const overrideFile = (repoRoot: string) => path.join(repoRoot, 'docker-compose.override.yml');
 
-const PROBE_URL = 'https://api.anthropic.com';
-const PROBE_JS = `fetch(${JSON.stringify(PROBE_URL)}).then(()=>console.log("OK")).catch(e=>{console.log("ERR "+(e.cause?.code||e.message));process.exit(3)})`;
+// 12/2: api.anthropic.com 은 회사 유선망에서 막혀(차단 응답의 길이가 맞지 않아 UND_ERR_RES_CONTENT_LENGTH_MISMATCH)
+// 인증서가 맞아도 시험이 실패했다 → 나루가 실제로 쓰는 slack.com(+ setup 이 주면 중계 서버)으로 보고,
+// TLS 를 지난 뒤의 HTTP 수준 오류(응답 길이·본문 등)는 "인증서는 통과"로 본다.
+export const PROBE_URLS = ['https://slack.com/api/api.test'];
+export const PROBE_JS = [
+  'const cert=/CERT|SELF_SIGNED|UNABLE_TO_|DEPTH_ZERO|ERR_TLS|SSL/i;',
+  'const conn=/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|TimeoutError|AbortError/i;',
+  '(async()=>{for(const u of process.argv.slice(1)){try{const r=await fetch(u,{signal:AbortSignal.timeout(10000)});await r.arrayBuffer().catch(()=>{})}catch(e){const c=[e.cause?.code,e.code,e.name,e.cause?.message,e.message].filter(Boolean).join(" ");',
+  'if(cert.test(c)||conn.test(c)){console.log("ERR "+c);process.exit(3)}}}console.log("OK")})()',
+].join('');
 
 /** Node 로 바깥 HTTPS 시험. pem 을 주면 그 인증서를 더해서, 안 주면 지금 셸 값도 빼고 */
-export async function probeNodeTls(run: Runner, pem?: string): Promise<{ ok: boolean; code?: string }> {
+export async function probeNodeTls(run: Runner, pem?: string, urls: string[] = PROBE_URLS): Promise<{ ok: boolean; code?: string }> {
   const args = pem
-    ? ['-u', 'NODE_EXTRA_CA_CERTS', `NODE_EXTRA_CA_CERTS=${pem}`, process.execPath, '-e', PROBE_JS]
-    : ['-u', 'NODE_EXTRA_CA_CERTS', process.execPath, '-e', PROBE_JS];
-  const r = await run('env', args, { timeoutMs: 20_000 });
+    ? ['-u', 'NODE_EXTRA_CA_CERTS', `NODE_EXTRA_CA_CERTS=${pem}`, process.execPath, '-e', PROBE_JS, ...urls]
+    : ['-u', 'NODE_EXTRA_CA_CERTS', process.execPath, '-e', PROBE_JS, ...urls];
+  const r = await run('env', args, { timeoutMs: 20_000 + 10_000 * urls.length });
   if (r.code === 0 && /^OK/m.test(r.stdout)) return { ok: true };
   return { ok: false, code: r.stdout.match(/^ERR (.+)$/m)?.[1] ?? (r.stderr.trim().split('\n').pop() || `exit ${r.code}`) };
 }

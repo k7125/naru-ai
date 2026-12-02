@@ -25,7 +25,7 @@ import { preflight } from './preflight.ts';
 import { KEYS, RELAY_CREDENTIAL, type Profile, expectedProvider, profileFile, readProfileSync, renderNotifyConfig, renderWorkflow, validateProfile } from './profile.ts';
 import { importAndPublish } from './rollback.ts';
 import { setEnvLines } from './model.ts';
-import { applyCa, caGaps, caState, defaultPemPath, exportSystemPem, isInterception, probeNodeTls } from './corp-ca.ts';
+import { PROBE_URLS, applyCa, caGaps, caState, defaultPemPath, exportSystemPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, execServiceLoaded, probe } from './service.ts';
 import { applyNoticePatch } from './runner-patch.ts';
 import { type IO, askValue, pause, withSpinner } from './prompt.ts';
@@ -237,6 +237,12 @@ async function agentImageFonts(c: Ctx): Promise<{ image?: string; font?: string 
 function certSourceWord(): string {
   const o = hostOs();
   return o === 'macos' ? '키체인' : o === 'wsl' ? 'Windows 인증서 저장소' : '시스템 인증서 묶음';
+}
+
+/** 회사 인증서 시험 주소: 나루가 실제로 쓰는 중계 서버(공용 봇) + slack.com */
+function caProbeUrls(c: Ctx): string[] {
+  const relay = c.profile.relayUrl ?? c.install.relayUrl;
+  return [...(relay ? [`${relay.replace(/\/+$/, '')}/healthz`] : []), ...PROBE_URLS];
 }
 
 async function restartNanoclaw(c: Ctx): Promise<string> {
@@ -524,12 +530,12 @@ export function steps(): Step[] {
         else if (np !== 'already') out.push(`⚠️ 실패 안내 한국어 패치 못 함 (${np.failed}) — 설치는 계속, 나중에 doctor 안내대로`);
         // 회사 HTTPS 검사 망이면 마법사 터미널에도 회사 인증서가 있어야 한다 (11/23: sandbox 단계 fetch failed)
         const env: Record<string, string> = { NANOCLAW_SKIP: WIZARD_SKIP_SHARED, NANOCLAW_AGENT_PROVIDER: expectedProvider(c.profile), NANOCLAW_NO_DIAGNOSTICS: '1' };
-        const t = await probeNodeTls(c.run, c.profile.caCert ? expandHome(c.profile.caCert, c.home) : undefined);
+        const t = await probeNodeTls(c.run, c.profile.caCert ? expandHome(c.profile.caCert, c.home) : undefined, caProbeUrls(c));
         if (!t.ok && isInterception(t.code)) {
           const pem = defaultPemPath(c.home);
           await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
           const n = await exportSystemPem(c.run, pem, c.home);
-          if (!(await probeNodeTls(c.run, pem)).ok) throw new UsageError(`회사 HTTPS 검사 망인데 ${certSourceWord()} 인증서 ${n}개로도 Node 접속이 안 됩니다 — IT 에 회사 루트 인증서(.pem)를 받아 profile set caCert <경로>`);
+          if (!(await probeNodeTls(c.run, pem, caProbeUrls(c))).ok) throw new UsageError(`회사 HTTPS 검사 망인데 ${certSourceWord()} 인증서 ${n}개로도 Node 접속이 안 됩니다 — IT 에 회사 루트 인증서(.pem)를 받아 profile set caCert <경로>`);
           c.profile.caCert = '~/.naru/corp-ca.pem';
           await saveProfile(c.profile);
           out.push(`회사 HTTPS 검사 → 회사 인증서 ~/.naru/corp-ca.pem (${n}개)`);
@@ -537,7 +543,7 @@ export function steps(): Step[] {
         // 12/1 동료 설치: 유선(HTTPS 검사)에서 마법사의 에이전트 이미지 빌드가 실패 — 빌드 안의 curl(bun)·corepack(pnpm)·npm 은
         // 회사 인증서를 모른다(나노클로 Dockerfile 에 추가 인증서 자리가 없음). 인증서가 이미 있어도 지금 검사 망이면 마법사 전에 멈춘다.
         if (process.env.NARU_ALLOW_INSPECTED_BUILD !== '1') {
-          const raw = c.profile.caCert ? await probeNodeTls(c.run, undefined) : t;
+          const raw = c.profile.caCert ? await probeNodeTls(c.run, undefined, caProbeUrls(c)) : t;
           if (!raw.ok && isInterception(raw.code)) {
             // 12/1 동료 빌드 로그로 확정: 빌드 안 `curl https://bun.sh/install` 이 curl: (60) self-signed certificate in certificate chain
             for (const l of out) c.io.print(`  ${l}`);
@@ -570,12 +576,12 @@ export function steps(): Step[] {
       id: 'corp-ca', title: '회사 HTTPS 검사 대응 (회사 루트 인증서 → 나노클로 서비스·n8n)', kind: 'auto',
       async check(c) {
         if (!c.profile.caCert) {
-          const t = await probeNodeTls(c.run);
+          const t = await probeNodeTls(c.run, undefined, caProbeUrls(c));
           if (t.ok) return ok('해당 없음 (Node 로 바깥 HTTPS 정상)');
           return isInterception(t.code) ? no(`회사 HTTPS 검사 있음 (${t.code})`) : no(`Node 바깥 접속 실패: ${t.code} — preflight·프록시 확인`);
         }
         const pem = expandHome(c.profile.caCert, c.home);
-        const t = await probeNodeTls(c.run, pem);
+        const t = await probeNodeTls(c.run, pem, caProbeUrls(c));
         if (!t.ok) return no(`이 인증서로도 Node 접속 실패: ${t.code}`);
         const gaps = caGaps(await caState(c.run, c.repoRoot, pem, c.home), pem);
         return gaps.length ? no(gaps.join(' / ')) : ok(`${c.profile.caCert} — ${hostPlatform() === 'linux' ? '사용자 환경(environment.d)·나노클로 유닛' : '로그인 LaunchAgent·나노클로 서비스'}·n8n 적용됨`);
@@ -597,12 +603,12 @@ export function steps(): Step[] {
         const out: string[] = [];
         let pemSetting = c.profile.caCert;
         if (!pemSetting) {
-          const t0 = await probeNodeTls(c.run);
+          const t0 = await probeNodeTls(c.run, undefined, caProbeUrls(c));
           if (!isInterception(t0.code)) throw new UsageError(`회사 HTTPS 검사로 보이지 않습니다 (${t0.code ?? '정상'}). 프록시·방화벽이면 preflight 를 보세요`);
           const pem = defaultPemPath(c.home);
           await mkdir(path.dirname(pem), { recursive: true, mode: 0o700 });
           const n = await exportSystemPem(c.run, pem, c.home);
-          const t = await probeNodeTls(c.run, pem);
+          const t = await probeNodeTls(c.run, pem, caProbeUrls(c));
           if (!t.ok) throw new UsageError(`${certSourceWord()} 인증서 ${n}개로도 Node 접속 실패 (${t.code}). 회사 루트 인증서 파일을 IT 에서 받아 profile set caCert <경로.pem>`);
           pemSetting = '~/.naru/corp-ca.pem';
           c.profile.caCert = pemSetting;

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Runner } from './naru/doctor.ts';
-import { CONTAINER_CA_PATH, applyCa, caGaps, countCerts, isInterception, probeNodeTls, renderCaAgent, renderOverride } from './naru/corp-ca.ts';
+import { CONTAINER_CA_PATH, PROBE_JS, PROBE_URLS, applyCa, caGaps, countCerts, isInterception, probeNodeTls, renderCaAgent, renderOverride } from './naru/corp-ca.ts';
 process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 console.log = () => {};
@@ -35,6 +35,31 @@ test('probeNodeTls: 셸의 NODE_EXTRA_CA_CERTS 를 빼고 시험, pem 을 주면
   await probeNodeTls(run, '/p.pem');
   assert.deepEqual(calls[0]!.slice(0, 3), ['env', '-u', 'NODE_EXTRA_CA_CERTS']);
   assert.equal(calls[1]![3], 'NODE_EXTRA_CA_CERTS=/p.pem');
+});
+
+test('probeNodeTls: 시험 주소는 slack.com 기본, 주면 그 주소들 (12/2: api.anthropic.com 은 회사 유선망에서 막힘)', async () => {
+  const calls: string[][] = [];
+  const run: Runner = async (cmd, args) => { calls.push([cmd, ...args]); return { code: 0, stdout: 'OK\n', stderr: '' }; };
+  assert.deepEqual(await probeNodeTls(run), { ok: true });
+  assert.deepEqual(calls[0]!.slice(-PROBE_URLS.length), PROBE_URLS);
+  assert.ok(!calls[0]!.some((a) => a.includes('anthropic')));
+  await probeNodeTls(run, '/p.pem', ['https://relay.example/healthz', 'https://slack.com/api/api.test']);
+  assert.deepEqual(calls[1]!.slice(-2), ['https://relay.example/healthz', 'https://slack.com/api/api.test']);
+});
+
+test('PROBE_JS: TLS 를 지난 뒤 HTTP 오류(응답 길이 안 맞음)는 통과, 연결 실패는 실패', async () => {
+  const http = await import('node:http');
+  const { execFile } = await import('node:child_process');
+  const srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-length': '50' }); r.end('x'); });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const port = (srv.address() as { port: number }).port;
+  const probe = (u: string) => new Promise<string>((r) => execFile(process.execPath, ['-e', PROBE_JS, u], { env: { ...process.env, NODE_OPTIONS: '' } }, (_e, o) => r(String(o).trim())));
+  try {
+    assert.equal(await probe(`http://127.0.0.1:${port}/`), 'OK');
+    const closed = http.createServer(); await new Promise<void>((r) => closed.listen(0, '127.0.0.1', () => r()));
+    const cp = (closed.address() as { port: number }).port; await new Promise((r) => closed.close(r));
+    assert.match(await probe(`http://127.0.0.1:${cp}/`), /^ERR .*ECONNREFUSED/);
+  } finally { srv.close(); }
 });
 
 test('caGaps: 다 맞으면 빈 목록, 나노클로 plist 가 없으면 그 줄은 묻지 않음', () => {
