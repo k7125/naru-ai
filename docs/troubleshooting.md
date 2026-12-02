@@ -525,3 +525,20 @@ launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{prin
 - 로그의 "CODING AGENT: … 자동으로 지워라"는 **정식 업그레이드를 막 끝낸 경우**용이다. 로컬 커밋은 위처럼 확인한 뒤에 기록한다
 - `upgrade-state.ts set`은 "이 설치는 지금 코드로 정상"이라는 선언이다. 커밋할 때마다(패치를 다시 넣거나 빼거나 되돌릴 때도) 다시 해야 한다
 - `git pull`로 upstream을 받은 경우에는 기록만 하지 말고 `/update-nanoclaw`를 쓴다 (마이그레이션·의존성·이미지 작업이 빠질 수 있음)
+
+## 22. 회사 유선망에서 Gemini 나루의 첫 질문이 "문제가 생겨 대답하지 못했어요" (2026-12-02, 원인 확정 전)
+
+**증상** (동료 맥, 공용 봇만·Gemini, 회사 유선망): 나루를 다시 시작한 뒤 **첫 질문**에 1분쯤 답이 없다가 일반 실패 안내가 온다. 같은 질문을 다시 보내면 바로 답이 오고, 그 뒤 일정 질문도 정상이다. 실패할 때마다 실행기를 새로 띄우므로 연달아 실패하면 계속 "첫 질문" 상태가 되어 실패가 이어진다. Wi-Fi에서는 생기지 않는다. 내 회사 맥(같은 Gemini 구성)은 유선에서 겪지 않았다.
+
+**로그에서 본 것**
+- 에이전트 컨테이너(`docker ps --filter name=ncl-`, 이름은 `nanoclaw-v2-…`가 아니라 `ncl-…-sess-…`): `Query error: Error: OpenCode event stream silent for 60000ms; server dropped`, 이어서 `OpenCode event stream died; dropping shared runtime so the next turn respawns it`. 이 문구는 실패 안내 분류(korean-failure-notice)에 없어서 일반 문구가 나간다
+- OpenCode 실행기 로그(`docker exec <ncl 컨테이너> tail -n 80 /opencode-xdg/opencode/log/opencode.log`): 매번 `stream providerID=google … agent=build`(본 질문 요청) 뒤로 기록이 끊긴다. `Failed to fetch models.dev … 502 GET https://models.opencode.ai/api.json`도 있지만 두 맥 모두 유선에서 502라 원인이 아니다 (실패해도 계속 진행)
+- 게이트웨이(onecli) 로그에 오류 줄 없음. 실행기가 새로 뜰 때 `registry.npmjs.org`(32번)·`models.opencode.ai`(15번)에 나감
+- `scripts/diag-gemini-stream.sh`(나루 컨테이너 안에서 게이트웨이를 거쳐 Gemini 스트림을 받아 줄마다 도착 시각을 찍음): 동료 맥·내 맥 모두 유선에서 첫 바이트 3~4초, 스트림 정상 → "회사망이 스트림을 붙잡음"은 아님. 큰 요청(약 120KB) 시험은 증상이 사라진 뒤라 돌리지 않음
+- `/clear`는 Slack이 `/` 명령으로 가로채므로 **앞에 공백 하나**(` /clear`)를 넣어 보낸다. 이번에는 `/clear` 뒤에도 실패해서 대화 기록 문제는 아니었다
+
+**짐작**: 새로 뜬 OpenCode 실행기가 바깥 준비(npm·모델 목록)를 회사 유선망 검사 장비를 거쳐 하느라 느려지고, 첫 질문이 60초 무응답 제한(`OPENCODE_STREAM_SILENCE_MS`, 기본 60000)에 걸린다. 준비가 끝난 뒤에는 정상.
+
+**지금 대응**: 한 번 더 물어본다 (또는 Wi-Fi). 다시 생기면 실패 직후 `bash scripts/diag-gemini-stream.sh`와 위 컨테이너·실행기 로그를 본다.
+
+**결선 진출 시 할 일** (12/2 결정): (1) 실패 안내 분류에 `event stream silent|server dropped` → "처음 준비하느라 응답이 끊겼어요. 한 번 더 물어봐 주세요" (2) 첫 질문 대기 시간(`OPENCODE_STREAM_SILENCE_MS`)을 늘릴 수 있는지 확인
