@@ -29,9 +29,23 @@ docker exec "$C" curl -sN -m 150 -X POST "$URL" -H 'content-type: application/js
     printf '%4ss  %s\n' "$(( $(date +%s) - start ))" "${line:0:90}"
   done
 
+# 나루의 실제 요청은 지시문·도구 설명으로 수십 KB — 작은 요청은 되는데 큰 요청만 멈추는지 본다 (12/2 동료 맥)
+KB=${NARU_DIAG_KB:-120}
+echo "== 큰 요청 (약 ${KB}KB, 나루 실제 요청 크기 흉내) — 왼쪽 숫자 = 보낸 뒤 몇 초"
+PAD=$(head -c $((KB * 1024)) /dev/zero | tr '\0' 'a')
+start=$(date +%s)
+printf '{"contents":[{"parts":[{"text":"아래 글자는 무시하고 OK 한 단어만 답해.\\n%s"}]}]}' "$PAD" |
+  docker exec -i "$C" curl -sN -m 150 -X POST "$URL" -H 'content-type: application/json' --data-binary @- \
+    -w '\n[curl] HTTP %{http_code}, 보낸 크기 %{size_upload}B, 첫 바이트 %{time_starttransfer}s, 전체 %{time_total}s\n' 2>&1 |
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    printf '%4ss  %s\n' "$(( $(date +%s) - start ))" "${line:0:90}"
+  done
+
 cat <<'EOF'
 == 읽는 법
  - data: 줄이 여러 초에 걸쳐 나뉘어 도착 → 스트림 정상 (원인은 다른 곳)
  - data: 줄이 끝에 한꺼번에 도착, 또는 60초 넘게 아무것도 안 옴 → 회사망이 스트림을 붙잡음 (원인 확정)
+ - 작은 요청은 되는데 큰 요청만 오래 걸리거나 000·시간 초과 → 큰 요청을 보내는 길(회사망·MTU)이 문제
  - HTTP 401·403 → 게이트웨이 키 주입 문제 / 000 → 연결 자체가 안 됨
 EOF
