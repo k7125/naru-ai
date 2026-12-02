@@ -23,12 +23,15 @@
 //   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] | relay audit | relay test-pc <코드> | relay unpair   공용 봇 중계 서버 연결 (로드맵 3단계 R3-2·R3-5)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { doctorMain, markMain } from './naru/doctor.ts';
 import { rollbackMain } from './naru/rollback.ts';
 import { preflightMain } from './naru/preflight.ts';
-import { profileMain } from './naru/profile.ts';
+import { profileMain, readProfileSync } from './naru/profile.ts';
 import { modelMain } from './naru/model.ts';
 import { setupMain } from './naru/setup.ts';
 import { installMain } from './naru/install.ts';
@@ -74,7 +77,25 @@ export async function main(argv: string[]): Promise<void> {
   }
 }
 
+/**
+ * 회사 HTTPS 검사 망 PC(profile caCert): 이 명령을 회사 인증서를 넣은 새 프로세스로 다시 실행할 pem 경로.
+ * Node 는 NODE_EXTRA_CA_CERTS 를 시작할 때만 읽고, 로그인 LaunchAgent(launchctl setenv)는 그 뒤에 연
+ * 앱에만 들어가서 setup 전에 열어 둔 터미널의 doctor·relay 가 중계 서버를 SELF_SIGNED_CERT_IN_CHAIN 으로
+ * 못 보던 문제(12/2). install 은 스스로 같은 일을 한다. 인증서 시험(setup)은 env -u 로 따로 뺀다.
+ */
+export function caReexecPem(argv: string[], env: NodeJS.ProcessEnv = process.env, caCert = readProfileSync().caCert, exists = existsSync): string | undefined {
+  if (argv[0] === 'install' || env.NODE_EXTRA_CA_CERTS || env.NARU_CA_REEXEC || !caCert) return undefined;
+  const pem = caCert === '~' || caCert.startsWith('~/') ? path.join(os.homedir(), caCert.slice(1)) : caCert;
+  return exists(pem) ? pem : undefined;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let pem: string | undefined;
+  try { pem = caReexecPem(process.argv.slice(2)); } catch { pem = undefined; }
+  if (pem) {
+    const r = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_EXTRA_CA_CERTS: pem, NARU_CA_REEXEC: '1' } });
+    process.exit(r.status ?? 1);
+  }
   main(process.argv.slice(2)).then(
     () => process.exit(process.exitCode ?? 0),
     (e) => {

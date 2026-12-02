@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { Runner } from './naru/doctor.ts';
 import { CONTAINER_CA_PATH, PROBE_JS, PROBE_URLS, applyCa, caGaps, countCerts, isInterception, probeNodeTls, renderCaAgent, renderOverride } from './naru/corp-ca.ts';
+import { caReexecPem } from './naru.ts';
 process.env.NARU_PLATFORM = 'darwin'; // 이 파일은 맥 분기(launchctl·plist) 시험 — 리눅스 작업 공간에서 돌려도 맥으로 본다 (S-4)
 
 console.log = () => {};
@@ -60,6 +61,17 @@ test('PROBE_JS: TLS 를 지난 뒤 HTTP 오류(응답 길이 안 맞음)는 통�
     const cp = (closed.address() as { port: number }).port; await new Promise((r) => closed.close(r));
     assert.match(await probe(`http://127.0.0.1:${cp}/`), /^ERR .*ECONNREFUSED/);
   } finally { srv.close(); }
+});
+
+test('caReexecPem: caCert 가 있고 셸에 NODE_EXTRA_CA_CERTS 가 없을 때만 다시 실행 (12/2 doctor 중계 SELF_SIGNED)', () => {
+  const yes = () => true;
+  assert.equal(caReexecPem(['doctor'], {}, '~/.naru/corp-ca.pem', yes), path.join(os.homedir(), '.naru/corp-ca.pem'));
+  assert.equal(caReexecPem(['relay', 'status'], {}, '/etc/ca.pem', yes), '/etc/ca.pem');
+  assert.equal(caReexecPem(['doctor'], { NODE_EXTRA_CA_CERTS: '/x.pem' }, '/etc/ca.pem', yes), undefined);
+  assert.equal(caReexecPem(['doctor'], { NARU_CA_REEXEC: '1' }, '/etc/ca.pem', yes), undefined);
+  assert.equal(caReexecPem(['install'], {}, '/etc/ca.pem', yes), undefined); // install 은 스스로 이어서 함
+  assert.equal(caReexecPem(['doctor'], {}, undefined, yes), undefined); // 집 맥
+  assert.equal(caReexecPem(['doctor'], {}, '/etc/ca.pem', () => false), undefined); // pem 이 없으면 그대로
 });
 
 test('caGaps: 다 맞으면 빈 목록, 나노클로 plist 가 없으면 그 줄은 묻지 않음', () => {
