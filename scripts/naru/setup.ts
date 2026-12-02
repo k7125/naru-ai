@@ -1022,7 +1022,7 @@ export function steps(): Step[] {
 
         if (!c.state['google-imported']) {
           for (const g of [
-            '구글 캘린더 연결 — 받은 OAuth 클라이언트 ID·비밀번호를 붙여 넣습니다 (담당자이 따로 전달한 값):',
+            '구글 캘린더 연결 — 받은 OAuth 클라이언트 ID·비밀번호를 붙여 넣습니다 (담당자가 따로 전달한 값):',
           ]) c.io.print(`  ${g}`);
           const clientId = await askValue(c.io, '  클라이언트 ID', { check: clientIdProblem });
           const clientSecret = await askValue(c.io, '  클라이언트 비밀번호 (화면에 안 보임)', { secret: true, check: (v) => (v.length >= 10 ? undefined : '너무 짧음') });

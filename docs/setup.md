@@ -222,7 +222,7 @@ node scripts/naru.ts doctor --mcp      # 나루 모델 ✅ claude (지금과 같
 
 왜 마법사의 Slack 단계를 건너뛰나: 나노클로 `add-slack` 스킬이 토큰을 `https://slack.com/api/auth.test`에 **직접** 검사해서(중계 PC 토큰 `xoxb-naru-…`는 거기서 실패), 그리고 기본 Slack 토큰이 없으면 나노클로는 기본 인스턴스를 띄우지 않으므로(`createSlackBridge`가 null) `slack-relay` 인스턴스 하나로 돈다 (upstream df750f67·channels 브랜치 소스 확인).
 
-### 담당자이 미리 할 것 (동료에게 보내기 전, 한 번)
+### 담당자가 미리 할 것 (동료에게 보내기 전, 한 번)
 
 **준비 1. 집 맥 나노클로를 동료용 태그로 올리기** (집 맥, 2분)
 
