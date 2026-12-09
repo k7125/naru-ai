@@ -542,3 +542,22 @@ launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{prin
 **지금 대응**: 한 번 더 물어본다 (또는 Wi-Fi). 다시 생기면 실패 직후 `bash scripts/diag-gemini-stream.sh`와 위 컨테이너·실행기 로그를 본다.
 
 **결선 진출 시 할 일** (12/2 결정): (1) 실패 안내 분류에 `event stream silent|server dropped` → "처음 준비하느라 응답이 끊겼어요. 한 번 더 물어봐 주세요" (2) 첫 질문 대기 시간(`OPENCODE_STREAM_SILENCE_MS`)을 늘릴 수 있는지 확인
+
+## 23. 공용 봇이 며칠 동안 "PC가 꺼져 있거나 연결이 끊겨 있어요" → 맥이 잠들어 있었음 (2026-12-09)
+
+**증상**: 12/4(금) 10시쯤부터 회사 맥 공용 봇 DM에 중계의 "PC 꺼짐" 안내. 12/7(월) 아침 잠금 해제하자 앱·메뉴 막대·시스템 서비스가 전부 다시 켜지고, 손대지 않아도 나루가 살아나 09:30에 브리핑이 옴.
+
+**확인한 것** (재부팅·로그아웃 아님)
+- `sysctl -n kern.boottime` → 11/10 (재부팅 없음), `ps -o lstart= -p <loginwindow PID>` → 12/3 23:01 (로그인 세션 그대로)
+- `LC_ALL=C ps -axo lstart=,comm= | grep 'Dec  7' | sort -k4` → 12/7 09:28:22 한 초에 크롬·Slack·ControlCenter·WindowManager·tccd 등이 함께 시작 (깨어나며 사용자 백그라운드가 다시 올라옴)
+- `~/nanoclaw/logs/nanoclaw.log`: 금 08:58 다음 줄이 월 09:28:21 `Killing container … reason="absolute-ceiling"` — 나노클로는 죽지 않고 **멈춰** 있다가 깨어나 수명이 지난 대화 컨테이너를 정리함
+- `pmset -g log`: 금 10:00~ `MaintenanceWake`(15분마다)·10:06 `Holding in darkwake` → 그때 이미 잠듦. loginwindow 10:01:40 `no displays`
+- 잠들기 시작 줄(`Entering Sleep … due to …`)은 로그에서 지워져 **덮개 닫기인지 배터리인지는 모름**
+
+**원인**: 맥이 금 10시쯤 잠들어 월 09:28 깨어날 때까지 나노클로·naru-exec가 멈춤. 전원 연결 시 `sleep 0`은 원래 설정돼 있었으므로(`pmset -g`) 덮개를 닫았거나 전원이 빠진 경우로 본다
+
+**대응**
+- 나루를 돌리는 맥은 **덮개를 열고 전원을 꽂아 둔다** (화면은 꺼져도 됨). 덮개를 닫아야 하면 외부 모니터 + 전원 연결(클램셸)
+- `sudo pmset -c sleep 0` (전원 연결 중에만, 배터리 경고 문구는 무시) — 회사 관리 정책이 덮어쓰지 않는지 `pmset -g`로 확인
+- 다음에 또 생기면 바로 `pmset -g log | grep -iE 'Entering Sleep|Clamshell|Using (AC|Batt)' | tail -n 5`로 이유를 본다
+- 깨어나면 나루는 스스로 이어서 동작한다(놓친 아침 브리핑도 깨어난 뒤 바로 나감)
