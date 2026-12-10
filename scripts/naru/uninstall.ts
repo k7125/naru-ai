@@ -41,11 +41,14 @@ export interface Inventory {
   backups?: string;
   demoRoot?: string;
   workRoot?: string;
+  /** wake install 이 만든 것 (12/10): 붙잡기 LaunchAgent, pmset 반복 깨우기 예약 기록 */
+  wake?: { holdPlist?: string; holdLoaded: boolean; target: string; recorded: boolean };
 }
 
 export type Action =
   | { kind: 'exec-service'; target: string; plist?: string; loaded: boolean; manager?: 'launchd' | 'systemd' }
   | { kind: 'ca-env' }
+  | { kind: 'wake-hold'; plist?: string; target: string; loaded: boolean }
   | { kind: 'n8n-down'; volumes: boolean; images: boolean; volumeNames: string[] }
   | { kind: 'nanoclaw-uninstall'; dir: string; script: string }
   | { kind: 'rmi'; refs: string[] }
@@ -77,6 +80,7 @@ export function buildPlan(inv: Inventory, opts: { all: boolean; keepProfile?: bo
   const kept: string[] = [];
   if (inv.exec.loaded || inv.exec.plist) actions.push({ kind: 'exec-service', target: inv.exec.target, plist: inv.exec.plist, loaded: inv.exec.loaded, ...(inv.exec.manager === 'systemd' ? { manager: 'systemd' as const } : {}) });
   if (inv.ca && (inv.ca.agent || inv.ca.override)) actions.push({ kind: 'ca-env' });
+  if (inv.wake && (inv.wake.holdPlist || inv.wake.holdLoaded)) actions.push({ kind: 'wake-hold', plist: inv.wake.holdPlist, target: inv.wake.target, loaded: inv.wake.holdLoaded });
   if (inv.n8n.container || (opts.all && inv.n8n.volumes.length)) {
     actions.push({ kind: 'n8n-down', volumes: opts.all, images: opts.all, volumeNames: inv.n8n.volumes });
   }
@@ -116,6 +120,7 @@ export function buildPlan(inv: Inventory, opts: { all: boolean; keepProfile?: bo
     '회사 맥용 Anthropic(·Gemini) 키를 따로 만들었다면 콘솔에서 그 키 삭제',
     'GitHub 로그인: gh auth logout -h github.com (필요하면)',
   ];
+  if (inv.wake?.recorded) manual.unshift('깨우기 예약(pmset, sudo 필요라 자동으로 안 지움): 지우기 전에 node scripts/naru.ts wake remove, 이미 지웠으면 pmset -g sched 로 보고 sudo pmset repeat cancel (다른 반복 예약이 없을 때)');
   return { actions, kept, manual, leftover };
 }
 
@@ -127,6 +132,7 @@ export function describe(a: Action): string {
     case 'ca-env': return hostPlatform() === 'linux'
       ? '회사 인증서 설정 걷기 (environment.d naru-ca.conf, 나노클로 유닛 drop-in, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)'
       : '회사 인증서 설정 걷기 (LaunchAgent com.naru-ai.ca-env, 세션 NODE_EXTRA_CA_CERTS, docker-compose.override.yml)';
+    case 'wake-hold': return `깨어난 뒤 붙잡기 LaunchAgent 내리기 (com.naru-ai.wake-hold${a.loaded ? ' bootout' : ''}${a.plist ? ' + plist 지우기' : ''})`;
     case 'n8n-down': return `n8n 컨테이너 내리기 (docker compose down${a.volumes ? ` -v --rmi all: 데이터 볼륨 ${a.volumeNames.join(', ') || '-'}·이미지까지` : ', 데이터 볼륨은 남김'})`;
     case 'nanoclaw-uninstall': return `나노클로 자체 제거기 실행 (cd ${a.dir} && bash nanoclaw.sh --uninstall — 서비스·에이전트 컨테이너·이미지·ncl·OneCLI·데이터, 따로 목록과 확인)`;
     case 'rmi': return `snapshot 이 남긴 에이전트 이미지 태그 ${a.refs.length}개 (${a.refs.slice(0, 3).join(', ')}${a.refs.length > 3 ? ' …' : ''})`;
@@ -165,6 +171,15 @@ export async function scan(repoRoot: string, run: Runner = defaultRun, home = os
     } catch { /* 없음 */ }
   }
   const naruDir = path.join(home, '.naru');
+  let wake: Inventory['wake'];
+  if (ep.manager !== 'systemd') {
+    const { holdPaths } = await import('./wake.ts');
+    const hp = holdPaths(home);
+    const holdLoaded = (await run('launchctl', ['print', hp.target])).code === 0;
+    let recorded = false;
+    try { recorded = !!(JSON.parse(readFileSync(path.join(naruDir, 'state.json'), 'utf8')) as { wake?: unknown }).wake; } catch { /* 없음 */ }
+    if (holdLoaded || existsSync(hp.plist) || recorded) wake = { holdPlist: existsSync(hp.plist) ? hp.plist : undefined, holdLoaded, target: hp.target, recorded };
+  }
   const backups = path.join(home, 'naru-backups');
   return {
     home, repoRoot, profile, nanoclawDir,
@@ -178,6 +193,7 @@ export async function scan(repoRoot: string, run: Runner = defaultRun, home = os
     backups: existsSync(backups) ? backups : undefined,
     demoRoot,
     workRoot,
+    wake,
   };
 }
 
@@ -214,6 +230,14 @@ export async function execute(plan: Plan, inv: Inventory, run: Runner = defaultR
       }
       case 'ca-env': {
         for (const l of await removeCa(run, inv.repoRoot, inv.home)) done(true, l);
+        break;
+      }
+      case 'wake-hold': {
+        if (a.loaded) {
+          const r = await run('launchctl', ['bootout', a.target]);
+          done(r.code === 0, r.code === 0 ? 'wake-hold bootout' : `wake-hold bootout 실패: ${r.stderr.trim()}`);
+        }
+        if (a.plist) { await unlink(a.plist).catch(() => {}); done(!existsSync(a.plist), `plist 지움 ${a.plist}`); }
         break;
       }
       case 'n8n-down': {

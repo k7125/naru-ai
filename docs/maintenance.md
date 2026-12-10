@@ -318,6 +318,44 @@ update → rollback → update를 한 바퀴 돌린다. 문서만 바뀌는 커�
 
 > 리허설용 커밋: 이 줄만 더한 문서 커밋이다. 1번의 `git reset --hard HEAD~1`로 물리는 대상.
 
+## 깨우기 예약 (12/10, 결선 준비)
+
+맥이 잠들어 있으면 08:30 브리핑은 **깨어날 때까지 밀린다** (12/4 회사 맥: 금 10시에 잠들어 월 09:28 깨어날 때까지 멈춤, troubleshooting 23번). 그래서 브리핑 몇 분 전에 맥을 깨운다.
+
+```bash
+node scripts/naru.ts wake status                 # 브리핑 시각·지금 반복 예약·붙잡기 상태
+node scripts/naru.ts wake install --dry-run      # 무엇을 할지만 (sudo 명령·plist)
+node scripts/naru.ts wake install [--lead 분]    # 브리핑 N분 전(기본 5분) 깨우기. sudo 비밀번호 한 번
+node scripts/naru.ts wake remove [--dry-run]     # 나루가 건 예약만 지움
+```
+
+- **깨우기**: `sudo pmset repeat wakeorpoweron <요일> <시각>`. 브리핑 시각은 나노클로 예약 작업의 recurrence(DM으로 바꾼 값)를 먼저 읽고, 못 읽으면 `config/briefing.json`. 자정을 넘겨 앞당기면 요일도 하루 앞으로
+- **붙잡기**: LaunchAgent `com.naru-ai.wake-hold`가 깨우기 시각에 `caffeinate -i -s -t <앞당긴 분+15분>`을 띄운다. 예약으로 깨어난 맥이 브리핑을 다 보내기 전에 다시 잠들지 않게 (Gemini 브리핑 약 3분). launchd는 잠든 사이 지난 시각의 작업을 깨어나면 바로 돌린다. sudo 필요 없음
+- **pmset 반복 예약은 맥 전체에 "켜기 하나 + 끄기 하나"뿐**이고 명령 한 번에 통째로 바뀐다
+  - 나루가 걸지 않은 반복 켜기 예약이 있으면 멈춘다 (`--force`로 덮어씀)
+  - 반복 끄기 예약(sleep·shutdown)은 같은 명령에 다시 넣어 그대로 둔다 (요일을 못 읽으면 멈춤)
+  - 나루가 건 것인지는 `~/.naru/state.json`의 `wake` 기록(시각·요일)으로 안다
+- **브리핑 시각을 DM으로 바꾸면 따라가지 않는다** (나루는 컨테이너 안이라 sudo 를 못 씀) → doctor "깨우기 예약"이 ⚠️ "안 맞음"으로 알려 주면 `wake install`을 다시
+- **한계 (시험 전)**: 덮개를 닫은 노트북은 깨워도 바로 다시 잠들 수 있다(클램셸은 외부 모니터·전원 필요). 꺼진 맥을 켜는 것(poweron)은 데스크톱만 확실하다. macOS 15에서 깊은 잠자기 뒤 예약 깨우기가 안 된다는 사용자 보고가 있어 하룻밤 시험으로 확인한다
+- uninstall 은 붙잡기 LaunchAgent만 지운다. pmset 예약은 sudo 라 목록 끝에 지우는 방법을 안내한다
+- 맥 전용. Windows(WSL2)는 작업 스케줄러 깨우기 타이머 (S-5 때)
+
+**doctor 에 더한 줄 (맥만)**
+
+| 줄 | ✅ | ⚠️ |
+|---|---|---|
+| 잠자기 설정 | 전원 연결 중 `sleep 0` | 전원 연결 중에도 N분 뒤 잠듦(`sudo pmset -c sleep 0`), 지금 배터리 |
+| 깨우기 예약 | 브리핑 1~30분 전·브리핑 요일 모두·붙잡기 있음 | 없음 / 시각·요일 안 맞음 / 붙잡기 없음 |
+| Docker 자동 시작 | 로그인할 때 Docker Desktop 시작 | 꺼짐 — 재부팅·다시 로그인 뒤 n8n·나루 컨테이너가 안 뜸 |
+
+### 맥에서 확인 (깨우기 예약)
+
+1. 받기: `cd ~/naru-ai` → `node scripts/naru.ts update` → 끝의 doctor에 새 줄 3개 (`깨우기 예약 ⚠️ 없음`이 정상)
+2. 미리 보기: `node scripts/naru.ts wake install --dry-run` → `sudo pmset repeat wakeorpoweron MTWRF 08:25:00`과 plist
+3. 걸기: `node scripts/naru.ts wake install` → 맥 비밀번호 → `✅ 깨우기 예약: wakepoweron 08:25 평일 (브리핑 평일 08:30 5분 전)`
+4. 확인: `pmset -g sched` → `Repeating power events:` 아래 `wakepoweron at 8:25AM weekdays only` / `node scripts/naru.ts doctor` → 깨우기 예약 ✅
+5. 하룻밤 시험: 자기 전 `pmset sleepnow` → 다음 평일 아침 Slack에 08:30 무렵 브리핑이 왔는지 → `pmset -g log | grep -E ' (Wake|Sleep|DarkWake) ' | tail -n 5`에 08:25 무렵 `Wake` 줄, `pmset -g log | grep -i caffeinate | tail -n 3`에 붙잡기 흔적
+
 ## 결과 기록
 
 | 항목 | 결과 | 메모 |

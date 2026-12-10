@@ -417,6 +417,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
   } catch { /* 소스 구조가 다르면 건너뜀 */ }
 
   // 5. 나루 그룹 (ncl)
+  let tasksFrame: NclFrame | undefined;
   if (!existsSync(ncl)) checks.push({ level: 'fail', label: 'ncl', detail: `${ncl} 없음` });
   else {
     const g = await run(ncl, ['groups', 'config', 'get', '--id', cfg.agentGroupId, '--json']);
@@ -431,7 +432,8 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
         : { level: 'ok', label: '회사 인증서', detail: `${prof.caCert} — ${platform === 'linux' ? '사용자 환경(environment.d)·나노클로 유닛' : '로그인 LaunchAgent·나노클로 서비스'}·n8n` });
     }
     const t = await run(ncl, ['tasks', 'list', '--group', cfg.agentGroupId, '--json']);
-    checks.push(...judgeTasks(parseNcl(t.stdout), taskSlug(cfg.task.name)));
+    tasksFrame = parseNcl(t.stdout);
+    checks.push(...judgeTasks(tasksFrame, taskSlug(cfg.task.name)));
   }
 
   // 6. 지시문·시연 데이터
@@ -464,7 +466,15 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     checks.push(...(await relayChecks(repoRoot, run)));
   }
 
-  // 10. 로그 크기
+  // 10. 잠자기·재부팅 대비 (맥만, 12/10: 깨우기 예약·잠자기 설정·Docker 자동 시작 — troubleshooting 23번)
+  if (platform === 'darwin') {
+    const { briefingFromRows, powerChecks } = await import('./wake.ts');
+    const rows = tasksFrame?.ok && Array.isArray(tasksFrame.data) ? tasksFrame.data as TaskRow[] : undefined;
+    const task = (rows && briefingFromRows(rows, taskSlug(cfg.task.name))) ?? { recurrence: cfg.task.recurrence, source: 'config' as const };
+    checks.push(...(await powerChecks(run, task)));
+  }
+
+  // 11. 로그 크기
   for (const f of ['naru-exec.log', 'naru-exec.err.log']) {
     const p = path.join(ep.logDir, f);
     try {

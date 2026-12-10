@@ -561,3 +561,4 @@ launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{prin
 - `sudo pmset -c sleep 0` (전원 연결 중에만, 배터리 경고 문구는 무시) — 회사 관리 정책이 덮어쓰지 않는지 `pmset -g`로 확인
 - 다음에 또 생기면 바로 `pmset -g log | grep -iE 'Entering Sleep|Clamshell|Using (AC|Batt)' | tail -n 5`로 이유를 본다
 - 깨어나면 나루는 스스로 이어서 동작한다(놓친 아침 브리핑도 깨어난 뒤 바로 나감)
+- (12/10) 브리핑 전에 깨우기: `node scripts/naru.ts wake install` — doctor에 "잠자기 설정"·"깨우기 예약"·"Docker 자동 시작" 줄 추가 (docs/maintenance.md "깨우기 예약")
