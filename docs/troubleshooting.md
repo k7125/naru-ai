@@ -543,6 +543,11 @@ launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{prin
 
 **결선 진출 시 할 일** (12/2 결정): (1) 실패 안내 분류에 `event stream silent|server dropped` → "처음 준비하느라 응답이 끊겼어요. 한 번 더 물어봐 주세요" (2) 첫 질문 대기 시간(`OPENCODE_STREAM_SILENCE_MS`)을 늘릴 수 있는지 확인
 
+**12/11 반영** — 덧패치 `scripts/naru/nanoclaw-patches/korean-failure-notice-stall.patch` (러너만, 재빌드 없이 그룹 재시작):
+- (1) 새 원인 `stall`: `event stream silent`·`server dropped`·`event stream died`·`SSE stream ended unexpectedly` → "⚠️ 응답이 한참 오지 않아 끊겼어요. 나루가 처음 준비하는 중일 수 있어요. 같은 질문을 한 번 더 보내 주세요. (원인: 응답 지연)"
+- (2) 확인 결과: `OPENCODE_STREAM_SILENCE_MS`는 러너(컨테이너)가 읽지만 **나노클로 호스트가 컨테이너로 넘기는 목록(`src/providers/opencode.ts` PASSTHROUGH_KEYS)에 없어 `~/nanoclaw/.env`에 넣어도 효과가 없다**. 호스트를 고치면 빌드가 필요하므로, 러너의 기본값을 60초 → **180초**로 바꿨다(OpenCode·Gemini에만 해당, Claude는 그대로). 실행기는 10초마다 하트비트를 보내므로 정상일 때는 영향이 없고, 진짜 죽은 실행기를 알아채는 데 3분이 걸리게 된다
+- 짐작(새 실행기의 바깥 준비가 느림)에 근거한 조치라 회사 유선망 첫 질문에서 실제로 사라지는지는 확인 전
+
 ## 23. 공용 봇이 며칠 동안 "PC가 꺼져 있거나 연결이 끊겨 있어요" → 맥이 잠들어 있었음 (2026-12-09)
 
 **증상**: 12/4(금) 10시쯤부터 회사 맥 공용 봇 DM에 중계의 "PC 꺼짐" 안내. 12/7(월) 아침 잠금 해제하자 앱·메뉴 막대·시스템 서비스가 전부 다시 켜지고, 손대지 않아도 나루가 살아나 09:30에 브리핑이 옴.

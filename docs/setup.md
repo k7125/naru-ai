@@ -345,6 +345,17 @@ cd ~/naru-ai && node scripts/naru.ts doctor | grep '실패 안내'   # ✅ 실�
 
 집 맥은 profile 이 없으므로 그룹 id 를 `~/nanoclaw/bin/ncl groups list` 에서 본다.
 
+**덧패치 (12/11, troubleshooting 22)**: `korean-failure-notice-stall.patch` — OpenCode 실행기 멈춤(`event stream silent`)을 "같은 질문을 한 번 더 보내 주세요"로, 응답 대기 60초 → 180초(Gemini만). 첫 패치 위에 얹힌다. `install`은 둘 다 자동, 이미 설치한 맥은:
+
+```bash
+cd ~/nanoclaw
+git apply ~/naru-ai/scripts/naru/nanoclaw-patches/korean-failure-notice-stall.patch
+git add -A container/agent-runner/src
+git commit -qm "naru: 실행기 멈춤 안내, 응답 대기 180초 (korean-failure-notice-stall)"
+pnpm exec tsx scripts/upgrade-state.ts set
+# 그룹 재시작 (위와 같음) → doctor "실패 안내 한국어" ✅ …·응답 멈춤을 DM에 한국어로 알림
+```
+
 ## S-3: 회사 맥북 설치 순서
 
 ### 명령은 어디서 치나

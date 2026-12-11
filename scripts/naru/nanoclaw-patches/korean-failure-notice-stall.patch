@@ -1,0 +1,68 @@
+diff --git a/container/agent-runner/src/naru-failure-notice.test.ts b/container/agent-runner/src/naru-failure-notice.test.ts
+index 6efc5fd..104099a 100644
+--- a/container/agent-runner/src/naru-failure-notice.test.ts
++++ b/container/agent-runner/src/naru-failure-notice.test.ts
+@@ -32,6 +32,17 @@ describe('naruFailureNotice', () => {
+     expect(naruFailureCause(undefined)).toBe('unknown');
+   });
+ 
++  test('OpenCode 실행기 멈춤(첫 질문 준비 중) → 한 번 더 물어봐 달라는 안내, 원문은 안 나감', () => {
++    const d = 'Query error: Error: OpenCode event stream silent for 180000ms; server dropped';
++    expect(naruFailureCause(d)).toBe('stall');
++    expect(naruFailureCause('OpenCode event stream died; dropping shared runtime so the next turn respawns it')).toBe('stall');
++    expect(naruFailureCause('OpenCode SSE stream ended unexpectedly')).toBe('stall');
++    const n = naruFailureNotice(d);
++    expect(n).toContain('한 번 더 보내 주세요');
++    expect(n).not.toContain('OpenCode');
++    expect(n).not.toContain('180000');
++  });
++
+   test('모르는 오류도 한국어 일반 문구', () => {
+     const n = naruFailureNotice('weird internal thing');
+     expect(n).toContain('문제가 생겨 대답하지 못했어요');
+diff --git a/container/agent-runner/src/naru-failure-notice.ts b/container/agent-runner/src/naru-failure-notice.ts
+index 8584510..d5df8e1 100644
+--- a/container/agent-runner/src/naru-failure-notice.ts
++++ b/container/agent-runner/src/naru-failure-notice.ts
+@@ -6,7 +6,7 @@
+  * 원본: naru-ai scripts/naru/nanoclaw-patches/korean-failure-notice.patch
+  */
+ 
+-export type NaruFailureCause = 'credit' | 'auth' | 'rate' | 'overload' | 'network' | 'model' | 'unknown';
++export type NaruFailureCause = 'credit' | 'auth' | 'rate' | 'overload' | 'network' | 'model' | 'stall' | 'unknown';
+ 
+ const RULES: Array<[NaruFailureCause, RegExp]> = [
+   // 결제·크레딧이 먼저: Anthropic 은 403 billing_error, Gemini 는 402 로 온다
+@@ -15,6 +15,8 @@ const RULES: Array<[NaruFailureCause, RegExp]> = [
+   ['rate', /\b429\b|rate.?limit|resource_exhausted|quota/i],
+   ['overload', /\b503\b|\b529\b|overloaded|unavailable|high demand/i],
+   ['model', /\b404\b|not_found|model[^"]{0,40}not found|unknown model/i],
++  // OpenCode 실행기 응답이 멈춤 — 새로 뜬 실행기가 준비 중일 때(회사 유선망 첫 질문, troubleshooting 22). network 보다 먼저
++  ['stall', /event stream silent|server dropped|event stream died|SSE stream ended unexpectedly/i],
+   ['network', /onecli|gateway|econnrefused|econnreset|enotfound|etimedout|fetch failed|socket hang up|\b502\b|\b504\b|certificate|self.signed/i],
+ ];
+ 
+@@ -45,6 +47,8 @@ export function naruFailureNotice(diagnostic: string | undefined): string {
+       return `⚠️ ${ai} 서비스가 붐벼서 대답하지 못했어요.\n잠시 뒤 다시 물어봐 주세요. (원인: 서비스 과부하)`;
+     case 'model':
+       return `⚠️ 설정된 ${ai} 모델을 찾지 못해 대답하지 못했어요.\n나루를 설치한 PC에서 모델 설정을 확인해야 해요. (원인: 모델 없음)`;
++    case 'stall':
++      return '⚠️ 응답이 한참 오지 않아 끊겼어요.\n나루가 처음 준비하는 중일 수 있어요. 같은 질문을 한 번 더 보내 주세요. (원인: 응답 지연)';
+     case 'network':
+       return `⚠️ ${ai} 서비스에 연결하지 못해 대답하지 못했어요.\n회사 유선망이면 Wi-Fi로 바꾼 뒤 다시 물어봐 주세요. (원인: 연결 실패)`;
+     default:
+diff --git a/container/agent-runner/src/providers/opencode.ts b/container/agent-runner/src/providers/opencode.ts
+index 7f849c7..c53d33b 100644
+--- a/container/agent-runner/src/providers/opencode.ts
++++ b/container/agent-runner/src/providers/opencode.ts
+@@ -38,7 +38,9 @@ function log(msg: string): void {
+  * activity budget is generous because a single tool call (a long build, a
+  * browser session) legitimately streams nothing for many minutes.
+  */
+-const DEFAULT_STREAM_SILENCE_MS = 60_000;
++// 나루: 60초 → 180초. 새로 뜬 실행기가 회사 유선망에서 준비(npm·모델 목록)하느라 첫 질문에
++// 하트비트가 끊겨 떨어지던 문제 (naru-ai troubleshooting 22). 진짜 죽은 실행기는 3분 뒤에 알아챈다.
++const DEFAULT_STREAM_SILENCE_MS = 180_000;
+ const DEFAULT_IDLE_TIMEOUT_MS = 900_000;
+ 
+ const AGENT_DIR = '/workspace/agent';
