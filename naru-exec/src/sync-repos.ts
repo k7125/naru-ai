@@ -133,7 +133,7 @@ async function syncOne(config: Config, repo: RepoConfig, git: Runner): Promise<R
         await syncBranch(git, branch, {
           operation,
           isCurrent: branch === current,
-          isDirty: async () => (dirty ??= await isDirty(git)),
+          isDirty: async () => (dirty ??= await isDirty(git, repo.localFiles === 'ignore-untracked')),
           commitSubjects: repo.commitSubjects !== false,
         }),
       );
@@ -147,11 +147,19 @@ async function syncOne(config: Config, repo: RepoConfig, git: Runner): Promise<R
   }
 }
 
-/** 작업 중인 변경: tracked 변경, ignore되지 않은 untracked 파일 */
-async function isDirty(git: Runner): Promise<boolean> {
-  const out = await must(git.local(['status', '--porcelain=v1', '--untracked-files=normal']));
+/** 작업 중인 변경: tracked 변경, ignore되지 않은 untracked 파일 (ignoreUntracked면 tracked 변경만) */
+async function isDirty(git: Runner, ignoreUntracked = false): Promise<boolean> {
+  const out = await must(git.local(['status', '--porcelain=v1', ignoreUntracked ? '--untracked-files=no' : '--untracked-files=normal']));
   return out.trim().length > 0;
 }
+
+/** merge --ff-only 가 git에 없는 로컬 파일을 덮어쓰게 돼서 거부했는지 (이때 git은 아무것도 바꾸지 않는다) */
+export function isUntrackedOverwrite(stderr: string): boolean {
+  return /untracked working tree files would be (overwritten|removed)/i.test(stderr);
+}
+
+/** 파일 이름은 결과에 넣지 않는다 (업무 레포 파일 이름이 Slack·AI로 나가지 않게) */
+const UNTRACKED_OVERWRITE_MESSAGE = '로컬에만 있는 파일이 받아올 커밋의 파일과 이름이 같아 갱신하지 않음';
 
 interface BranchContext {
   operation: string | undefined;
@@ -192,6 +200,9 @@ async function syncBranch(git: Runner, branch: string, ctx: BranchContext): Prom
     const r = ctx.isCurrent
       ? await git.local(['merge', '--ff-only', '--no-stat', '--quiet', remoteRef])
       : await git.local(['fetch', '--no-write-fetch-head', '--no-tags', '--no-recurse-submodules', '--quiet', '.', `${remoteRef}:${localRef}`]);
+    if (!r.ok && ctx.isCurrent && !r.timedOut && isUntrackedOverwrite(r.stderr)) {
+      return { branch, status: 'skipped', reason: 'dirty', message: UNTRACKED_OVERWRITE_MESSAGE, ...pending };
+    }
     if (!r.ok) return { branch, status: 'failed', reason: classifyLocalError(r), message: errorMessage(r), ...pending };
 
     const after = await resolveRef(git, localRef);

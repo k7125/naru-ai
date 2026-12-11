@@ -156,6 +156,8 @@ test('judgeRepos: check-config 결과 → 이름·숨김 개수, 실패면 설�
   assert.equal(r.level, 'ok');
   assert.match(r.detail, /2개 \(a, b\), 커밋 제목 숨김 1개/);
   assert.equal(judgeRepos('', 1, '설정 오류:\n- repos.a.dir 폴더가 없음: a').level, 'fail');
+  const withLocal = JSON.stringify({ ok: true, repos: [{ name: 'a', localFiles: 'ignore-untracked' }, { name: 'b', localFiles: 'strict' }] });
+  assert.match(judgeRepos(withLocal, 0, '').detail, /로컬 파일 허용 1개/);
 });
 
 test('judgeNanoclawVersion: 고정값 위에 마법사 커밋(setup: apply …)만 있으면 정상, 다른 커밋이 섞이면 경고', async () => {

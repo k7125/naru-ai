@@ -938,6 +938,7 @@ export function steps(): Step[] {
         '    "repos": { "my-api": { "dir": "my-api", "updateLocal": ["main", "develop"], "default": true } } }',
         '  • 이름(키)은 소문자·숫자·._- (나루에게 부르는 이름), dir 은 root 안 clone 폴더, updateLocal 은 ff 할 로컬 브랜치 (release/1.2 같은 / 도 됨)',
         '  • 커밋 제목을 Slack·모델에 보내지 않으려면 그 레포에 "commitSubjects": false (개수·상태만)',
+        '  • git에 없는 로컬 파일(설정 파일 등)이 있어도 동기화하려면 "localFiles": "ignore-untracked" (받아올 파일과 이름이 겹치면 dirty로 멈춤)',
         '1. 레포를 root 아래에 clone 해 둔다 (이미 있으면 그 폴더를 root/dir 로). Bitbucket 인증은 이 맥의 SSH 키·키체인 그대로',
         '   SSH 면 처음 한 번: ssh -T git@bitbucket.org   (사내 서버면 그 주소. 안 하면 Host key verification failed)',
         `2. 확인: cd ${path.join(c.repoRoot, 'naru-exec')} && npm run check-config      # 레포 이름 목록이 나오면 됨`,

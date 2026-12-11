@@ -88,6 +88,7 @@ npm run typecheck # tsc --noEmit
 | updateLocal | 갱신해도 되는 로컬 브랜치 (1~10개) |
 | default | `repos` 입력 없이 호출하면 동기화할 레포 (생략 시 false) |
 | commitSubjects | 선택. `false`면 결과에 커밋 제목(`recentCommits`)을 넣지 않고 개수·상태만 (생략 시 true, 11/22) |
+| localFiles | 선택. `"strict"`(생략 시) 또는 `"ignore-untracked"`. ignore-untracked면 체크아웃된 브랜치의 작업 중 변경을 볼 때 git에 없는 새 파일(로컬 설정 파일 등)은 세지 않는다. 받아올 커밋에 같은 이름 파일이 있으면 git이 `merge --ff-only`를 거부하고 아무것도 바꾸지 않으므로 `skipped` `dirty`(파일 이름은 결과에 안 넣음) (12/11, 동료 피드백) |
 
 시작할 때 검증하고, 하나라도 틀리면 시작하지 않는다.
 - 알 수 없는 키, 잘못된 레포·브랜치 이름
@@ -111,10 +112,10 @@ npm run typecheck # tsc --noEmit
    - 원격에 없음 → `skipped` `missing_remote_branch`
    - 원격만 앞섬 → fast-forward 갱신
      - 체크아웃 안 된 브랜치: `git fetch . refs/remotes/origin/<b>:refs/heads/<b>` (네트워크 안 씀, git이 fast-forward만 허용). 작업 중인 변경이 있어도 갱신한다
-     - 체크아웃된 브랜치: 작업 중인 변경이 없을 때만 `git merge --ff-only`. 있으면 `skipped` `dirty`
+     - 체크아웃된 브랜치: 작업 중인 변경이 없을 때만 `git merge --ff-only`. 있으면 `skipped` `dirty`. `localFiles: "ignore-untracked"`면 git에 없는 새 파일은 작업 중 변경으로 안 보고, git이 그 파일을 덮어쓰게 돼 거부하면 `dirty`
 4. updateLocal에 없는 브랜치는 건드리지 않는다. checkout, reset, rebase, force는 쓰지 않는다.
 
-작업 중인 변경(dirty): tracked 파일 변경, 또는 ignore되지 않은 untracked 파일.
+작업 중인 변경(dirty): tracked 파일 변경, 또는 ignore되지 않은 untracked 파일 (`localFiles: "ignore-untracked"`면 tracked 변경만).
 
 ### git 실행 방식
 

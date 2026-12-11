@@ -210,10 +210,11 @@ export function judgeRepos(stdout: string, code: number, stderr: string): Check 
     return { level: 'fail', label, detail: `설정 오류: ${msg.slice(0, 300) || `code ${code}`}`, hint: 'cd naru-exec && npm run check-config' };
   }
   try {
-    const j = JSON.parse(stdout) as { repos?: { name: string; default?: boolean; commitSubjects?: boolean }[] };
+    const j = JSON.parse(stdout) as { repos?: { name: string; default?: boolean; commitSubjects?: boolean; localFiles?: string }[] };
     const r = j.repos ?? [];
     const hidden = r.filter((x) => x.commitSubjects === false).length;
-    return { level: 'ok', label, detail: `${r.length}개 (${r.map((x) => x.name).join(', ').slice(0, 120)})${hidden ? `, 커밋 제목 숨김 ${hidden}개` : ''}` };
+    const local = r.filter((x) => x.localFiles === 'ignore-untracked').length;
+    return { level: 'ok', label, detail: `${r.length}개 (${r.map((x) => x.name).join(', ').slice(0, 120)})${hidden ? `, 커밋 제목 숨김 ${hidden}개` : ''}${local ? `, 로컬 파일 허용 ${local}개` : ''}` };
   } catch {
     return { level: 'warn', label, detail: 'check-config 출력을 못 읽음' };
   }

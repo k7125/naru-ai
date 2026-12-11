@@ -48,14 +48,15 @@ export function updateLocalOf(localBranches: string[]): string[] {
 export interface RepoPick { dir: string; branches: string[] }
 
 /** ~/.naru/repos.json 내용. 커밋 제목은 기본으로 내보내지 않는다 (회사 맥 11/26 결정과 같게) */
-export function reposConfigFor(root: string, picks: RepoPick[], commitSubjects: boolean): Record<string, unknown> {
+/** localFiles: true 면 git에 없는 로컬 파일(설정 파일 등)이 있어도 체크아웃된 브랜치를 동기화 (12/11, naru-exec localFiles ignore-untracked) */
+export function reposConfigFor(root: string, picks: RepoPick[], commitSubjects: boolean, ignoreUntracked = false): Record<string, unknown> {
   const repos: Record<string, unknown> = {};
   const used = new Set<string>();
   picks.forEach((p, i) => {
     let name = repoNameOf(p.dir);
     for (let k = 2; used.has(name); k++) name = `${repoNameOf(p.dir).slice(0, 60)}-${k}`;
     used.add(name);
-    repos[name] = { dir: p.dir, updateLocal: p.branches, default: i < 5, ...(commitSubjects ? {} : { commitSubjects: false }) };
+    repos[name] = { dir: p.dir, updateLocal: p.branches, default: i < 5, ...(commitSubjects ? {} : { commitSubjects: false }), ...(ignoreUntracked ? { localFiles: 'ignore-untracked' } : {}) };
   });
   return { root, timeouts: { fetchSec: 60, localSec: 15, totalSec: 300 }, repos };
 }
@@ -143,9 +144,10 @@ async function askRepos(io: IO, run: Runner, profile: Profile): Promise<void> {
     let picks: number[] = [];
     await askValue(io, '  동기화할 번호 (예: 1,3 또는 1-4, 엔터 = 전부)', { def: 'all', check: (v) => { const r = parsePicks(v, found.length); if (typeof r === 'string') return r; picks = r; return undefined; } });
     const subjects = await yesNo(io, '  새 커밋 제목도 나루(Slack·AI 모델)에 보낼까요? 아니면 개수·상태만', false);
+    const localOk = await yesNo(io, '  git에 없는 내 로컬 파일(설정 파일 등)이 있어도 동기화할까요? (받아올 파일과 이름이 겹치면 git이 알아서 멈춤)', true);
     const file = expandHome('~/.naru/repos.json');
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const cfg = reposConfigFor(tildify(expandHome(root)), picks.map((i) => found[i]!), subjects);
+    const cfg = reposConfigFor(tildify(expandHome(root)), picks.map((i) => found[i]!), subjects, localOk);
     await writeFile(`${file}.tmp`, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 });
     await rename(`${file}.tmp`, file);
     profile.reposConfig = '~/.naru/repos.json';

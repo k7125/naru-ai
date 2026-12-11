@@ -61,7 +61,15 @@ export interface RepoConfig {
   default: boolean;
   /** false면 결과에 커밋 제목(recentCommits)을 넣지 않는다 (개수·상태만). 기본 true */
   commitSubjects: boolean;
+  /**
+   * 체크아웃된 브랜치의 작업 중 변경 판단 (12/11, 동료 피드백).
+   * strict(기본): git에 없는 새 파일도 작업 중 변경 → dirty로 건너뜀
+   * ignore-untracked: git에 없는 새 파일은 보지 않음. 받아올 커밋과 이름이 겹치면 git이 merge를 거부 → dirty
+   */
+  localFiles: LocalFilesMode;
 }
+
+export type LocalFilesMode = 'strict' | 'ignore-untracked';
 
 export interface Config {
   /** root의 실제 경로 (realpath) */

@@ -78,6 +78,13 @@ test('reposConfigFor: naru-exec 설정 검사를 통과하고, 커밋 제목은 
   assert.equal(Array.isArray(repos) ? repos.length : repos instanceof Map ? repos.size : Object.keys(repos as object).length, 3);
   const withSubjects = reposConfigFor(root, [{ dir: 'web', branches: ['main'] }], true) as { repos: Record<string, Record<string, unknown>> };
   assert.equal('commitSubjects' in withSubjects.repos.web!, false);
+  assert.equal('localFiles' in withSubjects.repos.web!, false);
+  // 12/11 로컬 파일 허용 → naru-exec 설정 검사도 통과
+  const local = reposConfigFor(root, [{ dir: 'web', branches: ['main'] }], false, true) as { repos: Record<string, Record<string, unknown>> };
+  assert.equal(local.repos.web!.localFiles, 'ignore-untracked');
+  await writeFile(file, JSON.stringify(local));
+  const loaded2 = await loadConfig(file, { gitEnv: process.env });
+  assert.equal([...(loaded2.repos as Map<string, { localFiles: string }>).values()][0]!.localFiles, 'ignore-untracked');
 });
 
 test('looksInstalled: n8n·naru-exec·나노클로 중 하나라도 있으면 (집 맥 보호)', async () => {
@@ -335,8 +342,8 @@ test('askProfile: 질문 순서대로 profile·repos.json 을 쓴다 (공용 봇
   const { askProfile } = await import('./naru/install.ts');
   const { loadInstallConfig } = await import('./naru/setup.ts');
   const inst = await loadInstallConfig(REPO);
-  // 이름(기본) · Slack 1 · 모델 2 · 템플릿 2 · 레포 1 · 폴더 · 번호(전부) · 커밋 제목 n
-  const io = scriptedIO(['colleague-mac', '1', '2', '2', '1', work, '', 'n']);
+  // 이름(기본) · Slack 1 · 모델 2 · 템플릿 2 · 레포 1 · 폴더 · 번호(전부) · 커밋 제목 n · 로컬 파일 허용(기본 y, 12/11)
+  const io = scriptedIO(['colleague-mac', '1', '2', '2', '1', work, '', 'n', '']);
   const p = await askProfile(io, REPO, {}, inst);
   assert.deepEqual(p, { name: 'colleague-mac', slackMode: 'shared', relayUrl: inst.relayUrl, provider: 'gemini', geminiModel: inst.geminiModel, briefingTemplate: 'developer', reposConfig: '~/.naru/repos.json' });
   const repos = JSON.parse(await readFile(path.join(home, '.naru/repos.json'), 'utf8'));
@@ -346,6 +353,7 @@ test('askProfile: 질문 순서대로 profile·repos.json 을 쓴다 (공용 봇
   assert.deepEqual(repos.repos['ncms-admin-api'].updateLocal, ['stage']);
   assert.equal(repos.root, '~/work');
   assert.equal(repos.repos['cms-api'].commitSubjects, false);
+  assert.equal(repos.repos['cms-api'].localFiles, 'ignore-untracked');
   assert.deepEqual(JSON.parse(await readFile(path.join(home, '.naru/profile.json'), 'utf8')), p);
 });
 

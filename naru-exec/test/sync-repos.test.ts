@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -80,6 +80,56 @@ describe('sync_repos 시나리오', () => {
     writeFileSync(path.join(fx.work, 'scratch.txt'), 'x\n');
     const repo = await sync();
     assert.equal(branchOf(repo.branches, 'main').reason, 'dirty');
+  });
+
+  describe('localFiles: ignore-untracked (12/11)', () => {
+    const cfg = (localFiles?: string) => ({
+      root: fx.root,
+      timeouts: { fetchSec: 10, localSec: 10, totalSec: 60 },
+      repos: { demo: { dir: 'demo', updateLocal: ['main', 'stg', 'dev'], default: true, ...(localFiles ? { localFiles } : {}) } },
+    });
+
+    it('git에 없는 새 파일만 있으면 체크아웃된 브랜치도 갱신, 그 파일은 그대로', async () => {
+      fx.pushCommits('main', 2);
+      writeFileSync(path.join(fx.work, 'local.env'), 'MY=1\n');
+      const main = branchOf((await sync(await fx.load(cfg('ignore-untracked')))).branches, 'main');
+      assert.equal(main.status, 'updated');
+      assert.equal(main.newCommits, 2);
+      assert.equal(fx.git(fx.work, 'rev-parse', 'main'), fx.git(fx.work, 'rev-parse', 'origin/main'));
+      assert.equal(readFileSync(path.join(fx.work, 'local.env'), 'utf8'), 'MY=1\n');
+    });
+
+    it('tracked 파일을 고친 것은 여전히 dirty', async () => {
+      fx.pushCommits('main', 1);
+      writeFileSync(path.join(fx.work, 'README.md'), '# 작업 중\n');
+      const main = branchOf((await sync(await fx.load(cfg('ignore-untracked')))).branches, 'main');
+      assert.equal(main.status, 'skipped');
+      assert.equal(main.reason, 'dirty');
+    });
+
+    it('로컬 새 파일이 받아올 파일과 이름이 같으면 git이 거부 → dirty, 아무것도 안 바뀜, 파일 이름은 안 나감', async () => {
+      fx.pushCommits('main', 1); // main.txt 를 새로 만든다
+      writeFileSync(path.join(fx.work, 'main.txt'), 'mine\n');
+      const before = fx.git(fx.work, 'rev-parse', 'main');
+      const main = branchOf((await sync(await fx.load(cfg('ignore-untracked')))).branches, 'main');
+      assert.equal(main.status, 'skipped');
+      assert.equal(main.reason, 'dirty');
+      assert.equal(main.newCommits, 1);
+      assert.doesNotMatch(main.message ?? '', /main\.txt/);
+      assert.equal(fx.git(fx.work, 'rev-parse', 'main'), before);
+      assert.equal(readFileSync(path.join(fx.work, 'main.txt'), 'utf8'), 'mine\n');
+    });
+
+    it('설정이 없거나 strict 면 지금처럼 새 파일도 dirty', async () => {
+      fx.pushCommits('main', 1);
+      writeFileSync(path.join(fx.work, 'local.env'), 'MY=1\n');
+      assert.equal(branchOf((await sync(await fx.load(cfg('strict')))).branches, 'main').reason, 'dirty');
+      assert.equal(branchOf((await sync(await fx.load(cfg()))).branches, 'main').reason, 'dirty');
+    });
+
+    it('잘못된 값은 설정 오류', async () => {
+      await assert.rejects(fx.load(cfg('ignore-all')), /localFiles는/);
+    });
   });
 
   it('갈라짐: 건너뛰고 로컬 커밋 수와 원격 새 커밋 수를 보고', async () => {
