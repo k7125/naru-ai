@@ -197,7 +197,7 @@ function tlsHint(code: string | undefined, prof: Profile): string | undefined {
 export async function relayChecks(repoRoot: string, run: Runner = defaultRun): Promise<Check[]> {
   const prof = readProfileSync();
   const checks: Check[] = [];
-  if (!prof.relayUrl) return [{ level: 'info', label: '공용 봇', detail: '사용 안 함 (profile relayUrl 없음)' }];
+  if (!prof.relayUrl) return [{ level: 'info', label: '공용 봇', detail: '사용 안 함 (profile relayUrl 없음)', quiet: true }];
   const cfg = await loadBriefingConfig(repoRoot);
   const nanoclawDir = expandHome(cfg.nanoclawDir);
   const ncl = path.join(nanoclawDir, 'bin/ncl');

@@ -1303,7 +1303,7 @@ export async function runSetup(repoRoot: string, opts: SetupOptions, run: Runner
   if (opts.skipDoctor) return { lines, allDone: true };
   out('');
   out('--- doctor --mcp ---');
-  const d = summarize(await doctor(repoRoot, { mcp: true }, run));
+  const d = summarize(await doctor(repoRoot, { mcp: true }, run), { compact: true, moreHint: 'node scripts/naru.ts doctor --mcp --all' });
   out(d.text);
   out('');
   if (isShared(c.profile)) {

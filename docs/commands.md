@@ -7,8 +7,9 @@
 ## 1. 매일·자주
 
 ```bash
-node scripts/naru.ts doctor              # 전체 점검 (읽기만). 끝줄이 "✅ 모두 정상"이면 됨
+node scripts/naru.ts doctor              # 전체 점검 (읽기만). ⚠️·❌·ℹ️ 만 보임, "✅ 모두 정상 (N개)"이면 됨
 node scripts/naru.ts doctor --mcp        # + n8n 도구 목록까지
+node scripts/naru.ts doctor --all        # ✅ 줄까지 전부 (특정 줄 확인할 때)
 node scripts/naru.ts update --dry-run    # main 에 새 커밋이 있으면 무엇이 바뀌는지만
 node scripts/naru.ts update              # 받기 (스냅샷 → merge → 적용 → doctor). yes 입력
 node scripts/briefing.ts status          # 아침 브리핑 예약 상태·다음 실행(UTC)·최근 실행 기록

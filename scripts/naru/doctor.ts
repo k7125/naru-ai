@@ -1,6 +1,7 @@
 // naru.ts doctor — 읽기만 하는 점검 (로드맵 2단계 R2-2, docs/maintenance.md)
 //
-// node scripts/naru.ts doctor [--mcp]
+// node scripts/naru.ts doctor [--mcp] [--all]
+//   기본은 짧게: ✅ 줄은 개수만, ⚠️·❌·ℹ️ 만 보여 줌 (12/14). --all: 모든 줄
 //   --mcp: scripts/check-mcp-tools.sh 로 n8n MCP 도구 목록까지 본다 (그 스크립트가 .env 에서 N8N_MCP_TOKEN 한 줄만 읽음)
 // node scripts/naru.ts mark google-relogin [--at YYYY-MM-DD]
 //   n8n 구글 자격 증명을 다시 로그인한 날(기본: 지금, --at 은 한국 시간 지난 날짜)을 ~/.naru/state.json 에 적는다 (테스트 모드 7일 만료 경고용)
@@ -21,7 +22,8 @@ import { DEFAULT_PORT, SYSTEMD_UNIT, UsageError, describeProbe, linuxPaths, node
 import { hostOs, hostPlatform, requireHost } from './platform.ts';
 
 export type Level = 'ok' | 'warn' | 'fail' | 'info';
-export interface Check { level: Level; label: string; detail: string; hint?: string }
+/** quiet: 짧게 보기(기본 doctor)에서 숨기는 ℹ️ — 늘 나오는 참고 줄 (12/14) */
+export interface Check { level: Level; label: string; detail: string; hint?: string; quiet?: boolean }
 export type Runner = (cmd: string, args: string[], opts?: { cwd?: string; timeoutMs?: number }) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 const MARK: Record<Level, string> = { ok: '✅', warn: '⚠️ ', fail: '❌', info: 'ℹ️ ' };
@@ -178,7 +180,7 @@ export function judgeTasks(frame: NclFrame | undefined, briefingSlug: string): C
   const goals = rows.filter((r) => r.series_id.startsWith('goal-meeting-diet-'));
   if (goals.length) out.push({ level: 'info', label: '회의 목표 작업', detail: goals.map((g) => g.series_id).join(', '), hint: '시연 전에는 없어야 함 (시연에서 새로 정함)' });
   const others = rows.length - briefing.length - goals.length;
-  out.push({ level: 'info', label: '그 밖의 루틴', detail: `${others}개` });
+  out.push({ level: 'info', label: '그 밖의 루틴', detail: `${others}개`, quiet: true });
   return out;
 }
 
@@ -261,12 +263,24 @@ export function padWide(s: string, width: number): string {
   return s + ' '.repeat(Math.max(1, width - w));
 }
 
-export function summarize(checks: Check[]): { text: string; failed: number; warned: number } {
-  const lines = checks.map((c) => `${MARK[c.level]} ${padWide(c.label, 18)}${c.detail}${c.hint ? `\n     → ${c.hint}` : ''}`);
+/**
+ * 점검 결과 → 화면 글.
+ * compact(doctor 기본, 12/14): ✅ 줄과 늘 나오는 ℹ️(quiet)는 숨기고 첫 줄에 개수만. ⚠️·❌·나머지 ℹ️ 는 해결 명령과 함께.
+ * moreHint: 짧게 볼 때 끝에 붙일 "전부 보기" 안내
+ */
+export function summarize(checks: Check[], opts: { compact?: boolean; moreHint?: string } = {}): { text: string; failed: number; warned: number } {
+  const line = (c: Check) => `${MARK[c.level]} ${padWide(c.label, 18)}${c.detail}${c.hint ? `\n     → ${c.hint}` : ''}`;
   const failed = checks.filter((c) => c.level === 'fail').length;
   const warned = checks.filter((c) => c.level === 'warn').length;
-  lines.push('', failed ? `❌ 문제 ${failed}개, 확인 필요 ${warned}개` : warned ? `⚠️  확인 필요 ${warned}개 (문제 없음)` : '✅ 모두 정상');
-  return { text: lines.join('\n'), failed, warned };
+  const verdict = failed ? `❌ 문제 ${failed}개, 확인 필요 ${warned}개` : warned ? `⚠️  확인 필요 ${warned}개 (문제 없음)` : '✅ 모두 정상';
+  if (!opts.compact) return { text: [...checks.map(line), '', verdict].join('\n'), failed, warned };
+  const shown = checks.filter((c) => c.level === 'warn' || c.level === 'fail' || (c.level === 'info' && !c.quiet));
+  const ok = checks.filter((c) => c.level === 'ok').length;
+  const info = checks.filter((c) => c.level === 'info').length;
+  const more = opts.moreHint ? ` · 전부 보기: ${opts.moreHint}` : '';
+  if (!shown.length) return { text: `✅ 모두 정상 (${checks.length}개)${more}`, failed, warned };
+  const head = `✅ 정상 ${ok}개${info ? ` · ℹ️ 참고 ${info}개` : ''}`;
+  return { text: [head, ...shown.map(line), '', `${verdict}${more}`].join('\n'), failed, warned };
 }
 
 // ---------- 상태 파일 (~/.naru/state.json) ----------
@@ -462,7 +476,7 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
     const m = await run(path.join(repoRoot, 'scripts/check-mcp-tools.sh'), [], { cwd: repoRoot });
     checks.push(judgeMcp(m.stdout, m.code, m.stderr, expected));
   } else {
-    checks.push({ level: 'info', label: 'n8n MCP 도구', detail: '건너뜀 (--mcp 로 확인)' });
+    checks.push({ level: 'info', label: 'n8n MCP 도구', detail: '건너뜀 (--mcp 로 확인)', quiet: true });
   }
 
   // 9. 공용 봇 (profile relayUrl 이 있을 때만, 로드맵 3단계)
@@ -501,10 +515,12 @@ export function doctorFresh(repoRoot: string, mcp = true): { failed: boolean } {
 }
 
 export async function doctorMain(repoRoot: string, args: string[]) {
-  const unknown = args.filter((a) => a !== '--mcp');
-  if (unknown.length) throw new UsageError(`알 수 없는 옵션: ${unknown.join(' ')}`);
-  const checks = await doctor(repoRoot, { mcp: args.includes('--mcp') });
-  const s = summarize(checks);
+  const unknown = args.filter((a) => a !== '--mcp' && a !== '--all');
+  if (unknown.length) throw new UsageError(`알 수 없는 옵션: ${unknown.join(' ')} (doctor [--mcp] [--all])`);
+  const mcp = args.includes('--mcp');
+  const checks = await doctor(repoRoot, { mcp });
+  // 12/14: 기본은 짧게(✅ 숨김), --all 이면 예전처럼 전부
+  const s = summarize(checks, args.includes('--all') ? {} : { compact: true, moreHint: `node scripts/naru.ts doctor${mcp ? ' --mcp' : ''} --all` });
   console.log(s.text);
   if (s.failed) process.exitCode = 1;
 }

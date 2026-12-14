@@ -348,7 +348,7 @@ git add -A container/agent-runner/src
 git commit -qm "naru: 모델 실패 안내를 한국어로 (korean-failure-notice)"
 pnpm exec tsx scripts/upgrade-state.ts set      # 다음 나노클로 재시작 때 tripwire 안 걸리게 (troubleshooting 21번)
 ~/nanoclaw/bin/ncl groups restart --id $(node -e "console.log(require(require('os').homedir()+'/.naru/profile.json').agentGroupId)")
-cd ~/naru-ai && node scripts/naru.ts doctor | grep '실패 안내'   # ✅ 실패 안내 한국어
+cd ~/naru-ai && node scripts/naru.ts doctor --all | grep '실패 안내'   # ✅ 실패 안내 한국어
 ```
 
 집 맥은 profile 이 없으므로 그룹 id 를 `~/nanoclaw/bin/ncl groups list` 에서 본다.
@@ -361,7 +361,7 @@ git apply ~/naru-ai/scripts/naru/nanoclaw-patches/korean-failure-notice-stall.pa
 git add -A container/agent-runner/src
 git commit -qm "naru: 실행기 멈춤 안내, 응답 대기 180초 (korean-failure-notice-stall)"
 pnpm exec tsx scripts/upgrade-state.ts set
-# 그룹 재시작 (위와 같음) → doctor "실패 안내 한국어" ✅ …·응답 멈춤을 DM에 한국어로 알림
+# 그룹 재시작 (위와 같음) → doctor --all 의 "실패 안내 한국어" ✅ …·응답 멈춤을 DM에 한국어로 알림
 ```
 
 ## S-3: 회사 맥북 설치 순서

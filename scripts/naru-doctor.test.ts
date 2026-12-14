@@ -123,6 +123,30 @@ test('summarize: 실패가 있으면 failed 수', () => {
   assert.match(summarize([{ level: 'ok', label: 'a', detail: '1' }]).text, /모두 정상/);
 });
 
+test('summarize compact (12/14): ✅·quiet ℹ️ 는 숨기고 개수만, ⚠️·❌·ℹ️ 는 해결 명령과 함께, 끝에 전부 보기', () => {
+  const checks = [
+    { level: 'ok' as const, label: 'Node', detail: 'v22' },
+    { level: 'ok' as const, label: 'Docker', detail: 'up' },
+    { level: 'info' as const, label: '그 밖의 루틴', detail: '0개', quiet: true },
+    { level: 'info' as const, label: '아침 브리핑', detail: '멈춤', hint: '다시 보내줘' },
+    { level: 'warn' as const, label: '깨우기 예약', detail: '없음', hint: 'wake install' },
+  ];
+  const s = summarize(checks, { compact: true, moreHint: 'doctor --all' });
+  const lines = s.text.split('\n');
+  assert.equal(lines[0], '✅ 정상 2개 · ℹ️ 참고 2개');
+  assert.doesNotMatch(s.text, /Node|Docker|그 밖의 루틴/);
+  assert.match(s.text, /아침 브리핑/);
+  assert.match(s.text, /깨우기 예약.*없음\n     → wake install/);
+  assert.equal(lines.at(-1), '⚠️  확인 필요 1개 (문제 없음) · 전부 보기: doctor --all');
+  assert.equal(s.warned, 1);
+  // 모두 정상이면 한 줄
+  assert.equal(summarize(checks.slice(0, 3), { compact: true, moreHint: 'doctor --all' }).text, '✅ 모두 정상 (3개) · 전부 보기: doctor --all');
+  // 실패 수는 짧게 봐도 같음 (종료 코드)
+  assert.equal(summarize([{ level: 'fail', label: 'n8n', detail: '꺼짐' }], { compact: true }).failed, 1);
+  // 기본(전부)은 예전 그대로
+  assert.match(summarize(checks).text, /Node/);
+});
+
 test('padWide: 한글은 2칸으로 센다', async () => {
   const { padWide } = await import('./naru/doctor.ts');
   assert.equal(padWide('Node', 8), 'Node    ');

@@ -120,7 +120,9 @@
 
 ## R2-2: doctor (읽기만 하는 점검)
 
-`node scripts/naru.ts doctor [--mcp]` — 아무것도 바꾸지 않는다. ❌가 하나라도 있으면 종료 코드 1.
+`node scripts/naru.ts doctor [--mcp] [--all]` — 아무것도 바꾸지 않는다. ❌가 하나라도 있으면 종료 코드 1.
+
+**짧게 보기 (12/14)**: 기본은 ✅ 줄을 숨기고 첫 줄에 `✅ 정상 N개 · ℹ️ 참고 M개` 개수만, 그 아래 ⚠️·❌·ℹ️ 줄만 해결 명령과 함께 보여 준다. 늘 나오는 참고 줄(그 밖의 루틴 개수, MCP 건너뜀, 공용 봇 안 씀)도 숨긴다. 모두 정상이면 `✅ 모두 정상 (N개)` 한 줄. **특정 줄이 ✅인지 볼 때는 `--all`** (예전처럼 모든 줄). update·rollback·setup 끝의 doctor 도 짧게 나온다. 판정·종료 코드는 그대로
 
 | 항목 | 보는 것 | ❌/⚠️ 일 때 |
 |---|---|---|
@@ -260,7 +262,7 @@ n8n export가 실패하면(⚠️ `n8n export:workflow 실패: …`) 그 줄을 
    ```
    n8n 재시작으로 30초쯤 n8n이 멈춘다
 3. 확인
-   - `node scripts/naru.ts doctor --mcp` → n8n MCP 도구 ✅
+   - `node scripts/naru.ts doctor --mcp --all` → n8n MCP 도구 ✅
    - n8n 화면(Workflows)에서 게시돼 있던 것(mcp_naru, tool-*, watch-conflicts, meeting-reminders, notify-slack, error-alert)이 그대로 Published인지, seed-meetings는 그대로 게시 안 됨인지
    - DM "오늘 일정 알려줘" → 도구로 답
    - 겹치는 회의 하나 → 1분 안에 버튼 카드 → [그대로 둬] → 회의 지우기 (watch-conflicts가 다시 게시됐는지)
@@ -353,7 +355,7 @@ node scripts/naru.ts wake remove [--dry-run]     # 나루가 건 예약만 지�
 1. 받기: `cd ~/naru-ai` → `node scripts/naru.ts update` → 끝의 doctor에 새 줄 3개 (`깨우기 예약 ⚠️ 없음`이 정상)
 2. 미리 보기: `node scripts/naru.ts wake install --dry-run` → `sudo pmset repeat wakeorpoweron MTWRF 08:25:00`과 plist
 3. 걸기: `node scripts/naru.ts wake install` → 맥 비밀번호 → `✅ 깨우기 예약: wakepoweron 08:25 평일 (브리핑 평일 08:30 5분 전)`
-4. 확인: `pmset -g sched` → `Repeating power events:` 아래 `wakepoweron at 8:25AM weekdays only` / `node scripts/naru.ts doctor` → 깨우기 예약 ✅
+4. 확인: `pmset -g sched` → `Repeating power events:` 아래 `wakepoweron at 8:25AM weekdays only` / `node scripts/naru.ts doctor --all` → 깨우기 예약 ✅ (짧게 보기에서는 ⚠️ 깨우기 예약 줄이 사라지면 됨)
 5. 하룻밤 시험: 자기 전 `pmset sleepnow` → 다음 평일 아침 Slack에 08:30 무렵 브리핑이 왔는지 → `pmset -g log | grep -E ' (Wake|Sleep|DarkWake) ' | tail -n 5`에 08:25 무렵 `Wake` 줄, `pmset -g log | grep -i caffeinate | tail -n 3`에 붙잡기 흔적
 
 ## 결과 기록
