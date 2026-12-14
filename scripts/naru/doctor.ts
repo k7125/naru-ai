@@ -431,6 +431,10 @@ export async function doctor(repoRoot: string, opts: { mcp: boolean }, run: Runn
       checks.push(gaps.length
         ? { level: 'warn', label: '회사 인증서', detail: gaps.join(' / '), hint: 'node scripts/naru.ts setup (corp-ca 단계)' }
         : { level: 'ok', label: '회사 인증서', detail: `${prof.caCert} — ${platform === 'linux' ? '사용자 환경(environment.d)·나노클로 유닛' : '로그인 LaunchAgent·나노클로 서비스'}·n8n` });
+      // 12/14 이미지 빌드에도 회사 인증서 (유선에서 다시 빌드할 때)
+      const { judgeBuildCa, readDockerfile, stagedCount } = await import('./build-ca.ts');
+      const b = judgeBuildCa(true, await readDockerfile(nanoclawDir), await stagedCount(nanoclawDir));
+      if (b) checks.push(b);
     }
     const t = await run(ncl, ['tasks', 'list', '--group', cfg.agentGroupId, '--json']);
     tasksFrame = parseNcl(t.stdout);

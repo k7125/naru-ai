@@ -60,6 +60,7 @@ launchctl kickstart -k gui/$(id -u)/$(launchctl list | awk '/com\.nanoclaw/{prin
 node scripts/naru.ts service status      # naru-exec (동기화·충돌 알림) 상태
 node scripts/naru.ts service restart     # naru-exec 재시작
 node scripts/naru.ts wake status         # 브리핑 전 맥 깨우기 예약 상태
+node scripts/naru.ts build-ca            # 회사 유선랜(HTTPS 검사)에서도 이미지 빌드되게 — 나노클로 패치·회사 인증서만 (이미지는 다음에 만들 때)
 node scripts/naru.ts wake install        # 브리핑 5분 전 깨우기 (sudo 비밀번호). 브리핑 시각을 DM으로 바꿨으면 다시
 docker compose restart n8n               # n8n 재시작
 

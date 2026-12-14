@@ -40,13 +40,14 @@ export async function readPollLoop(nanoclawDir: string): Promise<string | undefi
   return readFile(path.join(nanoclawDir, 'container/agent-runner/src/poll-loop.ts'), 'utf8').catch(() => undefined);
 }
 
-async function applyOne(run: Runner, nanoclawDir: string, repoRoot: string, file: string, message: string): Promise<true | { failed: string }> {
+/** 나노클로에 패치 하나를 적용하고 naru: 커밋으로 남긴다 (paths: git add 할 곳) */
+export async function applyOne(run: Runner, nanoclawDir: string, repoRoot: string, file: string, message: string, paths: string[] = ['container/agent-runner/src']): Promise<true | { failed: string }> {
   const patch = path.join(repoRoot, file);
   const chk = await run('git', ['-C', nanoclawDir, 'apply', '--check', patch]);
   if (chk.code !== 0) return { failed: (chk.stderr || chk.stdout).trim().split('\n').pop() ?? 'git apply --check 실패' };
   const ap = await run('git', ['-C', nanoclawDir, 'apply', patch]);
   if (ap.code !== 0) return { failed: (ap.stderr || ap.stdout).trim().split('\n').pop() ?? 'git apply 실패' };
-  await run('git', ['-C', nanoclawDir, 'add', '-A', 'container/agent-runner/src']);
+  await run('git', ['-C', nanoclawDir, 'add', '-A', ...paths]);
   const cm = await run('git', ['-C', nanoclawDir, '-c', 'user.name=naru', '-c', 'user.email=naru@localhost', 'commit', '-q', '--no-gpg-sign', '-m', message]);
   if (cm.code !== 0) return { failed: `커밋 실패: ${(cm.stderr || cm.stdout).trim().split('\n').pop()}` };
   return true;

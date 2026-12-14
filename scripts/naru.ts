@@ -22,6 +22,8 @@
 //   node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]   설치 시험한 PC에서 지우기 (--yes 없으면 목록만, 집 맥은 거부)
 //   node scripts/naru.ts wake status | wake install [--lead 분] [--dry-run] [--force] | wake remove [--dry-run] [--force]
 //       아침 브리핑 N분 전(기본 5분) 맥 깨우기 예약(sudo pmset repeat) + 깨어난 뒤 붙잡기 LaunchAgent (결선 준비 12/10, macOS)
+//   node scripts/naru.ts build-ca [--dry-run]
+//       나노클로 이미지 빌드에 회사 루트 인증서 자리(패치)·인증서 넣기 — 회사 유선랜(HTTPS 검사)에서도 이미지 빌드 (12/14)
 //   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] | relay audit | relay test-pc <코드> | relay unpair   공용 봇 중계 서버 연결 (로드맵 3단계 R3-2·R3-5)
 // 원칙: .env 는 열지 않는다. 비밀값을 출력하지 않는다. 시연 동작(지시문·워크플로·naru-exec 코드)은 바꾸지 않는다.
 
@@ -42,6 +44,7 @@ import { relayMain } from './naru/relay.ts';
 import { snapshotMain } from './naru/snapshot.ts';
 import { updateMain } from './naru/update.ts';
 import { wakeMain } from './naru/wake.ts';
+import { buildCaMain } from './naru/build-ca.ts';
 import { UsageError, serviceMain } from './naru/service.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,7 +62,8 @@ const USAGE = `사용법:
   node scripts/naru.ts install
   node scripts/naru.ts uninstall [--yes] [--all] [--keep-profile]
   node scripts/naru.ts relay pair <코드> [--url https://…] [--name <PC>] | relay status | relay notify [personal|shared] [--dry-run] [--yes] | relay audit | relay test-pc <코드> [--name …] | relay unpair
-  node scripts/naru.ts wake status | wake install [--lead 분] [--dry-run] [--force] | wake remove [--dry-run] [--force]`;
+  node scripts/naru.ts wake status | wake install [--lead 분] [--dry-run] [--force] | wake remove [--dry-run] [--force]
+  node scripts/naru.ts build-ca [--dry-run]`;
 
 export async function main(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
@@ -78,6 +82,7 @@ export async function main(argv: string[]): Promise<void> {
     case 'uninstall': return uninstallMain(REPO_ROOT, rest);
     case 'relay': return relayMain(REPO_ROOT, rest);
     case 'wake': return wakeMain(REPO_ROOT, rest);
+    case 'build-ca': return buildCaMain(REPO_ROOT, rest);
     default: throw new UsageError(USAGE);
   }
 }

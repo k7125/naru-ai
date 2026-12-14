@@ -241,6 +241,7 @@ n8n만으로도 브리핑과 회의 재조정은 가능하다. 나노클로는 �
   - 개선: 레포마다 설정(예: `"localFiles": "ignore-untracked"`)으로 git에 없는 새 파일은 막지 않음. 받아올 커밋에 같은 이름 파일이 있으면 `merge --ff-only`가 스스로 거부하고 아무것도 바꾸지 않으므로 그때만 `dirty`로 보고. 더 나아가 겹치지 않는 수정도 허용하는 단계(git 판단에 맡김)는 따로 검토. 설정이 없으면 지금 동작 그대로
 
 - **회사 유선랜(HTTPS 검사)에서도 설치되게** (12/1, 동료 설치 실패에서) — 지금은 나노클로 에이전트 이미지 빌드 안의 `curl https://bun.sh/install`·corepack(pnpm)·npm이 회사 인증서를 몰라 `curl: (60) self-signed certificate in certificate chain` → `Couldn't build the sandbox`. 그래서 install이 마법사 전에 멈추고 회사 Wi-Fi를 안내한다(`INSPECTED_BUILD_MESSAGE`)
+  - ✅ 12/14 코드 반영(`build-extra-ca.patch`·`naru.ts build-ca`·install 연결·doctor 줄, ENV 대신 ARG 로 빌드 단계에만) — 회사 유선에서 실제 빌드 확인 전 (docs/setup.md "12/14 고침")
   - 개선: 나노클로 Dockerfile 패치(우리 패치로 관리, `scripts/naru/nanoclaw-patches/`) — 패키지 설치 단계 뒤·bun 받기 앞에 `container/naru-extra-ca/`의 인증서를 복사 → `update-ca-certificates`(curl) → `ENV NODE_EXTRA_CA_CERTS`(bun·pnpm·npm). 빈 폴더(`.gitkeep`)면 아무것도 안 바뀜. install은 이미 만드는 `~/.naru/corp-ca.pem`을 마법사 전에 그 폴더로 복사하고, "유선이면 멈춤"은 인증서를 못 구했을 때만. 마법사 빌드와 `container/build.sh` 모두 `container/`를 빌드 재료로 쓰므로 한 곳만 고치면 됨
   - 크기: 코드 1~2시간(패치·install 연결·doctor ℹ️ 줄·시험·문서) + 가짜 HTTPS 검사 프록시로 작업 공간 빌드 확인 + 회사 맥 유선에서 설치 한 번(20~30분)
   - 영향: 이미지를 새로 빌드할 때만 효과. 이미 설치된 PC(회사 맥·집 맥)는 update가 이미지를 다시 빌드하지 않아 그대로. 이미지 안에 회사 루트 인증서가 더해짐(기존 목록은 그대로)

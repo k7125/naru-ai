@@ -303,6 +303,14 @@ node scripts/naru.ts install
 - 동료 안내: "설치는 꼭 회사 Wi-Fi", 이상할 때 한 줄, 마법사의 "debug with OpenCode?"(Gemini 면 이렇게 물음)도 No
 - 설치 뒤 유선: Gemini 는 됨, Claude 는 안 됨(OneCLI 게이트웨이, 11/23)
 
+**12/14 고침 — 이미지 빌드에 회사 인증서** (`scripts/naru/build-ca.ts`, 나노클로 패치 `scripts/naru/nanoclaw-patches/build-extra-ca.patch`):
+- 패치: Dockerfile 의 패키지 설치(ca-certificates·curl) 뒤·bun 받기 앞에 `COPY naru-extra-ca/` → `update-ca-certificates`(curl 이 읽는 시스템 번들) → `ARG NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt`(bun install·corepack·npm·pnpm). **ARG 라 빌드 단계에만** 쓰이고 이미지 실행 환경 변수로는 안 남는다(실행 때 인증서는 OneCLI 가 정함). `container/naru-extra-ca/.gitignore` 가 넣은 인증서를 git 에서 빼서 나노클로 작업 트리는 깨끗하다. 인증서가 없으면 아무것도 바뀌지 않는다
+- install(nanoclaw 단계): 마법사 전에 패치를 늘 적용·커밋하고, profile.caCert 가 있으면 `~/.naru/corp-ca.pem` 을 인증서 하나씩 `corp-ca-NN.crt` 로 나눠 넣는다. 넣었으면 HTTPS 검사 망이어도 멈추지 않고 마법사로 간다. 패치·인증서를 못 넣었을 때만 예전처럼 Wi-Fi 안내로 멈춤
+- 이미 설치된 PC: `node scripts/naru.ts build-ca` (패치·커밋·upgrade-state set·인증서. 이미지 빌드·재시작은 안 함, `--dry-run`). 효과는 다음에 이미지를 다시 만들 때(cjk-fonts 의 `build.sh`, 나노클로 업데이트). doctor "이미지 빌드 인증서" 줄(회사 인증서를 쓰는 PC 만)
+- 작업 공간에서 확인한 것: 가짜 HTTPS 검사(가짜 루트로 서명한 localhost)로 인증서 없으면 bun fetch·bun install·npm·corepack 이 모두 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`/요청 오류, `NODE_EXTRA_CA_CERTS` 를 주면 모두 통과(404 까지 감), curl 은 `update-ca-certificates` 가 하위 폴더 `.crt` 를 시스템 번들에 넣은 뒤 통과. bun 1.4.4(이미지와 같은 판). 패치는 naru-nanoclaw main·naru-shared-v1 둘 다 적용됨
+- 확인 전: 실제 회사 유선에서 이미지 빌드 끝까지(이 작업 공간에는 Docker 데몬이 없어 전체 빌드는 못 함). bun 다음의 다운로드(npm 레지스트리, agent-browser·claude-code postinstall)도 Node 라 같은 방법으로 덮일 것으로 봄. 나루가 쓰는 이미지를 안 건드리는 시험: `cd ~/nanoclaw/container && docker build -t naru-ca-test .` → 끝나면 `docker rmi naru-ca-test`
+- 남는 것: 설치만 푼다. 설치 뒤 유선에서 Claude 는 계속 안 됨(OneCLI 게이트웨이)
+
 #### 설치 공간 (12/1)
 
 동료 설치가 나노클로 이미지 빌드 중 공간 부족으로 실패. 회사 맥 실측(설치 뒤, 12/1):

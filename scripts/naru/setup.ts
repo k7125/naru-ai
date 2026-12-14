@@ -28,6 +28,7 @@ import { setEnvLines } from './model.ts';
 import { PROBE_URLS, applyCa, caGaps, caState, defaultPemPath, exportSystemPem, isInterception, probeNodeTls } from './corp-ca.ts';
 import { DEFAULT_PORT, UsageError, execServiceLoaded, probe } from './service.ts';
 import { applyNoticePatch } from './runner-patch.ts';
+import { applyBuildCaPatch, stageBuildCa } from './build-ca.ts';
 import { type IO, askValue, pause, withSpinner } from './prompt.ts';
 import { type CredentialInput, type Session, bearer, clientIdProblem, emailProblem, ensureDataTable, googleCalendar, importCredentials, login, ownerMissing, passwordProblem, setupOwner, slackBot } from './n8n-api.ts';
 import { MCP_URL, connectMcp, groupHasMcp } from './onecli.ts';
@@ -59,8 +60,8 @@ export interface InstallConfig { relayUrl: string; sharedBotName: string; nanocl
 export const SEED_MEETINGS_ID = 'ydEu8meWSsz0DgCY'; // n8n/workflows/seed-meetings.json (수동 실행 전용, 시험이 확인)
 /** 나노클로 마법사에서 건너뛸 단계 (공용 봇만): Slack 은 slack.com 에 직접 토큰 검사(auth.test)를 해서 중계 토큰이 안 되고, 시험용 터미널 에이전트는 만들지 않는다 */
 export const INSPECTED_BUILD_MESSAGE = [
-  '지금 네트워크가 회사 HTTPS 검사 망(보통 회사 유선랜)이라 나노클로 에이전트 이미지를 빌드할 수 없어요.',
-  '  (빌드 중에 bun·pnpm·npm 을 인터넷에서 받는데, 빌드 안에서는 회사 인증서를 몰라 "Couldn\'t build the sandbox" 로 끝나요)',
+  '지금 네트워크가 회사 HTTPS 검사 망(보통 회사 유선랜)인데, 나노클로 에이전트 이미지 빌드에 회사 인증서를 넣지 못했어요.',
+  '  (빌드 중에 bun·pnpm·npm 을 인터넷에서 받는데, 회사 인증서가 없으면 "Couldn\'t build the sandbox" 로 끝나요. 위 ⚠️ 줄 참고)',
   '  → 유선 케이블(또는 USB-C 랜 어댑터)을 빼고 회사 Wi-Fi 에 연결한 뒤, 같은 명령을 다시: node scripts/naru.ts install',
   '  → 회사 인증서는 ~/.naru/corp-ca.pem 에 넣어 뒀어요. 설치가 끝나면 유선으로 돌아가도 돼요 (Gemini 는 유선에서도 됨, Claude 는 Wi-Fi 에서만)',
   '  → Wi-Fi 도 HTTPS 검사 망이면 IT 에 문의해 주세요 (억지로 진행: NARU_ALLOW_INSPECTED_BUILD=1 node scripts/naru.ts install)',
@@ -541,8 +542,19 @@ export function steps(): Step[] {
           out.push(`회사 HTTPS 검사 → 회사 인증서 ~/.naru/corp-ca.pem (${n}개)`);
         }
         // 12/1 동료 설치: 유선(HTTPS 검사)에서 마법사의 에이전트 이미지 빌드가 실패 — 빌드 안의 curl(bun)·corepack(pnpm)·npm 은
-        // 회사 인증서를 모른다(나노클로 Dockerfile 에 추가 인증서 자리가 없음). 인증서가 이미 있어도 지금 검사 망이면 마법사 전에 멈춘다.
-        if (process.env.NARU_ALLOW_INSPECTED_BUILD !== '1') {
+        // 회사 인증서를 모른다. 12/14: 나노클로 Dockerfile 패치(build-extra-ca)로 인증서 자리를 만들고 회사 인증서를 넣는다.
+        // 패치는 늘 적용(인증서 없으면 아무것도 안 바뀜), 인증서를 넣었으면 검사 망이어도 마법사로 간다.
+        let buildCaCount = 0;
+        const bp = await applyBuildCaPatch(c.run, c.nanoclawDir, c.repoRoot);
+        if (bp === 'applied') out.push('이미지 빌드 인증서 패치 적용');
+        if (bp !== 'applied' && bp !== 'already') out.push(`⚠️ 이미지 빌드 인증서 패치 못 함 (${bp.failed})`);
+        else if (c.profile.caCert) {
+          try {
+            buildCaCount = await stageBuildCa(c.nanoclawDir, expandHome(c.profile.caCert, c.home));
+            out.push(`이미지 빌드에 회사 인증서 ${buildCaCount}개 (container/naru-extra-ca, 커밋 안 함)`);
+          } catch (e) { out.push(`⚠️ 이미지 빌드에 회사 인증서를 못 넣음 (${(e as Error).message})`); }
+        }
+        if (process.env.NARU_ALLOW_INSPECTED_BUILD !== '1' && buildCaCount === 0) {
           const raw = c.profile.caCert ? await probeNodeTls(c.run, undefined, caProbeUrls(c)) : t;
           if (!raw.ok && isInterception(raw.code)) {
             // 12/1 동료 빌드 로그로 확정: 빌드 안 `curl https://bun.sh/install` 이 curl: (60) self-signed certificate in certificate chain
